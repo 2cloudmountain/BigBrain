@@ -1,8 +1,8 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:revisio/data/repositories/course_repository.dart';
-import 'package:revisio/data/repositories/subject_repository.dart';
-import 'package:revisio/data/services/database/app_database.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
 
 // These tests describe what CourseRepository must do.
 void main() {

@@ -1,5 +1,5 @@
-name: revisio
-description: "Révisio : cours et fiches de révision générés depuis des photos, répétition espacée."
+name: big_brain
+description: "BigBrain : cours et fiches de révision générés depuis des photos, répétition espacée."
 # Private app: never published on pub.dev.
 publish_to: 'none'
 

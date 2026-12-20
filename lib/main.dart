@@ -66,7 +66,7 @@ Future<void> main() async {
         Provider<CourseRepository>.value(value: courses),
         Provider<CardRepository>.value(value: cards),
       ],
-      child: const RevisioApp(),
+      child: const BigBrainApp(),
     ),
   );
 }

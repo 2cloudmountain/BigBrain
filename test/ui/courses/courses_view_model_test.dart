@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:revisio/data/repositories/course_repository.dart';
-import 'package:revisio/data/repositories/subject_repository.dart';
-import 'package:revisio/data/services/database/app_database.dart';
-import 'package:revisio/ui/courses/courses_view_model.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/ui/courses/courses_view_model.dart';
 
 /// Completes when the ViewModel calls notifyListeners and [isDone] is true.
 /// Must be called BEFORE the action that causes the change.

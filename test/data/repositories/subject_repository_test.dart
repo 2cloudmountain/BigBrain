@@ -1,7 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:revisio/data/repositories/subject_repository.dart';
-import 'package:revisio/data/services/database/app_database.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
 
 void main() {
   late AppDatabase db;

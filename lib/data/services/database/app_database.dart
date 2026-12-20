@@ -17,7 +17,7 @@ class AppDatabase extends _$AppDatabase {
   /// In tests: AppDatabase(NativeDatabase.memory()) uses a database in RAM,
   /// empty at each test and deleted at the end.
   AppDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'revisio'));
+    : super(executor ?? driftDatabase(name: 'big_brain'));
 
   /// Version of the table structure. Each change of the tables will increase
   /// it and add a migration (first one: the generations table in step 3.3).

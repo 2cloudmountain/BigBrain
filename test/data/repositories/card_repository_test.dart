@@ -1,10 +1,10 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:revisio/data/repositories/card_repository.dart';
-import 'package:revisio/data/services/database/app_database.dart';
-import 'package:revisio/domain/models/card_draft.dart';
-import 'package:revisio/domain/models/card_flag.dart';
-import 'package:revisio/domain/models/card_type.dart';
+import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/domain/models/card_draft.dart';
+import 'package:big_brain/domain/models/card_flag.dart';
+import 'package:big_brain/domain/models/card_type.dart';
 
 void main() {
   late AppDatabase db;

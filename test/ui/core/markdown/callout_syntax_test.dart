@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
-import 'package:revisio/ui/core/markdown/callout_syntax.dart';
-import 'package:revisio/ui/core/markdown/callout_type.dart';
-import 'package:revisio/ui/core/markdown/math_syntax.dart';
+import 'package:big_brain/ui/core/markdown/callout_syntax.dart';
+import 'package:big_brain/ui/core/markdown/callout_type.dart';
+import 'package:big_brain/ui/core/markdown/math_syntax.dart';
 
 /// Parses [text] with the same rules as the app (GitHub Markdown + our
 /// syntaxes) and returns the tree of nodes.

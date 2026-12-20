@@ -7,15 +7,15 @@ import 'ui/core/theme.dart';
 ///
 /// StatelessWidget: this widget has no changing state. It only describes
 /// which app to build (themes + router).
-class RevisioApp extends StatelessWidget {
-  const RevisioApp({super.key});
+class BigBrainApp extends StatelessWidget {
+  const BigBrainApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     // MaterialApp.router (instead of MaterialApp): navigation is handled by
     // the go_router router instead of a fixed "home" page.
     return MaterialApp.router(
-      title: 'Révisio',
+      title: 'BigBrain',
       debugShowCheckedModeBanner: false,
       theme: lightTheme,
       darkTheme: darkTheme,

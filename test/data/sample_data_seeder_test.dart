@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:revisio/data/repositories/card_repository.dart';
-import 'package:revisio/data/repositories/course_repository.dart';
-import 'package:revisio/data/repositories/subject_repository.dart';
-import 'package:revisio/data/sample_data_seeder.dart';
-import 'package:revisio/data/services/database/app_database.dart';
+import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/sample_data_seeder.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
 
-import 'package:revisio/domain/models/card_draft.dart';
+import 'package:big_brain/domain/models/card_draft.dart';
 
 /// A CardRepository whose addCards always fails, to simulate a problem in
 /// the middle of the sample data.

@@ -1,9 +1,9 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:revisio/data/repositories/course_repository.dart';
-import 'package:revisio/data/repositories/subject_repository.dart';
-import 'package:revisio/data/services/database/app_database.dart';
-import 'package:revisio/ui/course_reader/course_reader_view_model.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/ui/course_reader/course_reader_view_model.dart';
 
 import '../courses/courses_view_model_test.dart' show changeUntil;
 

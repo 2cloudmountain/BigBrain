@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
-import 'package:revisio/ui/core/markdown/math_syntax.dart';
+import 'package:big_brain/ui/core/markdown/math_syntax.dart';
 
 /// Parses [text] with the same rules as the app (GitHub Markdown + our two
 /// syntaxes) and returns the result as HTML, easy to read in a test.

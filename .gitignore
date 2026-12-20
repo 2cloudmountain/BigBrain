@@ -47,7 +47,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# --- Ajouts Révisio ---
+# --- Ajouts BigBrain ---
 # Fichiers générés par build_runner : recréés avec
 # dart run build_runner build
 # Les *.g.dart (Drift) sont commités (décision de l'étape 1.1).

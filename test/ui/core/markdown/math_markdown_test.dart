@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:revisio/ui/core/markdown/math_builder.dart';
-import 'package:revisio/ui/core/markdown/math_markdown.dart';
-import 'package:revisio/ui/core/theme.dart';
+import 'package:big_brain/ui/core/markdown/math_builder.dart';
+import 'package:big_brain/ui/core/markdown/math_markdown.dart';
+import 'package:big_brain/ui/core/theme.dart';
 
 /// Shows [data] with MathMarkdown, in a scrolling page like the reader, on a
 /// screen as narrow as a phone's (360 points wide).

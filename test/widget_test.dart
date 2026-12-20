@@ -4,12 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import 'package:revisio/app.dart';
-import 'package:revisio/data/repositories/card_repository.dart';
-import 'package:revisio/data/repositories/course_repository.dart';
-import 'package:revisio/data/repositories/subject_repository.dart';
-import 'package:revisio/data/services/database/app_database.dart';
-import 'package:revisio/routing/router.dart';
+import 'package:big_brain/app.dart';
+import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/routing/router.dart';
 
 /// Shows the whole app, as main.dart does, but with an empty database in
 /// memory. Returns the database, to close at the end of the test.
@@ -30,7 +30,7 @@ Future<AppDatabase> pumpApp(WidgetTester tester) async {
         Provider<CourseRepository>.value(value: CourseRepository(db)),
         Provider<CardRepository>.value(value: CardRepository(db)),
       ],
-      child: const RevisioApp(),
+      child: const BigBrainApp(),
     ),
   );
   return db;

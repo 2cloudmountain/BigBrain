@@ -4,8 +4,8 @@ import 'package:flutter_math_fork/flutter_math.dart' show ParseException;
 import 'package:flutter_math_fork/tex.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
-import 'package:revisio/domain/models/card_draft.dart';
-import 'package:revisio/ui/core/markdown/math_syntax.dart';
+import 'package:big_brain/domain/models/card_draft.dart';
+import 'package:big_brain/ui/core/markdown/math_syntax.dart';
 
 /// Returns the LaTeX code of every formula of a Markdown text, in order.
 List<String> formulasOf(String text) {

@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:revisio/domain/models/card_draft.dart';
-import 'package:revisio/domain/models/card_flag.dart';
-import 'package:revisio/domain/models/card_type.dart';
+import 'package:big_brain/domain/models/card_draft.dart';
+import 'package:big_brain/domain/models/card_flag.dart';
+import 'package:big_brain/domain/models/card_type.dart';
 
 void main() {
   group('CardDraft.fromJson', () {
