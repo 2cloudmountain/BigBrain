@@ -1,0 +1,159 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:markdown/markdown.dart' as md;
+import 'package:revisio/ui/core/markdown/math_syntax.dart';
+
+/// Parses [text] with the same rules as the app (GitHub Markdown + our two
+/// syntaxes) and returns the result as HTML, easy to read in a test.
+/// A formula becomes `<math>...</math>`, or `<math display="true">...</math>`.
+String toHtml(String text) {
+  return md
+      .markdownToHtml(
+        text,
+        extensionSet: md.ExtensionSet.gitHubFlavored,
+        blockSyntaxes: [MathBlockSyntax()],
+        inlineSyntaxes: [MathInlineSyntax()],
+      )
+      .trim();
+}
+
+void main() {
+  group('inline formulas', () {
+    test('in the middle of a sentence', () {
+      expect(
+        toHtml(r'Soit $x \in G$ un élément.'),
+        r'<p>Soit <math>x \in G</math> un élément.</p>',
+      );
+    });
+
+    test('inside bold text', () {
+      expect(
+        toHtml(r'calculé **dans $G$**'),
+        r'<p>calculé <strong>dans <math>G</math></strong></p>',
+      );
+    });
+
+    test('followed by ), ;, - or /', () {
+      expect(
+        toHtml(r'($a$) $b$; $c$-module $d$/2'),
+        '<p>(<math>a</math>) <math>b</math>; '
+        '<math>c</math>-module <math>d</math>/2</p>',
+      );
+    });
+
+    test('_ and * inside formulas are not Markdown', () {
+      expect(
+        toHtml(r'$e_G$ et $e_H$, $a * b$ et $c * d$'),
+        r'<p><math>e_G</math> et <math>e_H</math>, '
+        r'<math>a * b</math> et <math>c * d</math></p>',
+      );
+    });
+
+    test('backslashes are kept as they are', () {
+      expect(
+        toHtml(r'$\lbrace 1 \rbrace$ $\{ 2 \}$ $a \\ b$ $a \, b$'),
+        r'<p><math>\lbrace 1 \rbrace</math> <math>\{ 2 \}</math> '
+        r'<math>a \\ b</math> <math>a \, b</math></p>',
+      );
+    });
+
+    test(r'an escaped \$ inside a formula does not end it', () {
+      expect(toHtml(r'$a \$ b$'), r'<p><math>a \$ b</math></p>');
+    });
+
+    test(r'$$...$$ on one line is a display formula', () {
+      expect(
+        toHtml(r'Voici $$\int f$$ ici'),
+        r'<p>Voici <math display="true">\int f</math> ici</p>',
+      );
+    });
+
+    test('in a table cell', () {
+      expect(
+        toHtml('| a | b |\n|---|---|\n| \$x\$ | \$\\lbrace 1 \\rbrace\$ |'),
+        contains(r'<td><math>\lbrace 1 \rbrace</math></td>'),
+      );
+    });
+
+    test(r'in a table, | cannot be used: \lvert and \rvert can', () {
+      // The table is cut into cells at each |, before the formulas are
+      // found: $|x|$ breaks the row.
+      expect(
+        toHtml('| a |\n|---|\n| \$|x|\$ |'),
+        isNot(contains('<math>|x|</math>')),
+      );
+      expect(
+        toHtml('| a |\n|---|\n| \$\\lvert x \\rvert\$ |'),
+        contains(r'<td><math>\lvert x \rvert</math></td>'),
+      );
+    });
+  });
+
+  group('text that is not a formula', () {
+    test(r'escaped dollars \$', () {
+      expect(toHtml(r'5 \$ et 10 \$'), r'<p>5 $ et 10 $</p>');
+    });
+
+    test('a lone dollar', () {
+      expect(toHtml(r'coûte 5 $ seulement'), r'<p>coûte 5 $ seulement</p>');
+    });
+
+    test('parentheses and brackets with spaces', () {
+      expect(toHtml('( a + b ) et [ c ]'), '<p>( a + b ) et [ c ]</p>');
+    });
+
+    test(r'a lone $$ stays text and does not shift the next formulas', () {
+      expect(
+        toHtml(r'a $$ b $x$ c'),
+        r'<p>a $$ b <math>x</math> c</p>',
+      );
+    });
+  });
+
+  group('display formulas on several lines', () {
+    test('between two lines of \$\$', () {
+      expect(
+        toHtml('Texte\n\n\$\$\na_1 * b_1 \\cr\nc\n\$\$\n\nSuite'),
+        '<p>Texte</p>\n'
+        '<p><math display="true">a_1 * b_1 \\cr\nc</math></p>\n'
+        '<p>Suite</p>',
+      );
+    });
+
+    test('inside a quote (callout)', () {
+      expect(
+        toHtml('> [!info] Titre\n> Texte\n>\n> \$\$\n> f(x)\n> \$\$'),
+        contains('<p><math display="true">f(x)</math></p>'),
+      );
+    });
+
+    test('a missing closing \$\$ takes the rest of the text', () {
+      expect(
+        toHtml('\$\$\nx\ny'),
+        '<p><math display="true">x\ny</math></p>',
+      );
+    });
+
+    test('the closing \$\$ can follow the end of the formula', () {
+      expect(
+        toHtml('\$\$\nf(x) = x^2 \$\$\n\nSuite'),
+        '<p><math display="true">f(x) = x^2</math></p>\n'
+        '<p>Suite</p>',
+      );
+    });
+
+    test('the formula can start on the line of the opening \$\$', () {
+      expect(
+        toHtml('\$\$ f(x)\n+ g(x) \$\$\n\nSuite'),
+        '<p><math display="true">f(x)\n+ g(x)</math></p>\n'
+        '<p>Suite</p>',
+      );
+    });
+
+    test(r'an escaped \$$ does not close the formula', () {
+      expect(
+        toHtml('\$\$\na \\\$\$\nb\n\$\$'),
+        '<p><math display="true">a \\\$\$\nb</math></p>',
+      );
+    });
+  });
+}

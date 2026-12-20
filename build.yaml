@@ -1,0 +1,9 @@
+# Options for the code generators started by build_runner.
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # Store dates as ISO-8601 text ("2026-11-28T09:30:00.000Z"):
+          # readable in a database viewer, keeps milliseconds and the UTC "Z".
+          store_date_time_values_as_text: true

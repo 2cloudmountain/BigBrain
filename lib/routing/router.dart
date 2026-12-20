@@ -1,0 +1,105 @@
+import 'package:go_router/go_router.dart';
+
+import '../ui/cards/cards_screen.dart';
+import '../ui/core/not_found_screen.dart';
+import '../ui/core/shell_screen.dart';
+import '../ui/course_reader/course_reader_screen.dart';
+import '../ui/courses/courses_screen.dart';
+import '../ui/new_course/new_course_screen.dart';
+import '../ui/settings/settings_screen.dart';
+import '../ui/subjects/subjects_screen.dart';
+
+/// Screen paths, grouped here to avoid typos.
+abstract final class Routes {
+  static const courses = '/courses';
+  static const cards = '/cards';
+  static const settings = '/settings';
+  static const newCourse = '/new-course';
+
+  /// Courses of one subject, e.g. /courses/subjects/3.
+  static String subjectCourses(int subjectId) => '$courses/subjects/$subjectId';
+
+  /// Reader of one course, e.g. /courses/subjects/3/courses/7.
+  static String courseReader(int subjectId, int courseId) =>
+      '${subjectCourses(subjectId)}/courses/$courseId';
+}
+
+/// The app's router: it maps each path to a screen.
+final GoRouter router = GoRouter(
+  initialLocation: Routes.courses,
+  // Address that matches no route: our page in French.
+  errorBuilder: (context, state) => const NotFoundScreen(),
+  routes: [
+    // The 3 tabs. "indexedStack": the 3 branches stay in memory and only
+    // one is shown, so each tab keeps its state.
+    StatefulShellRoute.indexedStack(
+      // builder builds what surrounds the tabs (the bottom bar).
+      // navigationShell is the displayed tab, provided by go_router.
+      builder: (context, state, navigationShell) =>
+          ShellScreen(navigationShell: navigationShell),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: Routes.courses,
+              builder: (context, state) => const SubjectsScreen(),
+              // Sub-route: its path is added to /courses. Being inside the
+              // branch, it keeps the bottom bar.
+              routes: [
+                GoRoute(
+                  // :subjectId is a parameter: in /courses/subjects/3, it
+                  // is "3" (always a String, hence int.tryParse).
+                  path: 'subjects/:subjectId',
+                  builder: (context, state) {
+                    // null if the parameter is not a number (/subjects/abc):
+                    // int.parse would crash, tryParse lets us show a page.
+                    final id = int.tryParse(
+                      state.pathParameters['subjectId']!,
+                    );
+                    if (id == null) return const NotFoundScreen();
+                    return CoursesScreen(subjectId: id);
+                  },
+                  routes: [
+                    // Sub-route of the subject's courses: "back" returns to
+                    // them. Its path is added to subjects/:subjectId.
+                    GoRoute(
+                      path: 'courses/:courseId',
+                      builder: (context, state) {
+                        final id = int.tryParse(
+                          state.pathParameters['courseId']!,
+                        );
+                        if (id == null) return const NotFoundScreen();
+                        return CourseReaderScreen(courseId: id);
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: Routes.cards,
+              builder: (context, state) => const CardsScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: Routes.settings,
+              builder: (context, state) => const SettingsScreen(),
+            ),
+          ],
+        ),
+      ],
+    ),
+    // Outside the tabs: shown on top, without the bottom bar.
+    GoRoute(
+      path: Routes.newCourse,
+      builder: (context, state) => const NewCourseScreen(),
+    ),
+  ],
+);

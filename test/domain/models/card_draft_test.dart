@@ -1,0 +1,90 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:revisio/domain/models/card_draft.dart';
+import 'package:revisio/domain/models/card_flag.dart';
+import 'package:revisio/domain/models/card_type.dart';
+
+void main() {
+  group('CardDraft.fromJson', () {
+    test('reads all the keys', () {
+      final draft = CardDraft.fromJson({
+        'type': 'understand',
+        'context': 'Groupes – noyau',
+        'front': r'Que vaut $\operatorname{Ker} f$ ?',
+        'back': 'Ligne 1\nLigne 2',
+        'flag': 'uncertain',
+      });
+
+      expect(draft.type, CardType.understand);
+      expect(draft.context, 'Groupes – noyau');
+      expect(draft.front, r'Que vaut $\operatorname{Ker} f$ ?');
+      expect(draft.back, 'Ligne 1\nLigne 2');
+      expect(draft.flag, CardFlag.uncertain);
+    });
+
+    test('a missing flag means none', () {
+      final draft = CardDraft.fromJson({
+        'type': 'memorize',
+        'context': 'c',
+        'front': 'f',
+        'back': 'b',
+      });
+      expect(draft.flag, CardFlag.none);
+    });
+
+    test('a missing key throws a FormatException', () {
+      expect(
+        () => CardDraft.fromJson({'type': 'memorize', 'front': 'f'}),
+        throwsFormatException,
+      );
+    });
+
+    test('an unknown type throws a FormatException', () {
+      expect(
+        () => CardDraft.fromJson({
+          'type': 'par_coeur',
+          'context': 'c',
+          'front': 'f',
+          'back': 'b',
+        }),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('CardDraft.listFromJson', () {
+    test('reads a list of cards', () {
+      final drafts = CardDraft.listFromJson(
+        '[{"type": "memorize", "context": "c", "front": "f", "back": "b"}]',
+      );
+      expect(drafts, hasLength(1));
+    });
+
+    test('refuses JSON that is not a list', () {
+      expect(
+        () => CardDraft.listFromJson('{"type": "memorize"}'),
+        throwsFormatException,
+      );
+    });
+
+    test('the sample file assets/examples/cards.json is valid', () {
+      // Tests run from the project folder, so this relative path works.
+      final source = File('assets/examples/cards.json').readAsStringSync();
+      final drafts = CardDraft.listFromJson(source);
+
+      expect(drafts.length, greaterThanOrEqualTo(10));
+      for (final draft in drafts) {
+        for (final text in [draft.front, draft.back]) {
+          // In JSON, a LaTeX command needs a double backslash: "\\times".
+          // With a single one, "\t" becomes a tab and "\f" a form feed.
+          // So these control characters mean a forgotten backslash.
+          expect(text, isNot(contains('\t')));
+          expect(text, isNot(contains('\f')));
+          expect(text, isNot(contains('\b')));
+          expect(text, isNot(contains('\r')));
+        }
+      }
+    });
+  });
+}

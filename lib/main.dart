@@ -1,0 +1,72 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import 'app.dart';
+import 'data/repositories/card_repository.dart';
+import 'data/repositories/course_repository.dart';
+import 'data/repositories/subject_repository.dart';
+import 'data/sample_data_seeder.dart';
+import 'data/services/database/app_database.dart';
+
+/// Entry point: Dart always starts with the main function.
+///
+/// async: main waits for the sample data to be saved before showing the app.
+Future<void> main() async {
+  // Prepares Flutter before runApp. Needed here because we read the assets
+  // (rootBundle) before calling runApp.
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // In the version installed for real use, debugPrint writes nothing.
+  // Otherwise its messages (errors, formulas) would go to the phone's
+  // system log, which other tools can read.
+  if (kReleaseMode) {
+    debugPrint = (String? message, {int? wrapWidth}) {};
+  }
+
+  // Created ONCE for the whole app: every screen shares the same database
+  // and the same repositories.
+  final database = AppDatabase();
+  final subjects = SubjectRepository(database);
+  final courses = CourseRepository(database);
+  final cards = CardRepository(database);
+
+  // kDebugMode is true only when the app is started from the computer
+  // (flutter run), never in the version installed for real use.
+  if (kDebugMode) {
+    final seeder = SampleDataSeeder(
+      database: database,
+      subjects: subjects,
+      courses: courses,
+      cards: cards,
+    );
+    final seeded = await seeder.seedIfEmpty(
+      courseMarkdown: await rootBundle.loadString('assets/examples/course.md'),
+      cardsJson: await rootBundle.loadString('assets/examples/cards.json'),
+      latexMarkdown: await rootBundle.loadString('assets/examples/latex.md'),
+    );
+    // Shown in the terminal of flutter run (debugPrint does nothing visible
+    // on the phone itself).
+    debugPrint(
+      seeded
+          ? 'Sample data: inserted.'
+          : 'Sample data: database not empty, nothing inserted.',
+    );
+  }
+
+  // MultiProvider puts the repositories ABOVE the whole app in the widget
+  // tree. Any widget below can then get one with
+  // context.read<SubjectRepository>().
+  // The database itself is not provided: the screens never use it directly.
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<SubjectRepository>.value(value: subjects),
+        Provider<CourseRepository>.value(value: courses),
+        Provider<CardRepository>.value(value: cards),
+      ],
+      child: const RevisioApp(),
+    ),
+  );
+}

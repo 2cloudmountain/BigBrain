@@ -1,0 +1,39 @@
+name: revisio
+description: "Révisio : cours et fiches de révision générés depuis des photos, répétition espacée."
+# Private app: never published on pub.dev.
+publish_to: 'none'
+
+# version: name (versionName on Android) + build number (versionCode).
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  go_router: ^18.1.4
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
+  provider: ^6.1.5+1
+  flutter_markdown_plus: ^1.0.12
+  flutter_math_fork: ^0.7.4
+  markdown: ^7.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  # Recommended lints, switched on in analysis_options.yaml.
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.35.3
+  build_runner: ^2.17.1
+
+flutter:
+  # Includes the Material Icons font (Icons.xxx).
+  uses-material-design: true
+
+  # Files packed inside the app, read with rootBundle.loadString(...).
+  # A folder ending with / includes all the files it contains.
+  assets:
+    - assets/examples/

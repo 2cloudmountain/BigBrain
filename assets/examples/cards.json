@@ -1,0 +1,93 @@
+[
+  {
+    "type": "memorize",
+    "context": "Groupes – morphismes",
+    "front": "Soient $(G, \\ast)$ et $(H, \\cdot)$ deux groupes et $\\varphi : G \\to H$ une application. Donne la définition de « $\\varphi$ est un morphisme de groupes ».",
+    "back": "$\\varphi$ est un morphisme de groupes si :\n$$\n\\forall a, b \\in G, \\quad \\varphi(a \\ast b) = \\varphi(a) \\cdot \\varphi(b)\n$$\nÀ gauche, le produit est calculé dans $G$ (loi $\\ast$) ; à droite, dans $H$ (loi $\\cdot$).",
+    "flag": "none"
+  },
+  {
+    "type": "memorize",
+    "context": "Groupes – morphismes",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un morphisme de groupes, de neutres $e_G$ et $e_H$. Que valent $\\varphi(e_G)$ et, pour $a \\in G$, $\\varphi(a^{-1})$ ?",
+    "back": "$\\varphi(e_G) = e_H$.\nPour tout $a \\in G$, $\\varphi(a^{-1}) = \\varphi(a)^{-1}$ : l'image du symétrique de $a$ dans $G$ est le symétrique de $\\varphi(a)$ dans $H$.",
+    "flag": "none"
+  },
+  {
+    "type": "understand",
+    "context": "Groupes – image du neutre",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un morphisme de groupes, de neutres $e_G$ et $e_H$. Explique en 2-3 phrases l'idée de la preuve de $\\varphi(e_G) = e_H$.",
+    "back": "On écrit $\\varphi(e_G)$ de deux façons, puis on simplifie.\nComme $e_G = e_G \\ast e_G$, on a $\\varphi(e_G) = \\varphi(e_G) \\cdot \\varphi(e_G)$ ; et comme $e_H$ est neutre, $\\varphi(e_G) = e_H \\cdot \\varphi(e_G)$.\nLa simplification à droite par $\\varphi(e_G)$, permise car $H$ est un groupe, donne $e_H = \\varphi(e_G)$.",
+    "flag": "none"
+  },
+  {
+    "type": "understand",
+    "context": "Groupes – morphismes",
+    "front": "Pourquoi l'application $g : \\mathbb{R} \\to \\mathbb{R}$, $x \\mapsto x + 1$ n'est-elle pas un morphisme de groupes de $(\\mathbb{R}, +)$ dans lui-même ? Donne deux arguments.",
+    "back": "Elle ne respecte pas la loi, et elle n'envoie pas le neutre sur le neutre.\nCalcul direct : $g(0 + 0) = 1$ alors que $g(0) + g(0) = 2$.\nImage du neutre : un morphisme de $(\\mathbb{R}, +)$ dans lui-même vérifie $g(0) = 0$, or $g(0) = 1$.",
+    "flag": "extra"
+  },
+  {
+    "type": "memorize",
+    "context": "Groupes – image d'un morphisme",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un morphisme de groupes. Donne la définition de l'image $\\varphi(G)$ et la structure qu'elle possède.",
+    "back": "$$\n\\varphi(G) = \\lbrace \\varphi(a) \\mid a \\in G \\rbrace\n$$\nC'est un sous-groupe de $(H, \\cdot)$.",
+    "flag": "none"
+  },
+  {
+    "type": "memorize",
+    "context": "Groupes – noyau",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un morphisme de groupes, de neutres $e_G$ et $e_H$. Donne la définition du noyau $\\operatorname{Ker} \\varphi$ et dis de quel ensemble c'est une partie.",
+    "back": "$$\n\\operatorname{Ker} \\varphi = \\lbrace a \\in G \\mid \\varphi(a) = e_H \\rbrace = \\varphi^{-1}(\\lbrace e_H \\rbrace)\n$$\nC'est une partie de $G$ (l'ensemble de départ), et même un sous-groupe de $(G, \\ast)$.",
+    "flag": "none"
+  },
+  {
+    "type": "memorize",
+    "context": "Groupes – noyau et injectivité",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un morphisme de groupes, de neutres $e_G$ et $e_H$. Donne le critère d'injectivité de $\\varphi$ qui utilise le noyau.",
+    "back": "$\\varphi$ est injectif si et seulement si $\\operatorname{Ker} \\varphi = \\lbrace e_G \\rbrace$.\nAttention : $\\lbrace e_G \\rbrace$, et non $\\lbrace e_H \\rbrace$ ni $\\emptyset$. Le critère ne vaut que pour un morphisme.",
+    "flag": "none"
+  },
+  {
+    "type": "understand",
+    "context": "Groupes – noyau et injectivité",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un morphisme de groupes tel que $\\operatorname{Ker} \\varphi = \\lbrace e_G \\rbrace$. Explique comment montrer que $\\varphi(a) = \\varphi(b)$ implique $a = b$.",
+    "back": "On transforme l'égalité $\\varphi(a) = \\varphi(b)$ en un élément du noyau.\n$\\varphi(a) \\cdot \\varphi(b)^{-1} = e_H$, donc $\\varphi(a \\ast b^{-1}) = e_H$ (image du symétrique, puis morphisme).\nAinsi $a \\ast b^{-1} \\in \\operatorname{Ker} \\varphi = \\lbrace e_G \\rbrace$, donc $a \\ast b^{-1} = e_G$, puis $a = b$ en composant à droite par $b$.",
+    "flag": "none"
+  },
+  {
+    "type": "understand",
+    "context": "Groupes – noyau",
+    "front": "On considère le morphisme $f : (\\mathbb{R}^{\\ast}, \\times) \\to (\\mathbb{R}^{\\ast}, \\times)$, $x \\mapsto x^2$. Calcule $\\operatorname{Ker} f$ et dis si $f$ est injectif.",
+    "back": "$\\operatorname{Ker} f = \\lbrace -1, 1 \\rbrace$, donc $f$ n'est pas injectif.\nLe neutre de $(\\mathbb{R}^{\\ast}, \\times)$ est $1$ : on résout $x^2 = 1$, soit $(x - 1)(x + 1) = 0$, soit $x = 1$ ou $x = -1$.\nLe noyau n'est pas réduit à $\\lbrace 1 \\rbrace$ ; on le voit aussi avec $f(-1) = f(1)$.",
+    "flag": "none"
+  },
+  {
+    "type": "memorize",
+    "context": "Groupes – isomorphismes",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un morphisme de groupes. Donne la définition de « $\\varphi$ est un isomorphisme de groupes ».",
+    "back": "$\\varphi$ est un isomorphisme de groupes si $\\varphi$ est bijectif.",
+    "flag": "none"
+  },
+  {
+    "type": "memorize",
+    "context": "Groupes – isomorphismes",
+    "front": "Soit $\\varphi : (G, \\ast) \\to (H, \\cdot)$ un isomorphisme de groupes. Que peut-on dire de sa bijection réciproque $\\varphi^{-1}$ ?",
+    "back": "$\\varphi^{-1} : H \\to G$ est un morphisme de groupes de $(H, \\cdot)$ dans $(G, \\ast)$.\nComme elle est aussi bijective, c'est même un isomorphisme de groupes.",
+    "flag": "none"
+  },
+  {
+    "type": "understand",
+    "context": "Groupes – isomorphismes",
+    "front": "Pourquoi $\\exp : \\mathbb{R} \\to \\mathbb{R}^{\\ast}$ n'est-elle pas un isomorphisme de groupes de $(\\mathbb{R}, +)$ dans $(\\mathbb{R}^{\\ast}, \\times)$, alors que $\\widetilde{\\exp} : \\mathbb{R} \\to \\left]0, +\\infty\\right[$, $x \\mapsto \\exp(x)$ en est un ?",
+    "back": "L'ensemble d'arrivée compte : $\\exp$ n'est pas surjective sur $\\mathbb{R}^{\\ast}$.\nPar exemple $-1$ n'a pas d'antécédent, car $\\exp(x) \\gt 0$ pour tout réel $x$.\nEn prenant $\\left]0, +\\infty\\right[$ comme arrivée, on obtient une bijection (de réciproque $\\ln$) qui est un morphisme : c'est un isomorphisme.",
+    "flag": "extra"
+  },
+  {
+    "type": "understand",
+    "context": "Groupes – isomorphismes",
+    "front": "L'application $\\widetilde{\\exp} : \\mathbb{R} \\to \\left]0, +\\infty\\right[$, $x \\mapsto \\exp(x)$ est un isomorphisme de groupes de $(\\mathbb{R}, +)$ dans $(\\left]0, +\\infty\\right[, \\times)$. Qu'en déduit-on pour $\\ln$ ? Retrouve $\\ln(xy)$, $\\ln(1)$ et $\\ln\\left(\\frac{1}{x}\\right)$.",
+    "back": "Sa réciproque $\\ln$ est un morphisme de groupes de $(\\left]0, +\\infty\\right[, \\times)$ dans $(\\mathbb{R}, +)$ (réciproque d'un isomorphisme).\nDonc pour tous $x, y \\gt 0$, $\\ln(xy) = \\ln(x) + \\ln(y)$.\nImage du neutre et du symétrique : $\\ln(1) = 0$ et $\\ln\\left(\\frac{1}{x}\\right) = -\\ln(x)$.",
+    "flag": "uncertain"
+  }
+]
