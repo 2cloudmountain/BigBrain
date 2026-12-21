@@ -13,7 +13,7 @@ A work step often touches both repositories: code here, progress notes in `BigBr
 1. **No API key** in code, logs, tests or commits. In the app, the Claude API key lives only in `flutter_secure_storage`; scripts in `tool/` read the `ANTHROPIC_API_KEY` environment variable.
 2. **No real Claude API call** unless the owner asks for it. In development and tests, use `FakeClaudeService`.
 3. Every database schema change goes through a Drift migration. Never edit the generated `.g.dart` files by hand. Dates are stored in UTC.
-4. The owner writes the parts marked for them: leave a `TODO(human)` explaining what to do instead of writing it, unless they explicitly ask.
+4. The agent writes all the code of a step, including the parts the plan marks for the owner (no `TODO(human)`, no comprehension questions). At the end of each step, explain to the owner, in French and simply, what was done so they understand it.
 5. Explain before running `build_runner`, adding a migration or a dependency.
 6. No personal data in this public repository (names, e-mail addresses, paths of real machines, devices, the owner's habits or personal notes): it belongs in `BigBrain-doc`.
 

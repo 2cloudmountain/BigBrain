@@ -91,4 +91,39 @@ void main() {
     await repository.deleteCourse(id);
     expect(await repository.watchCoursesOfSubject(algebra).first, isEmpty);
   });
+
+  test('watchAllCourses returns every course, sorted by title', () async {
+    await repository.addCourse(
+      subjectId: analysis,
+      title: 'Suites',
+      content: '',
+    );
+    await repository.addCourse(
+      subjectId: algebra,
+      title: 'Groupes',
+      content: '',
+    );
+    await repository.addCourse(
+      subjectId: algebra,
+      title: 'Anneaux',
+      content: '',
+    );
+
+    final courses = await repository.watchAllCourses().first;
+
+    expect(courses.map((c) => c.title), ['Anneaux', 'Groupes', 'Suites']);
+  });
+
+  test('watchAllCourses emits a new list when a course is added', () async {
+    final check = expectLater(
+      repository.watchAllCourses().map((list) => list.length),
+      emitsInOrder([0, 1]),
+    );
+    await repository.addCourse(
+      subjectId: analysis,
+      title: 'Suites',
+      content: '',
+    );
+    await check;
+  });
 }

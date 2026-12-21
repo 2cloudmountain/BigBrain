@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
@@ -94,5 +95,94 @@ void main() {
 
     expect(cards, hasLength(1));
     expect(cards.single.courseId, otherCourse);
+  });
+
+  test(
+    'watchCardsOfSubject returns cards of all courses of that subject, '
+    'sorted by course title then card id, including suspended cards',
+    () async {
+      // setUp already created subject 1 ("Algèbre") with course "Groupes".
+      // Add "Anneaux" AFTER "Groupes" so its course id is bigger, while its
+      // title comes first alphabetically.
+      final ringsCourse = await db
+          .into(db.courses)
+          .insert(
+            CoursesCompanion.insert(
+              subjectId: 1,
+              title: 'Anneaux',
+              content: '# Anneaux',
+              createdAt: DateTime.utc(2026, 11, 28),
+            ),
+          );
+      final otherSubject = await db
+          .into(db.subjects)
+          .insert(SubjectsCompanion.insert(name: 'Analyse'));
+      final otherSubjectCourse = await db
+          .into(db.courses)
+          .insert(
+            CoursesCompanion.insert(
+              subjectId: otherSubject,
+              title: 'Suites',
+              content: '# Suites',
+              createdAt: DateTime.utc(2026, 11, 28),
+            ),
+          );
+
+      await repository.addCards(courseId, [
+        const CardDraft(
+          type: CardType.memorize,
+          context: 'Groupes',
+          front: 'G1',
+          back: 'BG1',
+        ),
+        const CardDraft(
+          type: CardType.memorize,
+          context: 'Groupes',
+          front: 'G2',
+          back: 'BG2',
+        ),
+      ]);
+      await repository.addCards(ringsCourse, [
+        const CardDraft(
+          type: CardType.memorize,
+          context: 'Anneaux',
+          front: 'A1',
+          back: 'BA1',
+        ),
+        const CardDraft(
+          type: CardType.understand,
+          context: 'Anneaux',
+          front: 'A2',
+          back: 'BA2',
+        ),
+      ]);
+      // Mark one card as suspended: Browse mode must still receive it.
+      final ringsCards = await repository.watchCardsOfCourse(ringsCourse).first;
+      await (db.update(db.cards)..where((c) => c.id.equals(ringsCards[1].id)))
+          .write(const CardsCompanion(suspended: Value(true)));
+
+      await repository.addCards(otherSubjectCourse, [
+        const CardDraft(
+          type: CardType.memorize,
+          context: 'Suites',
+          front: 'S1',
+          back: 'BS1',
+        ),
+      ]);
+
+      final cards = await repository.watchCardsOfSubject(1).first;
+
+      expect(cards.map((c) => c.front), ['A1', 'A2', 'G1', 'G2']);
+      expect(cards[1].suspended, isTrue);
+    },
+  );
+
+  test('watchCardsOfSubject emits a new list when a card is added', () async {
+    final check = expectLater(
+      repository.watchCardsOfSubject(1).map((list) => list.length),
+      emitsInOrder([0, 2]),
+    );
+    await repository.addCards(courseId, drafts);
+    await check;
   });
 }

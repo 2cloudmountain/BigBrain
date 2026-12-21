@@ -53,7 +53,10 @@ void main() {
     // Tap the Cards tab.
     await tester.tap(find.byIcon(Icons.style_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Aucune fiche à réviser.'), findsOneWidget);
+    expect(
+      find.text("Aucune matière. Créez-en une dans l'onglet Cours."),
+      findsOneWidget,
+    );
 
     // Go back to Courses and open New course.
     await tester.tap(find.byIcon(Icons.menu_book_outlined));
@@ -80,6 +83,14 @@ void main() {
 
     // Not a number: int.parse would have crashed here.
     router.go('/courses/subjects/abc');
+    await tester.pumpAndSettle();
+    expect(find.text('Page introuvable'), findsOneWidget);
+
+    router.go('/cards/subjects/abc');
+    await tester.pumpAndSettle();
+    expect(find.text('Page introuvable'), findsOneWidget);
+
+    router.go('/cards/courses/abc');
     await tester.pumpAndSettle();
     expect(find.text('Page introuvable'), findsOneWidget);
 

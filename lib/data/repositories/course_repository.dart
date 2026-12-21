@@ -1,3 +1,5 @@
+import 'package:drift/drift.dart';
+
 import '../../domain/models/course.dart';
 import '../services/database/app_database.dart';
 
@@ -7,6 +9,14 @@ class CourseRepository {
   CourseRepository(this._db);
 
   final AppDatabase _db;
+
+  /// All courses of every subject, sorted by title. Emits a new list each
+  /// time the courses table changes.
+  Stream<List<Course>> watchAllCourses() {
+    final query = _db.select(_db.courses)
+      ..orderBy([(c) => OrderingTerm.asc(c.title)]);
+    return query.watch().map((rows) => rows.map(_toCourse).toList());
+  }
 
   /// Courses of one subject, sorted by title. Emits a new list each time
   /// the courses table changes.

@@ -19,6 +19,26 @@ class CardRepository {
     return query.watch().map((rows) => rows.map(_toCard).toList());
   }
 
+  /// Cards of all courses of one subject, sorted by course title then by
+  /// card id. Suspended cards are included (used by Browse mode).
+  Stream<List<Card>> watchCardsOfSubject(int subjectId) {
+    final query =
+        _db.select(_db.cards).join([
+            innerJoin(
+              _db.courses,
+              _db.courses.id.equalsExp(_db.cards.courseId),
+            ),
+          ])
+          ..where(_db.courses.subjectId.equals(subjectId))
+          ..orderBy([
+            OrderingTerm.asc(_db.courses.title),
+            OrderingTerm.asc(_db.cards.id),
+          ]);
+    return query.watch().map(
+      (rows) => rows.map((row) => _toCard(row.readTable(_db.cards))).toList(),
+    );
+  }
+
   /// Saves new cards for a course. They are due right away: a new card
   /// is shown at the next review session.
   ///

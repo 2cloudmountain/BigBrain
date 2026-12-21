@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../ui/browse/browse_screen.dart';
 import '../ui/cards/cards_screen.dart';
 import '../ui/core/not_found_screen.dart';
 import '../ui/core/shell_screen.dart';
@@ -22,6 +23,12 @@ abstract final class Routes {
   /// Reader of one course, e.g. /courses/subjects/3/courses/7.
   static String courseReader(int subjectId, int courseId) =>
       '${subjectCourses(subjectId)}/courses/$courseId';
+
+  /// Browse all cards of one subject, e.g. /cards/subjects/3.
+  static String browseSubject(int subjectId) => '$cards/subjects/$subjectId';
+
+  /// Browse the cards of one course, e.g. /cards/courses/7.
+  static String browseCourse(int courseId) => '$cards/courses/$courseId';
 }
 
 /// The app's router: it maps each path to a screen.
@@ -53,9 +60,7 @@ final GoRouter router = GoRouter(
                   builder: (context, state) {
                     // null if the parameter is not a number (/subjects/abc):
                     // int.parse would crash, tryParse lets us show a page.
-                    final id = int.tryParse(
-                      state.pathParameters['subjectId']!,
-                    );
+                    final id = int.tryParse(state.pathParameters['subjectId']!);
                     if (id == null) return const NotFoundScreen();
                     return CoursesScreen(subjectId: id);
                   },
@@ -83,6 +88,24 @@ final GoRouter router = GoRouter(
             GoRoute(
               path: Routes.cards,
               builder: (context, state) => const CardsScreen(),
+              routes: [
+                GoRoute(
+                  path: 'subjects/:subjectId',
+                  builder: (context, state) {
+                    final id = int.tryParse(state.pathParameters['subjectId']!);
+                    if (id == null) return const NotFoundScreen();
+                    return BrowseScreen.subject(subjectId: id);
+                  },
+                ),
+                GoRoute(
+                  path: 'courses/:courseId',
+                  builder: (context, state) {
+                    final id = int.tryParse(state.pathParameters['courseId']!);
+                    if (id == null) return const NotFoundScreen();
+                    return BrowseScreen.course(courseId: id);
+                  },
+                ),
+              ],
             ),
           ],
         ),
