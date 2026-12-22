@@ -66,8 +66,22 @@ class _CardsScreenState extends State<CardsScreen> {
       );
     }
     return ListView.builder(
-      itemCount: subjects.length,
-      itemBuilder: (context, index) => _buildSubjectTile(subjects[index]),
+      itemCount: subjects.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: FilledButton.icon(
+              // push (not go): /review is outside the tab shell, so the bottom
+              // bar hides during the session and closing it returns here.
+              onPressed: () => context.push(Routes.review),
+              icon: const Icon(Icons.school_outlined),
+              label: const Text('Réviser tout'),
+            ),
+          );
+        }
+        return _buildSubjectTile(subjects[index - 1]);
+      },
     );
   }
 
@@ -79,6 +93,12 @@ class _CardsScreenState extends State<CardsScreen> {
       leading: const Icon(Icons.folder_outlined),
       title: Text(subject.name),
       children: [
+        ListTile(
+          leading: const Icon(Icons.school_outlined),
+          title: const Text('Réviser cette matière'),
+          // push (not go): review opens full-screen above the tab bar.
+          onTap: () => context.push(Routes.reviewSubject(subject.id)),
+        ),
         ListTile(
           leading: const Icon(Icons.style_outlined),
           title: const Text('Toutes les fiches de la matière'),

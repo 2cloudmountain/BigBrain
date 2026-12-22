@@ -9,6 +9,8 @@ import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/domain/scheduling/scheduler.dart';
+import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 
 /// Shows the whole app, as main.dart does, but with an empty database in
@@ -29,6 +31,7 @@ Future<AppDatabase> pumpApp(WidgetTester tester) async {
         Provider<SubjectRepository>.value(value: SubjectRepository(db)),
         Provider<CourseRepository>.value(value: CourseRepository(db)),
         Provider<CardRepository>.value(value: CardRepository(db)),
+        Provider<Scheduler>.value(value: const Sm2Scheduler()),
       ],
       child: const BigBrainApp(),
     ),
@@ -91,6 +94,10 @@ void main() {
     expect(find.text('Page introuvable'), findsOneWidget);
 
     router.go('/cards/courses/abc');
+    await tester.pumpAndSettle();
+    expect(find.text('Page introuvable'), findsOneWidget);
+
+    router.go('/review/subjects/abc');
     await tester.pumpAndSettle();
     expect(find.text('Page introuvable'), findsOneWidget);
 

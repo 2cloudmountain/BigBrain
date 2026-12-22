@@ -7,6 +7,7 @@ import '../ui/core/shell_screen.dart';
 import '../ui/course_reader/course_reader_screen.dart';
 import '../ui/courses/courses_screen.dart';
 import '../ui/new_course/new_course_screen.dart';
+import '../ui/review/review_session_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/subjects/subjects_screen.dart';
 
@@ -16,6 +17,7 @@ abstract final class Routes {
   static const cards = '/cards';
   static const settings = '/settings';
   static const newCourse = '/new-course';
+  static const review = '/review';
 
   /// Courses of one subject, e.g. /courses/subjects/3.
   static String subjectCourses(int subjectId) => '$courses/subjects/$subjectId';
@@ -29,6 +31,9 @@ abstract final class Routes {
 
   /// Browse the cards of one course, e.g. /cards/courses/7.
   static String browseCourse(int courseId) => '$cards/courses/$courseId';
+
+  /// Review session for one subject, e.g. /review/subjects/3.
+  static String reviewSubject(int subjectId) => '$review/subjects/$subjectId';
 }
 
 /// The app's router: it maps each path to a screen.
@@ -123,6 +128,18 @@ final GoRouter router = GoRouter(
     GoRoute(
       path: Routes.newCourse,
       builder: (context, state) => const NewCourseScreen(),
+    ),
+    GoRoute(
+      path: Routes.review,
+      builder: (context, state) => const ReviewSessionScreen(),
+    ),
+    GoRoute(
+      path: '${Routes.review}/subjects/:subjectId',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['subjectId']!);
+        if (id == null) return const NotFoundScreen();
+        return ReviewSessionScreen(subjectId: id);
+      },
     ),
   ],
 );

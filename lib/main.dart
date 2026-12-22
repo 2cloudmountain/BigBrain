@@ -9,6 +9,8 @@ import 'data/repositories/course_repository.dart';
 import 'data/repositories/subject_repository.dart';
 import 'data/sample_data_seeder.dart';
 import 'data/services/database/app_database.dart';
+import 'domain/scheduling/scheduler.dart';
+import 'domain/scheduling/sm2_scheduler.dart';
 
 /// Entry point: Dart always starts with the main function.
 ///
@@ -65,6 +67,7 @@ Future<void> main() async {
         Provider<SubjectRepository>.value(value: subjects),
         Provider<CourseRepository>.value(value: courses),
         Provider<CardRepository>.value(value: cards),
+        Provider<Scheduler>.value(value: const Sm2Scheduler()),
       ],
       child: const BigBrainApp(),
     ),

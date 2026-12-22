@@ -5,17 +5,29 @@ import '../../domain/models/card_flag.dart';
 import '../../domain/models/card_type.dart';
 import 'markdown/math_markdown.dart';
 
-/// Reusable flashcard widget, used by Browse mode and later by review
-/// sessions (step 2.3).
+/// Reusable flashcard widget, used by Browse mode and review sessions.
 ///
 /// It receives a [model.Card] directly rather than an id, so it never talks
-/// to the database. Tapping anywhere on the card flips between the question
-/// (front) and the answer (back).
+/// to the database.
+///
+/// Two modes:
+/// - Self-managed ([showBack] is null, used by Browse): tapping anywhere on
+///   the card flips between the question (front) and the answer (back).
+/// - Controlled ([showBack] is non-null, used by review sessions): the parent
+///   decides which side is shown, and tapping only calls [onTap].
 class FlashCard extends StatefulWidget {
-  const FlashCard({super.key, required this.card});
+  const FlashCard({super.key, required this.card, this.showBack, this.onTap});
 
   /// The card to display.
   final model.Card card;
+
+  /// Side to display in controlled mode, or null to let this widget manage
+  /// its own flip state.
+  final bool? showBack;
+
+  /// Called on tap in controlled mode (when [showBack] is non-null).
+  /// Ignored in self-managed mode.
+  final VoidCallback? onTap;
 
   @override
   State<FlashCard> createState() => _FlashCardState();
@@ -41,10 +53,14 @@ class _FlashCardState extends State<FlashCard> {
 
   @override
   Widget build(BuildContext context) {
+    final isControlled = widget.showBack != null;
+    final showBack = isControlled ? widget.showBack! : _showBack;
+    final onTap = isControlled ? widget.onTap : _flip;
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: _flip,
+        onTap: onTap,
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 220),
           transitionBuilder: (child, animation) => FadeTransition(
@@ -54,12 +70,13 @@ class _FlashCardState extends State<FlashCard> {
               child: child,
             ),
           ),
-          // The ValueKey depends on _showBack: when the side changes, the key
+          // The ValueKey depends on showBack: when the side changes, the key
           // changes too, which tells AnimatedSwitcher to run the transition.
           child: _CardSide(
-            key: ValueKey(_showBack),
+            key: ValueKey(showBack),
             card: widget.card,
-            showBack: _showBack,
+            showBack: showBack,
+            canTap: onTap != null,
           ),
         ),
       ),
@@ -69,10 +86,16 @@ class _FlashCardState extends State<FlashCard> {
 
 /// One side (front or back) of a [FlashCard].
 class _CardSide extends StatelessWidget {
-  const _CardSide({super.key, required this.card, required this.showBack});
+  const _CardSide({
+    super.key,
+    required this.card,
+    required this.showBack,
+    required this.canTap,
+  });
 
   final model.Card card;
   final bool showBack;
+  final bool canTap;
 
   @override
   Widget build(BuildContext context) {
@@ -117,16 +140,18 @@ class _CardSide extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            Text(
-              showBack
-                  ? 'Touchez pour revoir la question'
-                  : 'Touchez pour retourner',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
+            if (canTap) ...[
+              const SizedBox(height: 12),
+              Text(
+                showBack
+                    ? 'Touchez pour revoir la question'
+                    : 'Touchez pour retourner',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

@@ -91,7 +91,8 @@ class Reviews extends Table {
   /// When the review happened (UTC).
   DateTimeColumn get reviewedAt => dateTime()();
 
-  /// Grade given by the user (its scale is decided in step 2.2).
+  /// SM-2 quality score of the grade chosen by the user (1, 3, 4 or 5;
+  /// see ReviewGrade.quality).
   IntColumn get grade => integer()();
 
   IntColumn get intervalBeforeDays => integer()();

@@ -181,4 +181,82 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('controlled mode', () {
+    testWidgets('displays the side chosen by showBack and calls onTap without '
+        'flipping on its own', (WidgetTester tester) async {
+      var taps = 0;
+      var showBack = false;
+      late StateSetter rebuildParent;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                rebuildParent = setState;
+                return FlashCard(
+                  card: _makeCard(),
+                  showBack: showBack,
+                  onTap: () => taps++,
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      // Front is shown; tapping notifies onTap but does not flip by itself.
+      expect(
+        find.textContaining('Quelle est la définition', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Touchez pour retourner'), findsOneWidget);
+
+      await tester.tap(find.byType(FlashCard));
+      await tester.pumpAndSettle();
+
+      expect(taps, 1);
+      expect(
+        find.textContaining('Quelle est la définition', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Ensemble des éléments', findRichText: true),
+        findsNothing,
+      );
+
+      // Parent flips showBack to true: AnimatedSwitcher transitions to back.
+      rebuildParent(() => showBack = true);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Ensemble des éléments', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Quelle est la définition', findRichText: true),
+        findsNothing,
+      );
+    });
+
+    testWidgets('hides tap hint when onTap is null in controlled mode', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: Scaffold(body: FlashCard(card: _makeCard(), showBack: true)),
+        ),
+      );
+
+      expect(
+        find.textContaining('Ensemble des éléments', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Touchez pour revoir la question'), findsNothing);
+      expect(find.text('Touchez pour retourner'), findsNothing);
+    });
+  });
 }
