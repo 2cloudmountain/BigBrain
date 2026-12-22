@@ -26,6 +26,11 @@ abstract final class Routes {
   static String courseReader(int subjectId, int courseId) =>
       '${subjectCourses(subjectId)}/courses/$courseId';
 
+  /// Cards of one course opened from its reader, e.g.
+  /// /courses/subjects/3/courses/7/cards.
+  static String courseCards(int subjectId, int courseId) =>
+      '${courseReader(subjectId, courseId)}/cards';
+
   /// Browse all cards of one subject, e.g. /cards/subjects/3.
   static String browseSubject(int subjectId) => '$cards/subjects/$subjectId';
 
@@ -81,6 +86,25 @@ final GoRouter router = GoRouter(
                         if (id == null) return const NotFoundScreen();
                         return CourseReaderScreen(courseId: id);
                       },
+                      routes: [
+                        // Sub-route of the reader: opened with go so Android
+                        // back returns to the course inside the Cours tab.
+                        GoRoute(
+                          path: 'cards',
+                          builder: (context, state) {
+                            final subjectId = int.tryParse(
+                              state.pathParameters['subjectId']!,
+                            );
+                            final courseId = int.tryParse(
+                              state.pathParameters['courseId']!,
+                            );
+                            if (subjectId == null || courseId == null) {
+                              return const NotFoundScreen();
+                            }
+                            return BrowseScreen.course(courseId: courseId);
+                          },
+                        ),
+                      ],
                     ),
                   ],
                 ),

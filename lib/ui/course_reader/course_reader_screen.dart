@@ -1,7 +1,9 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/repositories/course_repository.dart';
+import '../../routing/router.dart';
 import '../core/markdown/math_markdown.dart';
 import 'course_reader_view_model.dart';
 
@@ -38,10 +40,27 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _viewModel,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(title: Text(_viewModel.course?.title ?? 'Cours')),
-        body: _buildBody(),
-      ),
+      builder: (context, _) {
+        final course = _viewModel.course;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(course?.title ?? 'Cours'),
+            actions: [
+              IconButton(
+                // Disabled until the course is loaded (or if loading failed).
+                onPressed: course == null
+                    ? null
+                    : () => context.go(
+                        Routes.courseCards(course.subjectId, course.id),
+                      ),
+                icon: const Icon(Icons.style_outlined),
+                tooltip: 'Fiches de ce cours',
+              ),
+            ],
+          ),
+          body: _buildBody(),
+        );
+      },
     );
   }
 

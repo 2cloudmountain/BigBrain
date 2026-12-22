@@ -17,14 +17,22 @@ import 'package:big_brain/ui/review/review_session_view_model.dart';
 
 import '../courses/courses_view_model_test.dart' show changeUntil;
 
-/// Repository wrapper that can fail or pause on [saveReview] to test error
-/// recovery and double-tap protection.
+/// Repository wrapper that can fail or pause on writes to test error recovery,
+/// double-tap protection, and undo-during-save races.
 class _ControllableCardRepository extends CardRepository {
   _ControllableCardRepository(super.db);
 
   bool failNextSave = false;
+  bool failNextSuspend = false;
+  bool failNextDelete = false;
+  bool failNextRestore = false;
   Completer<void>? pendingSave;
+  Completer<void>? pendingSuspend;
+  Completer<void>? pendingDelete;
+  Completer<void>? pendingRestore;
   int saveCalls = 0;
+  int suspendCalls = 0;
+  int deleteCalls = 0;
 
   @override
   Future<void> saveReview({
@@ -47,6 +55,44 @@ class _ControllableCardRepository extends CardRepository {
       grade: grade,
       reviewedAt: reviewedAt,
     );
+  }
+
+  @override
+  Future<void> setSuspended(int cardId, bool suspended) async {
+    suspendCalls++;
+    if (pendingSuspend != null) {
+      await pendingSuspend!.future;
+    }
+    if (failNextSuspend) {
+      failNextSuspend = false;
+      throw Exception('Simulated suspend failure');
+    }
+    return super.setSuspended(cardId, suspended);
+  }
+
+  @override
+  Future<DeletedCard> deleteCard(int cardId) async {
+    deleteCalls++;
+    if (pendingDelete != null) {
+      await pendingDelete!.future;
+    }
+    if (failNextDelete) {
+      failNextDelete = false;
+      throw Exception('Simulated delete failure');
+    }
+    return super.deleteCard(cardId);
+  }
+
+  @override
+  Future<void> restoreCard(DeletedCard deleted) async {
+    if (pendingRestore != null) {
+      await pendingRestore!.future;
+    }
+    if (failNextRestore) {
+      failNextRestore = false;
+      throw Exception('Simulated restore failure');
+    }
+    return super.restoreCard(deleted);
   }
 }
 
@@ -503,5 +549,276 @@ void main() {
     final early = ReviewSessionViewModel(cards, scheduler, clock: () => now);
     early.dispose();
     await pumpEventQueue();
+  });
+
+  group('suspend and delete during review', () {
+    test('suspend removes card without changing counts, transitions to empty '
+        'when 0 answers and finished when >= 1 answer, and undo puts it back '
+        'at the end with its current reviewState', () async {
+      final now = DateTime(2026, 12, 21, 10, 0);
+      final id1 = await insertCard(courseId: ringsCourse, front: 'Card 1');
+      final id2 = await insertCard(courseId: ringsCourse, front: 'Card 2');
+
+      final vm = await startSession(clock: () => now);
+
+      // Suspend Card 1 from the answer side: moves to Card 2 (question), no counts.
+      vm.showAnswer();
+      final suspended1 = await vm.suspendCurrentCard();
+      expect(suspended1.error, isNull);
+      expect(suspended1.card!.id, id1);
+      expect(vm.state, ReviewSessionState.question);
+      expect(vm.currentCard!.id, id2);
+      expect(vm.remaining, 1);
+      expect(vm.totalAnswers, 0);
+      expect(vm.distinctCardsReviewed, 0);
+      expect(
+        (await cards.watchCardsOfCourse(ringsCourse).first)
+            .firstWhere((c) => c.id == id1)
+            .suspended,
+        isTrue,
+      );
+
+      // Suspend Card 2 too -> queue empty with 0 answers -> empty state.
+      final suspended2 = await vm.suspendCurrentCard();
+      expect(suspended2.error, isNull);
+      expect(vm.state, ReviewSessionState.empty);
+      expect(vm.totalAnswers, 0);
+
+      // Undo suspend on Card 2 -> returns from empty to question.
+      expect(await vm.undoSuspend(suspended2.card!), isNull);
+      expect(vm.state, ReviewSessionState.question);
+      expect(vm.currentCard!.id, id2);
+
+      // Undo suspend on Card 1 -> appended at END (after Card 2).
+      expect(await vm.undoSuspend(suspended1.card!), isNull);
+      expect(vm.currentCard!.id, id2);
+      expect(vm.remaining, 2);
+
+      // Answer Card 2 with "again" so its reviewState updates, then suspend
+      // Card 1, then suspend Card 2 -> finished (because 1 answer was given).
+      vm.showAnswer();
+      await vm.answer(ReviewGrade.again);
+      expect(vm.currentCard!.id, id1);
+
+      await vm.suspendCurrentCard();
+      expect(vm.currentCard!.id, id2);
+      final updatedState = vm.currentCard!.reviewState;
+      expect(updatedState.intervalDays, 1);
+      expect(updatedState.easeFactor, closeTo(1.96, 1e-9));
+
+      final suspended2Again = await vm.suspendCurrentCard();
+      expect(vm.state, ReviewSessionState.finished);
+      expect(vm.totalAnswers, 1);
+
+      // Undo after finished -> returns to question with updated reviewState!
+      expect(await vm.undoSuspend(suspended2Again.card!), isNull);
+      expect(vm.state, ReviewSessionState.question);
+      expect(vm.currentCard!.id, id2);
+      expect(vm.currentCard!.reviewState, updatedState);
+
+      vm.dispose();
+    });
+
+    test('delete removes card and history without changing counts, and undo '
+        'restores both in DB and at the end of the queue', () async {
+      final now = DateTime(2026, 12, 21, 10, 0);
+      final id1 = await insertCard(courseId: ringsCourse, front: 'Card 1');
+      final id2 = await insertCard(courseId: ringsCourse, front: 'Card 2');
+
+      final vm = await startSession(clock: () => now);
+
+      // Answer Card 1 with "again" so it has a review row and moves to end.
+      vm.showAnswer();
+      await vm.answer(ReviewGrade.again);
+      // Answer Card 2 with "good" so Card 1 is back in front.
+      vm.showAnswer();
+      await vm.answer(ReviewGrade.good);
+      expect(vm.currentCard!.id, id1);
+      final stateBeforeDelete = vm.currentCard!.reviewState;
+      final reviewsBefore = await (db.select(
+        db.reviews,
+      )..where((r) => r.cardId.equals(id1))).get();
+      expect(reviewsBefore, hasLength(1));
+
+      // Delete Card 1 -> queue empty with 2 answers -> finished.
+      final deleteResult = await vm.deleteCurrentCard();
+      expect(deleteResult.error, isNull);
+      expect(vm.state, ReviewSessionState.finished);
+      expect(vm.totalAnswers, 2);
+      expect(
+        await (db.select(db.cards)..where((c) => c.id.equals(id1))).get(),
+        isEmpty,
+      );
+      expect(
+        await (db.select(db.reviews)..where((r) => r.cardId.equals(id1))).get(),
+        isEmpty,
+      );
+
+      // Undo delete after finished -> restores DB rows and returns to question.
+      expect(
+        await vm.undoDelete(deleteResult.deleted!, deleteResult.card!),
+        isNull,
+      );
+      expect(vm.state, ReviewSessionState.question);
+      expect(vm.currentCard!.id, id1);
+      expect(vm.currentCard!.reviewState, stateBeforeDelete);
+      expect(
+        await (db.select(db.reviews)..where((r) => r.cardId.equals(id1))).get(),
+        equals(reviewsBefore),
+      );
+      expect(id2, isNot(equals(id1)));
+
+      vm.dispose();
+    });
+
+    test(
+      'undo works after dispose without throwing or calling notifyListeners',
+      () async {
+        final now = DateTime(2026, 12, 21, 10, 0);
+        final id1 = await insertCard(courseId: ringsCourse, front: 'Card 1');
+        final id2 = await insertCard(courseId: ringsCourse, front: 'Card 2');
+
+        final vm = await startSession(clock: () => now);
+        var notificationsAfterDispose = 0;
+
+        final suspended = await vm.suspendCurrentCard();
+        final deleted = await vm.deleteCurrentCard();
+
+        vm.addListener(() => notificationsAfterDispose++);
+        vm.dispose();
+
+        // Both undos still persist to SQLite after dispose.
+        expect(await vm.undoSuspend(suspended.card!), isNull);
+        expect(await vm.undoDelete(deleted.deleted!, deleted.card!), isNull);
+        expect(notificationsAfterDispose, 0);
+
+        final dbCards = await cards.watchCardsOfCourse(ringsCourse).first;
+        expect(dbCards.map((c) => c.id), unorderedEquals([id1, id2]));
+        expect(dbCards.firstWhere((c) => c.id == id1).suspended, isFalse);
+      },
+    );
+
+    test(
+      'actions are ignored while isSaving, and undo during an in-flight '
+      'answer never removes the wrong card (both completion orders)',
+      () async {
+        final repo = _ControllableCardRepository(db);
+        final now = DateTime(2026, 12, 21, 10, 0);
+        final id1 = await insertCard(courseId: ringsCourse, front: 'Card 1');
+        final id2 = await insertCard(courseId: ringsCourse, front: 'Card 2');
+
+        final vm = await startSession(repository: repo, clock: () => now);
+
+        // Pause suspendCurrentCard to verify isSaving guards all actions.
+        repo.pendingSuspend = Completer<void>();
+        final suspendFuture = vm.suspendCurrentCard();
+        expect(vm.isSaving, isTrue);
+
+        vm.showAnswer();
+        expect(vm.state, ReviewSessionState.question);
+        await vm.suspendCurrentCard();
+        await vm.deleteCurrentCard();
+        expect(repo.suspendCalls, 1);
+        expect(repo.deleteCalls, 0);
+
+        repo.pendingSuspend!.complete();
+        repo.pendingSuspend = null;
+        final suspended1 = await suspendFuture;
+        expect(vm.isSaving, isFalse);
+        expect(vm.currentCard!.id, id2);
+
+        // Case 1: answer(Card 2) is in flight; undoSuspend(Card 1) completes
+        // BEFORE answer finishes. answer must still remove Card 2 (not Card 1)
+        // and transition to question with Card 1.
+        vm.showAnswer();
+        repo.pendingSave = Completer<void>();
+        final answerFuture = vm.answer(ReviewGrade.good);
+        expect(vm.isSaving, isTrue);
+
+        expect(await vm.undoSuspend(suspended1.card!), isNull);
+        // Card 2 is still being saved on screen; Card 1 was queued at the end.
+        expect(vm.currentCard!.id, id2);
+        expect(vm.remaining, 2);
+        expect(vm.state, ReviewSessionState.answer);
+
+        repo.pendingSave!.complete();
+        repo.pendingSave = null;
+        await answerFuture;
+
+        expect(vm.isSaving, isFalse);
+        expect(vm.state, ReviewSessionState.question);
+        expect(vm.currentCard!.id, id1);
+        expect(vm.remaining, 1);
+
+        // Case 2: delete(Card 1) -> queue empty, then undoDelete while a save
+        // finishes BEFORE undoDelete completes.
+        final id3 = await insertCard(courseId: ringsCourse, front: 'Card 3');
+        final vm2 = await startSession(repository: repo, clock: () => now);
+        // Queue is [Card 1, Card 3].
+        final del1 = await vm2.deleteCurrentCard();
+        expect(vm2.currentCard!.id, id3);
+
+        vm2.showAnswer();
+        repo.pendingSave = Completer<void>();
+        repo.pendingRestore = Completer<void>();
+
+        final answerCard3 = vm2.answer(ReviewGrade.good);
+        final undoCard1 = vm2.undoDelete(del1.deleted!, del1.card!);
+
+        // Answer finishes FIRST -> session temporarily finished.
+        repo.pendingSave!.complete();
+        repo.pendingSave = null;
+        await answerCard3;
+        expect(vm2.state, ReviewSessionState.finished);
+
+        // Undo finishes SECOND -> session returns to question with Card 1.
+        repo.pendingRestore!.complete();
+        repo.pendingRestore = null;
+        expect(await undoCard1, isNull);
+        expect(vm2.state, ReviewSessionState.question);
+        expect(vm2.currentCard!.id, id1);
+
+        vm.dispose();
+        vm2.dispose();
+      },
+    );
+
+    test('database failures leave the card where it is and return a French '
+        'error message', () async {
+      final repo = _ControllableCardRepository(db);
+      final now = DateTime(2026, 12, 21, 10, 0);
+      final id1 = await insertCard(courseId: ringsCourse, front: 'Keep me');
+
+      final vm = await startSession(repository: repo, clock: () => now);
+      vm.showAnswer();
+
+      repo.failNextSuspend = true;
+      final suspendErr = await vm.suspendCurrentCard();
+      expect(suspendErr.card, isNull);
+      expect(suspendErr.error, 'Impossible de suspendre la fiche.');
+      expect(vm.isSaving, isFalse);
+      expect(vm.state, ReviewSessionState.answer);
+      expect(vm.currentCard!.id, id1);
+
+      repo.failNextDelete = true;
+      final deleteErr = await vm.deleteCurrentCard();
+      expect(deleteErr.deleted, isNull);
+      expect(deleteErr.error, 'Impossible de supprimer la fiche.');
+      expect(vm.isSaving, isFalse);
+      expect(vm.state, ReviewSessionState.answer);
+      expect(vm.currentCard!.id, id1);
+
+      // Delete succeeds, then course is deleted -> undoDelete fails cleanly.
+      final okDelete = await vm.deleteCurrentCard();
+      expect(okDelete.deleted, isNotNull);
+      await courses.deleteCourse(ringsCourse);
+      expect(
+        await vm.undoDelete(okDelete.deleted!, okDelete.card!),
+        'Impossible de restaurer la fiche.',
+      );
+      expect(vm.state, ReviewSessionState.empty);
+
+      vm.dispose();
+    });
   });
 }

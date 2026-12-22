@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:drift/drift.dart';
 
 import '../../domain/models/card.dart';
@@ -5,6 +7,18 @@ import '../../domain/models/card_draft.dart';
 import '../../domain/models/review_grade.dart';
 import '../../domain/models/review_state.dart';
 import '../services/database/app_database.dart';
+
+/// Opaque snapshot of a deleted card and its review history.
+///
+/// Returned by [CardRepository.deleteCard] and passed back to
+/// [CardRepository.restoreCard] to undo a deletion, without exposing Drift row
+/// classes to the rest of the app.
+class DeletedCard {
+  const DeletedCard._(this._card, this._reviews);
+
+  final CardRow _card;
+  final List<ReviewRow> _reviews;
+}
 
 /// The only way for the rest of the app to read and change cards.
 class CardRepository {
@@ -80,12 +94,7 @@ class CardRepository {
     final beforeUtc = before.toUtc();
     if (subjectId == null) {
       final query = _db.select(_db.cards)
-        ..where(
-          (c) =>
-              c.suspended.equals(false) &
-              c.intervalDays.isBiggerThanValue(0) &
-              c.dueAt.isSmallerThanValue(beforeUtc),
-        )
+        ..where((c) => _isDueCard(c, beforeUtc))
         ..orderBy([
           (c) => OrderingTerm.asc(c.dueAt),
           (c) => OrderingTerm.asc(c.id),
@@ -102,9 +111,7 @@ class CardRepository {
             ),
           ])
           ..where(
-            _db.cards.suspended.equals(false) &
-                _db.cards.intervalDays.isBiggerThanValue(0) &
-                _db.cards.dueAt.isSmallerThanValue(beforeUtc) &
+            _isDueCard(_db.cards, beforeUtc) &
                 _db.courses.subjectId.equals(subjectId),
           )
           ..orderBy([
@@ -126,8 +133,7 @@ class CardRepository {
   Future<List<Card>> getNewCards({int? subjectId, required int limit}) async {
     if (limit <= 0) return const [];
 
-    var predicate =
-        _db.cards.suspended.equals(false) & _db.cards.intervalDays.equals(0);
+    var predicate = _isNewCard(_db.cards);
     if (subjectId != null) {
       predicate = predicate & _db.courses.subjectId.equals(subjectId);
     }
@@ -160,12 +166,96 @@ class CardRepository {
     final count = _db.reviews.id.count();
     final query = _db.selectOnly(_db.reviews)
       ..addColumns([count])
-      ..where(
-        _db.reviews.intervalBeforeDays.equals(0) &
-            _db.reviews.reviewedAt.isBiggerOrEqualValue(sinceUtc),
-      );
+      ..where(_isNewCardReviewSince(_db.reviews, sinceUtc));
     final row = await query.getSingle();
     return row.read(count) ?? 0;
+  }
+
+  /// Watches how many cards "Réviser tout" would offer right now:
+  /// due cards + min(new cards, max(0, [newCardsPerDay] - new cards already
+  /// introduced today)), excluding suspended cards.
+  ///
+  /// Uses a single Drift query with three typed subqueries so:
+  /// - dates use Drift's typed ISO-8601 text expressions,
+  /// - predicates match [getDueCards], [getNewCards], and
+  ///   [countNewCardsReviewedSince] exactly,
+  /// - Drift watches both `cards` and `reviews` and re-emits whenever either
+  ///   table changes.
+  Stream<int> watchReviewCount({
+    required DateTime startOfToday,
+    required DateTime endOfToday,
+    required int newCardsPerDay,
+  }) {
+    final startUtc = startOfToday.toUtc();
+    final endUtc = endOfToday.toUtc();
+
+    final dueCount = subqueryExpression<int>(
+      _db.selectOnly(_db.cards)
+        ..addColumns([_db.cards.id.count()])
+        ..where(_isDueCard(_db.cards, endUtc)),
+    );
+    final newCount = subqueryExpression<int>(
+      _db.selectOnly(_db.cards)
+        ..addColumns([_db.cards.id.count()])
+        ..where(_isNewCard(_db.cards)),
+    );
+    final introducedToday = subqueryExpression<int>(
+      _db.selectOnly(_db.reviews)
+        ..addColumns([_db.reviews.id.count()])
+        ..where(_isNewCardReviewSince(_db.reviews, startUtc)),
+    );
+
+    return _db
+        .selectExpressions([dueCount, newCount, introducedToday])
+        .watchSingle()
+        .map((row) {
+          final due = row.read(dueCount) ?? 0;
+          final availableNew = row.read(newCount) ?? 0;
+          final introduced = row.read(introducedToday) ?? 0;
+          final remainingQuota = math.max(0, newCardsPerDay - introduced);
+          return due + math.min(availableNew, remainingQuota);
+        });
+  }
+
+  /// Suspends or reactivates one card without changing its review state.
+  Future<void> setSuspended(int cardId, bool suspended) async {
+    await (_db.update(_db.cards)..where((c) => c.id.equals(cardId))).write(
+      CardsCompanion(suspended: Value(suspended)),
+    );
+  }
+
+  /// Deletes one card (and, via cascade, its review history) inside a single
+  /// transaction, returning an opaque [DeletedCard] snapshot for Undo.
+  Future<DeletedCard> deleteCard(int cardId) {
+    return _db.transaction(() async {
+      final cardRow = await (_db.select(
+        _db.cards,
+      )..where((c) => c.id.equals(cardId))).getSingle();
+      final reviewRows =
+          await (_db.select(_db.reviews)
+                ..where((r) => r.cardId.equals(cardId))
+                ..orderBy([(r) => OrderingTerm.asc(r.id)]))
+              .get();
+      await (_db.delete(_db.cards)..where((c) => c.id.equals(cardId))).go();
+      return DeletedCard._(cardRow, List.unmodifiable(reviewRows));
+    });
+  }
+
+  /// Restores a card previously returned by [deleteCard] inside a single
+  /// transaction, keeping the exact same card id, columns, and review rows.
+  ///
+  /// Throws if the card's course was deleted meanwhile (foreign key constraint).
+  Future<void> restoreCard(DeletedCard deleted) {
+    return _db.transaction(() async {
+      await _db.into(_db.cards).insert(deleted._card.toCompanion(false));
+      if (deleted._reviews.isNotEmpty) {
+        await _db.batch((batch) {
+          batch.insertAll(_db.reviews, [
+            for (final review in deleted._reviews) review.toCompanion(false),
+          ]);
+        });
+      }
+    });
   }
 
   /// Saves one review answer in a single Drift transaction: updates the card's
@@ -201,6 +291,24 @@ class CardRepository {
             ),
           );
     });
+  }
+
+  static Expression<bool> _isDueCard($CardsTable c, DateTime beforeUtc) {
+    return c.suspended.equals(false) &
+        c.intervalDays.isBiggerThanValue(0) &
+        c.dueAt.isSmallerThanValue(beforeUtc);
+  }
+
+  static Expression<bool> _isNewCard($CardsTable c) {
+    return c.suspended.equals(false) & c.intervalDays.equals(0);
+  }
+
+  static Expression<bool> _isNewCardReviewSince(
+    $ReviewsTable r,
+    DateTime sinceUtc,
+  ) {
+    return r.intervalBeforeDays.equals(0) &
+        r.reviewedAt.isBiggerOrEqualValue(sinceUtc);
   }
 
   static Card _toCard(CardRow row) {

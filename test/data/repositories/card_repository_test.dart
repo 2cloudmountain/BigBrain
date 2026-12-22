@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
@@ -588,5 +588,292 @@ void main() {
         expect(await db.select(db.reviews).get(), isEmpty);
       },
     );
+  });
+
+  group('setSuspended', () {
+    test('suspends and reactivates a card while keeping its review state '
+        'and excludes it from due and new queries while suspended', () async {
+      await repository.addCards(courseId, drafts);
+      final initialCards = await repository.watchCardsOfCourse(courseId).first;
+      final dueCard = initialCards[0];
+      final newCard = initialCards[1];
+
+      final reviewedState = ReviewState(
+        repetitions: 2,
+        intervalDays: 6,
+        easeFactor: 2.6,
+        dueAt: DateTime.utc(2026, 12, 21, 10, 0),
+      );
+      await repository.saveReview(
+        card: dueCard,
+        newState: reviewedState,
+        grade: ReviewGrade.easy,
+        reviewedAt: DateTime.utc(2026, 12, 15, 10, 0),
+      );
+
+      final endOfToday = DateTime.utc(2026, 12, 22, 0, 0);
+      expect(await repository.getDueCards(before: endOfToday), hasLength(1));
+      expect(await repository.getNewCards(limit: 10), hasLength(1));
+
+      // Suspend both cards.
+      await repository.setSuspended(dueCard.id, true);
+      await repository.setSuspended(newCard.id, true);
+
+      final suspendedCards = await repository
+          .watchCardsOfCourse(courseId)
+          .first;
+      expect(suspendedCards[0].suspended, isTrue);
+      expect(suspendedCards[0].reviewState, reviewedState);
+      expect(suspendedCards[1].suspended, isTrue);
+      expect(await repository.getDueCards(before: endOfToday), isEmpty);
+      expect(await repository.getNewCards(limit: 10), isEmpty);
+
+      // Reactivate both cards: review state is still intact.
+      await repository.setSuspended(dueCard.id, false);
+      await repository.setSuspended(newCard.id, false);
+
+      final reactivated = await repository.watchCardsOfCourse(courseId).first;
+      expect(reactivated[0].suspended, isFalse);
+      expect(reactivated[0].reviewState, reviewedState);
+      expect(await repository.getDueCards(before: endOfToday), hasLength(1));
+      expect(await repository.getNewCards(limit: 10), hasLength(1));
+    });
+  });
+
+  group('deleteCard and restoreCard', () {
+    test('deleteCard cascades reviews and restoreCard gives back the '
+        'identical card and review history with the same ids', () async {
+      await repository.addCards(courseId, drafts);
+      final initialCards = await repository.watchCardsOfCourse(courseId).first;
+      final card1 = initialCards[0];
+      final card2 = initialCards[1];
+
+      // Give card1 two reviews and card2 one review so we verify card2 is
+      // untouched by card1's deletion.
+      final state1 = ReviewState(
+        repetitions: 1,
+        intervalDays: 1,
+        easeFactor: 2.5,
+        dueAt: DateTime.utc(2026, 12, 20, 9, 0),
+      );
+      await repository.saveReview(
+        card: card1,
+        newState: state1,
+        grade: ReviewGrade.good,
+        reviewedAt: DateTime.utc(2026, 12, 19, 9, 0),
+      );
+      final state2 = ReviewState(
+        repetitions: 2,
+        intervalDays: 6,
+        easeFactor: 2.6,
+        dueAt: DateTime.utc(2026, 12, 26, 9, 0),
+      );
+      await repository.saveReview(
+        card: card1.copyWith(reviewState: state1),
+        newState: state2,
+        grade: ReviewGrade.easy,
+        reviewedAt: DateTime.utc(2026, 12, 20, 9, 0),
+      );
+      await repository.setSuspended(card1.id, true);
+
+      await repository.saveReview(
+        card: card2,
+        newState: state1,
+        grade: ReviewGrade.good,
+        reviewedAt: DateTime.utc(2026, 12, 20, 12, 0),
+      );
+
+      final beforeCard1Row = await (db.select(
+        db.cards,
+      )..where((c) => c.id.equals(card1.id))).getSingle();
+      final beforeCard1Reviews =
+          await (db.select(db.reviews)
+                ..where((r) => r.cardId.equals(card1.id))
+                ..orderBy([(r) => OrderingTerm.asc(r.id)]))
+              .get();
+      expect(beforeCard1Reviews, hasLength(2));
+
+      final deleted = await repository.deleteCard(card1.id);
+
+      // Card 1 and its reviews are gone; card 2 and its review remain.
+      final remainingCards = await repository
+          .watchCardsOfCourse(courseId)
+          .first;
+      expect(remainingCards.map((c) => c.id), [card2.id]);
+      final remainingReviews = await db.select(db.reviews).get();
+      expect(remainingReviews.map((r) => r.cardId), [card2.id]);
+
+      // Restore card 1: exact same card row and exact same review rows.
+      await repository.restoreCard(deleted);
+
+      final restoredCard1Row = await (db.select(
+        db.cards,
+      )..where((c) => c.id.equals(card1.id))).getSingle();
+      final restoredCard1Reviews =
+          await (db.select(db.reviews)
+                ..where((r) => r.cardId.equals(card1.id))
+                ..orderBy([(r) => OrderingTerm.asc(r.id)]))
+              .get();
+
+      expect(restoredCard1Row, equals(beforeCard1Row));
+      expect(restoredCard1Reviews, equals(beforeCard1Reviews));
+    });
+
+    test(
+      'restoreCard fails cleanly when the course was deleted meanwhile',
+      () async {
+        await repository.addCards(courseId, [drafts.first]);
+        final card =
+            (await repository.watchCardsOfCourse(courseId).first).single;
+
+        final deleted = await repository.deleteCard(card.id);
+        await (db.delete(db.courses)..where((c) => c.id.equals(courseId))).go();
+
+        await expectLater(
+          repository.restoreCard(deleted),
+          throwsA(isA<SqliteException>()),
+        );
+        expect(await db.select(db.cards).get(), isEmpty);
+        expect(await db.select(db.reviews).get(), isEmpty);
+      },
+    );
+  });
+
+  group('watchReviewCount', () {
+    test('counts due cards, capped new cards, excludes suspended and future '
+        'cards, and re-emits on saveReview, suspend, delete, restore and '
+        'reviews-only changes', () async {
+      final startOfToday = DateTime.utc(2026, 12, 21, 0, 0);
+      final endOfToday = DateTime.utc(2026, 12, 22, 0, 0);
+
+      Future<int> insertCard({
+        required String front,
+        int intervalDays = 0,
+        DateTime? dueAt,
+        bool suspended = false,
+      }) {
+        return db
+            .into(db.cards)
+            .insert(
+              CardsCompanion.insert(
+                courseId: courseId,
+                type: CardType.memorize,
+                context: 'Test',
+                front: front,
+                back: 'Back',
+                suspended: Value(suspended),
+                repetitions: Value(intervalDays > 0 ? 1 : 0),
+                intervalDays: Value(intervalDays),
+                dueAt: dueAt ?? DateTime.utc(2026, 12, 21, 8, 0),
+              ),
+            );
+      }
+
+      // 1 due card, 1 future card, 1 suspended due card, 3 new cards,
+      // 1 suspended new card. With newCardsPerDay = 2: 1 due + min(3, 2) = 3.
+      final dueId = await insertCard(
+        front: 'Due',
+        intervalDays: 1,
+        dueAt: DateTime.utc(2026, 12, 21, 18, 0),
+      );
+      await insertCard(
+        front: 'Future',
+        intervalDays: 2,
+        dueAt: DateTime.utc(2026, 12, 22, 0, 0),
+      );
+      await insertCard(
+        front: 'Suspended due',
+        intervalDays: 1,
+        dueAt: DateTime.utc(2026, 12, 20, 10, 0),
+        suspended: true,
+      );
+      final newId1 = await insertCard(front: 'New 1');
+      await insertCard(front: 'New 2');
+      await insertCard(front: 'New 3');
+      await insertCard(front: 'Suspended new', suspended: true);
+
+      final emissions = <int>[];
+      final sub = repository
+          .watchReviewCount(
+            startOfToday: startOfToday,
+            endOfToday: endOfToday,
+            newCardsPerDay: 2,
+          )
+          .listen(emissions.add);
+      addTearDown(sub.cancel);
+
+      Future<int> nextCount(Future<void> Function() action) async {
+        final before = emissions.length;
+        await action();
+        while (emissions.length == before) {
+          await pumpEventQueue();
+        }
+        return emissions.last;
+      }
+
+      // Initial emission: 1 due + 2 new (capped at 2) = 3.
+      while (emissions.isEmpty) {
+        await pumpEventQueue();
+      }
+      expect(emissions.last, 3);
+
+      // saveReview on New 1 (moves dueAt to tomorrow, inserts review with
+      // intervalBeforeDays == 0 -> quota drops to 1): 1 due + 1 new = 2.
+      final allCards = await repository.watchCardsOfCourse(courseId).first;
+      final newCard1 = allCards.firstWhere((c) => c.id == newId1);
+      expect(
+        await nextCount(
+          () => repository.saveReview(
+            card: newCard1,
+            newState: ReviewState(
+              repetitions: 1,
+              intervalDays: 1,
+              easeFactor: 2.5,
+              dueAt: DateTime.utc(2026, 12, 22, 10, 0),
+            ),
+            grade: ReviewGrade.good,
+            reviewedAt: DateTime.utc(2026, 12, 21, 10, 0),
+          ),
+        ),
+        2,
+      );
+
+      // Suspend the due card -> 0 due + 1 new = 1.
+      expect(await nextCount(() => repository.setSuspended(dueId, true)), 1);
+
+      // Reactivate the due card -> 1 due + 1 new = 2.
+      expect(await nextCount(() => repository.setSuspended(dueId, false)), 2);
+
+      // Delete the due card -> 0 due + 1 new = 1.
+      late DeletedCard deleted;
+      expect(
+        await nextCount(() async {
+          deleted = await repository.deleteCard(dueId);
+        }),
+        1,
+      );
+
+      // Restore the due card -> 1 due + 1 new = 2.
+      expect(await nextCount(() => repository.restoreCard(deleted)), 2);
+
+      // Inserting a review row directly (reviews table only, no cards change)
+      // uses up the remaining daily new-card quota -> 1 due + 0 new = 1.
+      expect(
+        await nextCount(
+          () => db
+              .into(db.reviews)
+              .insert(
+                ReviewsCompanion.insert(
+                  cardId: dueId,
+                  reviewedAt: DateTime.utc(2026, 12, 21, 12, 0),
+                  grade: ReviewGrade.good.quality,
+                  intervalBeforeDays: 0,
+                  intervalAfterDays: 1,
+                ),
+              ),
+        ),
+        1,
+      );
+    });
   });
 }

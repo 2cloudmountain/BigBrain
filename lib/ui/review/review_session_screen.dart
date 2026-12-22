@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/card_repository.dart';
 import '../../domain/models/review_grade.dart';
+import '../../domain/scheduling/review_day.dart';
 import '../../domain/scheduling/scheduler.dart';
 import '../../routing/router.dart';
+import '../core/card_options_menu.dart';
 import '../core/flash_card.dart';
 import 'review_session_view_model.dart';
 
@@ -18,7 +20,7 @@ class ReviewSessionScreen extends StatefulWidget {
     super.key,
     this.subjectId,
     this.clock = DateTime.now,
-    this.newCardsPerDay = 20,
+    this.newCardsPerDay = defaultNewCardsPerDay,
   });
 
   /// Subject to review, or null for all subjects.
@@ -68,9 +70,86 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     final error = _viewModel.saveError;
     if (error != null && mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error)));
       _viewModel.clearSaveError();
     }
+  }
+
+  Future<void> _suspendCard() async {
+    // Capture ScaffoldMessenger before awaiting so Undo still works if the
+    // user closes the review screen before tapping "Annuler".
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await _viewModel.suspendCurrentCard();
+    if (result.error != null) {
+      if (messenger.mounted) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(result.error!)));
+      }
+      return;
+    }
+
+    final suspendedCard = result.card;
+    if (suspendedCard == null || !messenger.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Fiche suspendue'),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Annuler',
+            onPressed: () async {
+              final error = await _viewModel.undoSuspend(suspendedCard);
+              if (error != null && messenger.mounted) {
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(content: Text(error)));
+              }
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _deleteCard() async {
+    final confirmed = await confirmDeleteCard(context);
+    if (!confirmed || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await _viewModel.deleteCurrentCard();
+    if (result.error != null) {
+      if (messenger.mounted) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(result.error!)));
+      }
+      return;
+    }
+
+    final deleted = result.deleted;
+    final deletedCard = result.card;
+    if (deleted == null || deletedCard == null || !messenger.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Fiche supprimée'),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Annuler',
+            onPressed: () async {
+              final error = await _viewModel.undoDelete(deleted, deletedCard);
+              if (error != null && messenger.mounted) {
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(content: Text(error)));
+              }
+            },
+          ),
+        ),
+      );
   }
 
   @override
@@ -100,6 +179,9 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
             ],
           ),
           body: _buildBody(context),
+          // Putting the bottom buttons in bottomNavigationBar makes Flutter
+          // display SnackBars above them instead of covering the answer buttons.
+          bottomNavigationBar: showRemaining ? _buildBottomBar(context) : null,
         );
       },
     );
@@ -147,39 +229,43 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     final card = _viewModel.currentCard!;
     final isAnswer = _viewModel.state == ReviewSessionState.answer;
 
-    return Column(
-      children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            // Key includes totalAnswers so a fresh FlashCard is created after
-            // each answer (even if the same card comes back immediately after
-            // "again"), while keeping the same instance on question -> answer
-            // so AnimatedSwitcher animates the flip.
-            child: FlashCard(
-              key: ValueKey('${card.id}-${_viewModel.totalAnswers}'),
-              card: card,
-              showBack: isAnswer,
-              onTap: isAnswer ? null : _viewModel.showAnswer,
-            ),
-          ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      // Key includes totalAnswers so a fresh FlashCard is created after
+      // each answer (even if the same card comes back immediately after
+      // "again"), while keeping the same instance on question -> answer
+      // so AnimatedSwitcher animates the flip.
+      child: FlashCard(
+        key: ValueKey('${card.id}-${_viewModel.totalAnswers}'),
+        card: card,
+        showBack: isAnswer,
+        onTap: (isAnswer || _viewModel.isSaving) ? null : _viewModel.showAnswer,
+        menu: CardOptionsMenu(
+          isSuspended: card.suspended,
+          enabled: !_viewModel.isSaving,
+          onToggleSuspended: _suspendCard,
+          onDelete: _deleteCard,
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: isAnswer
-                ? _buildGradeButtons(context)
-                : SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _viewModel.showAnswer,
-                      child: const Text('Afficher la réponse'),
-                    ),
-                  ),
-          ),
-        ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildBottomBar(BuildContext context) {
+    final isAnswer = _viewModel.state == ReviewSessionState.answer;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: isAnswer
+            ? _buildGradeButtons(context)
+            : SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _viewModel.isSaving ? null : _viewModel.showAnswer,
+                  child: const Text('Afficher la réponse'),
+                ),
+              ),
+      ),
     );
   }
 

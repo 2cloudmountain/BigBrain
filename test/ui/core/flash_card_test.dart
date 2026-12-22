@@ -5,6 +5,7 @@ import 'package:big_brain/domain/models/card.dart' as model;
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/models/review_state.dart';
+import 'package:big_brain/ui/core/card_options_menu.dart';
 import 'package:big_brain/ui/core/flash_card.dart';
 import 'package:big_brain/ui/core/markdown/math_builder.dart';
 import 'package:big_brain/ui/core/theme.dart';
@@ -16,6 +17,7 @@ model.Card _makeCard({
   String front = 'Quelle est la définition du noyau ?',
   String back = 'Ensemble des éléments envoyés sur le neutre.',
   CardFlag flag = CardFlag.none,
+  bool suspended = false,
 }) {
   return model.Card(
     id: id,
@@ -25,7 +27,7 @@ model.Card _makeCard({
     front: front,
     back: back,
     flag: flag,
-    suspended: false,
+    suspended: suspended,
     reviewState: ReviewState(
       repetitions: 0,
       intervalDays: 0,
@@ -257,6 +259,127 @@ void main() {
       );
       expect(find.text('Touchez pour revoir la question'), findsNothing);
       expect(find.text('Touchez pour retourner'), findsNothing);
+    });
+  });
+
+  group('menu and suspended badge', () {
+    for (final (name, theme) in [('light', lightTheme), ('dark', darkTheme)]) {
+      testWidgets('shows Suspendue label when suspended ($name theme)', (
+        WidgetTester tester,
+      ) async {
+        await _pumpCard(tester, _makeCard(suspended: true), theme: theme);
+        expect(find.text('Suspendue'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets(
+      'hides Suspendue and menu when not suspended and menu is null',
+      (WidgetTester tester) async {
+        await _pumpCard(tester, _makeCard());
+        expect(find.text('Suspendue'), findsNothing);
+        expect(find.byTooltip('Options'), findsNothing);
+      },
+    );
+
+    testWidgets('opening the menu does not flip the card', (
+      WidgetTester tester,
+    ) async {
+      var toggleCalls = 0;
+      var deleteCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: Scaffold(
+            body: FlashCard(
+              card: _makeCard(),
+              menu: CardOptionsMenu(
+                isSuspended: false,
+                onToggleSuspended: () => toggleCalls++,
+                onDelete: () => deleteCalls++,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Front is shown initially.
+      expect(
+        find.textContaining('Quelle est la définition', findRichText: true),
+        findsOneWidget,
+      );
+
+      // Tap Options: menu opens, card stays on the front.
+      await tester.tap(find.byTooltip('Options'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Suspendre'), findsOneWidget);
+      expect(find.text('Supprimer'), findsOneWidget);
+      expect(
+        find.textContaining('Quelle est la définition', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Ensemble des éléments', findRichText: true),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('Suspendre'));
+      await tester.pumpAndSettle();
+      expect(toggleCalls, 1);
+      expect(deleteCalls, 0);
+      expect(
+        find.textContaining('Quelle est la définition', findRichText: true),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('flipping state survives a change of suspended', (
+      WidgetTester tester,
+    ) async {
+      var suspended = false;
+      late StateSetter rebuild;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                rebuild = setState;
+                return FlashCard(card: _makeCard(suspended: suspended));
+              },
+            ),
+          ),
+        ),
+      );
+
+      // Flip to the back.
+      await tester.tap(find.byType(FlashCard));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Ensemble des éléments', findRichText: true),
+        findsOneWidget,
+      );
+
+      // Mark suspended: back stays displayed and Suspendue appears.
+      rebuild(() => suspended = true);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Ensemble des éléments', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Suspendue'), findsOneWidget);
+
+      // Reactivate: back still displayed and Suspendue disappears.
+      rebuild(() => suspended = false);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Ensemble des éléments', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Suspendue'), findsNothing);
     });
   });
 }

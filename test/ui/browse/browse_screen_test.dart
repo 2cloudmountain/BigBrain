@@ -147,4 +147,301 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await db.close();
   });
+
+  testWidgets('Browse menu suspends and reactivates without flipping card', (
+    WidgetTester tester,
+  ) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    final subjects = SubjectRepository(db);
+    final courses = CourseRepository(db);
+    final cards = CardRepository(db);
+
+    final algebra = await subjects.addSubject('Algèbre');
+    final groups = await courses.addCourse(
+      subjectId: algebra,
+      title: 'Groupes',
+      content: '',
+    );
+    await cards.addCards(groups, const [
+      CardDraft(
+        type: CardType.memorize,
+        context: 'G',
+        front: 'Question 1',
+        back: 'Réponse 1',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<SubjectRepository>.value(value: subjects),
+          Provider<CourseRepository>.value(value: courses),
+          Provider<CardRepository>.value(value: cards),
+          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        ],
+        child: const BigBrainApp(),
+      ),
+    );
+
+    router.go(Routes.browseCourse(groups));
+    await tester.pumpAndSettle();
+
+    // Flip card to its back, then open the menu: must not flip back to front.
+    await tester.tap(find.textContaining('Question 1', findRichText: true));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Réponse 1', findRichText: true),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Réponse 1', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Suspendre'));
+    await tester.pumpAndSettle();
+
+    // Card stays visible on its back and displays the Suspendue pill.
+    expect(find.text('Suspendue'), findsOneWidget);
+    expect(
+      find.textContaining('Réponse 1', findRichText: true),
+      findsOneWidget,
+    );
+
+    // Menu now proposes Réactiver, which removes the Suspendue pill.
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Réactiver'));
+    await tester.pumpAndSettle();
+    expect(find.text('Suspendue'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets(
+    'Browse delete confirmation cancelled keeps card; confirmed clamps last '
+    'page and supports Undo with non-persistent SnackBar',
+    (WidgetTester tester) async {
+      final db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      final subjects = SubjectRepository(db);
+      final courses = CourseRepository(db);
+      final cards = CardRepository(db);
+
+      final algebra = await subjects.addSubject('Algèbre');
+      final groups = await courses.addCourse(
+        subjectId: algebra,
+        title: 'Groupes',
+        content: '',
+      );
+      await cards.addCards(groups, const [
+        CardDraft(
+          type: CardType.memorize,
+          context: 'G',
+          front: 'Question 1',
+          back: 'Réponse 1',
+        ),
+        CardDraft(
+          type: CardType.understand,
+          context: 'G',
+          front: 'Question 2',
+          back: 'Réponse 2',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<SubjectRepository>.value(value: subjects),
+            Provider<CourseRepository>.value(value: courses),
+            Provider<CardRepository>.value(value: cards),
+            Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          ],
+          child: const BigBrainApp(),
+        ),
+      );
+
+      router.go(Routes.browseCourse(groups));
+      await tester.pumpAndSettle();
+
+      // Swipe to the last page (page 2 of 2).
+      await tester.drag(find.byType(PageView), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+
+      // Delete -> Cancel keeps the card.
+      await tester.tap(find.byTooltip('Options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Supprimer cette fiche ?'), findsOneWidget);
+      expect(find.textContaining('historique'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+
+      // Delete -> Confirm removes the last page; counter clamps to 1 / 1.
+      await tester.tap(find.byTooltip('Options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 / 1'), findsOneWidget);
+      expect(find.text('Fiche supprimée'), findsOneWidget);
+      expect(tester.widget<SnackBar>(find.byType(SnackBar)).persist, isFalse);
+
+      // Undo restores Question 2.
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Annuler'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await db.close();
+    },
+  );
+
+  testWidgets('Browse Undo still restores card after leaving the screen', (
+    WidgetTester tester,
+  ) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    final subjects = SubjectRepository(db);
+    final courses = CourseRepository(db);
+    final cards = CardRepository(db);
+
+    final algebra = await subjects.addSubject('Algèbre');
+    final groups = await courses.addCourse(
+      subjectId: algebra,
+      title: 'Groupes',
+      content: '',
+    );
+    await cards.addCards(groups, const [
+      CardDraft(
+        type: CardType.memorize,
+        context: 'G',
+        front: 'Question 1',
+        back: 'Réponse 1',
+      ),
+      CardDraft(
+        type: CardType.understand,
+        context: 'G',
+        front: 'Question 2',
+        back: 'Réponse 2',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<SubjectRepository>.value(value: subjects),
+          Provider<CourseRepository>.value(value: courses),
+          Provider<CardRepository>.value(value: cards),
+          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        ],
+        child: const BigBrainApp(),
+      ),
+    );
+
+    router.go(Routes.browseCourse(groups));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+    await tester.pumpAndSettle();
+
+    // Leave BrowseScreen before tapping Undo.
+    router.go(Routes.cards);
+    await tester.pumpAndSettle();
+    expect(find.text('Fiche supprimée'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Annuler'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(await db.select(db.cards).get(), hasLength(2));
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets('deleting the only card in Browse shows the empty state', (
+    WidgetTester tester,
+  ) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    final subjects = SubjectRepository(db);
+    final courses = CourseRepository(db);
+    final cards = CardRepository(db);
+
+    final algebra = await subjects.addSubject('Algèbre');
+    final groups = await courses.addCourse(
+      subjectId: algebra,
+      title: 'Groupes',
+      content: '',
+    );
+    await cards.addCards(groups, const [
+      CardDraft(
+        type: CardType.memorize,
+        context: 'G',
+        front: 'Unique',
+        back: 'Réponse',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<SubjectRepository>.value(value: subjects),
+          Provider<CourseRepository>.value(value: courses),
+          Provider<CardRepository>.value(value: cards),
+          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        ],
+        child: const BigBrainApp(),
+      ),
+    );
+
+    router.go(Routes.browseCourse(groups));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Aucune fiche pour l'instant."), findsOneWidget);
+
+    // Let the non-persistent SnackBar auto-dismiss cleanly.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Fiche supprimée'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
 }

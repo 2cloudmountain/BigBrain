@@ -1,0 +1,113 @@
+import 'dart:async';
+
+import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/domain/models/card_draft.dart';
+import 'package:big_brain/domain/models/card_type.dart';
+import 'package:big_brain/domain/models/review_grade.dart';
+import 'package:big_brain/domain/models/review_state.dart';
+import 'package:big_brain/ui/core/shell_view_model.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../courses/courses_view_model_test.dart' show changeUntil;
+
+class _FailingReviewCountRepository extends CardRepository {
+  _FailingReviewCountRepository(super.db);
+
+  final StreamController<int> controller = StreamController<int>();
+
+  @override
+  Stream<int> watchReviewCount({
+    required DateTime startOfToday,
+    required DateTime endOfToday,
+    required int newCardsPerDay,
+  }) {
+    return controller.stream;
+  }
+}
+
+void main() {
+  late AppDatabase db;
+  late SubjectRepository subjects;
+  late CourseRepository courses;
+  late CardRepository cards;
+  late int courseId;
+
+  setUp(() async {
+    db = AppDatabase(NativeDatabase.memory());
+    subjects = SubjectRepository(db);
+    courses = CourseRepository(db);
+    cards = CardRepository(db);
+
+    final subjectId = await subjects.addSubject('Algèbre');
+    courseId = await courses.addCourse(
+      subjectId: subjectId,
+      title: 'Groupes',
+      content: '',
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  test('tracks live review count, drops after answer, and refreshes on a new '
+      'day', () async {
+    var now = DateTime(2026, 12, 21, 10, 0);
+    await cards.addCards(courseId, const [
+      CardDraft(type: CardType.memorize, context: 'G', front: 'Q1', back: 'A1'),
+      CardDraft(type: CardType.memorize, context: 'G', front: 'Q2', back: 'A2'),
+    ]);
+
+    final vm = ShellViewModel(cards, clock: () => now);
+    await changeUntil(vm, () => vm.reviewCount == 2);
+
+    // Answering Q1 (due tomorrow) lowers the badge count to 1.
+    final loaded = await cards.watchCardsOfCourse(courseId).first;
+    await cards.saveReview(
+      card: loaded.first,
+      newState: ReviewState(
+        repetitions: 1,
+        intervalDays: 1,
+        easeFactor: 2.5,
+        dueAt: DateTime(2026, 12, 22, 10, 0).toUtc(),
+      ),
+      grade: ReviewGrade.good,
+      reviewedAt: now.toUtc(),
+    );
+    await changeUntil(vm, () => vm.reviewCount == 1);
+
+    // Same day: refreshIfDayChanged is a no-op.
+    now = DateTime(2026, 12, 21, 22, 0);
+    vm.refreshIfDayChanged();
+    await pumpEventQueue();
+    expect(vm.reviewCount, 1);
+
+    // Next day: Q1 becomes due again -> count goes back to 2 after refresh.
+    now = DateTime(2026, 12, 22, 8, 0);
+    vm.refreshIfDayChanged();
+    await changeUntil(vm, () => vm.reviewCount == 2);
+
+    vm.dispose();
+  });
+
+  test(
+    'hides badge without crashing when watchReviewCount emits an error',
+    () async {
+      final repo = _FailingReviewCountRepository(db);
+      final vm = ShellViewModel(repo);
+
+      repo.controller.add(4);
+      await changeUntil(vm, () => vm.reviewCount == 4);
+
+      repo.controller.addError(Exception('DB failure'));
+      await changeUntil(vm, () => vm.reviewCount == 0);
+
+      vm.dispose();
+      await repo.controller.close();
+    },
+  );
+}

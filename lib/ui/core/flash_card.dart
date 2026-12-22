@@ -16,7 +16,13 @@ import 'markdown/math_markdown.dart';
 /// - Controlled ([showBack] is non-null, used by review sessions): the parent
 ///   decides which side is shown, and tapping only calls [onTap].
 class FlashCard extends StatefulWidget {
-  const FlashCard({super.key, required this.card, this.showBack, this.onTap});
+  const FlashCard({
+    super.key,
+    required this.card,
+    this.showBack,
+    this.onTap,
+    this.menu,
+  });
 
   /// The card to display.
   final model.Card card;
@@ -28,6 +34,10 @@ class FlashCard extends StatefulWidget {
   /// Called on tap in controlled mode (when [showBack] is non-null).
   /// Ignored in self-managed mode.
   final VoidCallback? onTap;
+
+  /// Optional menu widget placed at the top right of the card, on the badge
+  /// row. Tapping it does not flip the card.
+  final Widget? menu;
 
   @override
   State<FlashCard> createState() => _FlashCardState();
@@ -72,11 +82,14 @@ class _FlashCardState extends State<FlashCard> {
           ),
           // The ValueKey depends on showBack: when the side changes, the key
           // changes too, which tells AnimatedSwitcher to run the transition.
+          // Updating card.suspended keeps the same key, so the flip state is
+          // preserved.
           child: _CardSide(
             key: ValueKey(showBack),
             card: widget.card,
             showBack: showBack,
             canTap: onTap != null,
+            menu: widget.menu,
           ),
         ),
       ),
@@ -91,11 +104,13 @@ class _CardSide extends StatelessWidget {
     required this.card,
     required this.showBack,
     required this.canTap,
+    this.menu,
   });
 
   final model.Card card;
   final bool showBack;
   final bool canTap;
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -109,9 +124,28 @@ class _CardSide extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _TypeBadge(type: card.type),
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _TypeBadge(type: card.type),
+                      if (card.suspended) const _SuspendedBadge(),
+                    ],
+                  ),
+                ),
+                if (menu != null)
+                  // Catch taps on the menu slot even when the menu is disabled
+                  // so tapping it never leaks through to the card's InkWell.
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {},
+                    child: menu!,
+                  ),
+              ],
             ),
             if (card.context.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -165,6 +199,34 @@ class _CardSide extends StatelessWidget {
       CardFlag.extra => 'Complément ajouté',
       CardFlag.uncertain => 'Lecture incertaine',
     };
+  }
+}
+
+/// Small neutral pill shown on suspended cards, readable in light and dark
+/// themes.
+class _SuspendedBadge extends StatelessWidget {
+  const _SuspendedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Text(
+          'Suspendue',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
   }
 }
 

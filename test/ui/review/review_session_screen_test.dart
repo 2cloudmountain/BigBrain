@@ -295,4 +295,129 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await db.close();
   });
+
+  testWidgets('review menu does not flip card, suspends with Undo SnackBar above '
+      'bottom buttons, deletes with confirmation and Undo, and Undo still '
+      'restores after closing the screen', (WidgetTester tester) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    final subjects = SubjectRepository(db);
+    final courses = CourseRepository(db);
+    final cards = CardRepository(db);
+
+    final algebra = await subjects.addSubject('Algèbre');
+    final groups = await courses.addCourse(
+      subjectId: algebra,
+      title: 'Groupes',
+      content: '',
+    );
+    await cards.addCards(groups, const [
+      CardDraft(
+        type: CardType.memorize,
+        context: 'G',
+        front: 'Question 1',
+        back: 'Réponse 1',
+      ),
+      CardDraft(
+        type: CardType.understand,
+        context: 'G',
+        front: 'Question 2',
+        back: 'Réponse 2',
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<SubjectRepository>.value(value: subjects),
+          Provider<CourseRepository>.value(value: courses),
+          Provider<CardRepository>.value(value: cards),
+          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        ],
+        child: const BigBrainApp(),
+      ),
+    );
+
+    router.go(Routes.cards);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Réviser tout'));
+    await tester.pumpAndSettle();
+
+    // Opening the menu on Question 1 must not flip it.
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Question 1', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Afficher la réponse'), findsOneWidget);
+
+    // Suspend Question 1: moves to Question 2, shows SnackBar above bottom bar.
+    await tester.tap(find.text('Suspendre'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 restante'), findsOneWidget);
+    expect(
+      find.textContaining('Question 2', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Fiche suspendue'), findsOneWidget);
+    expect(tester.widget<SnackBar>(find.byType(SnackBar)).persist, isFalse);
+
+    // The bottom button area is in Scaffold.bottomNavigationBar, below the SnackBar.
+    final snackBarBottom = tester.getBottomLeft(find.byType(SnackBar)).dy;
+    final buttonTop = tester.getTopLeft(find.text('Afficher la réponse')).dy;
+    expect(snackBarBottom, lessThanOrEqualTo(buttonTop));
+
+    // Undo suspend puts Question 1 back at the end (2 restantes, still on Question 2).
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 restantes'), findsOneWidget);
+    expect(
+      find.textContaining('Question 2', findRichText: true),
+      findsOneWidget,
+    );
+
+    // Delete Question 2 -> Cancel keeps it.
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Supprimer cette fiche ?'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 restantes'), findsOneWidget);
+
+    // Delete Question 2 -> Confirm removes it and shows SnackBar.
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 restante'), findsOneWidget);
+    expect(find.text('Fiche supprimée'), findsOneWidget);
+    expect(
+      find.textContaining('Question 1', findRichText: true),
+      findsOneWidget,
+    );
+
+    // Close the review screen BEFORE tapping Annuler: Undo still restores in DB!
+    await tester.tap(find.byTooltip('Retour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Réviser tout'), findsOneWidget);
+    expect(find.text('Fiche supprimée'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Annuler'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // Use a Future query (not a Drift Stream) inside testWidgets' fake time.
+    expect(await db.select(db.cards).get(), hasLength(2));
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
 }

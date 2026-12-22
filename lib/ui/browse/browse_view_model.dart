@@ -9,20 +9,19 @@ import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/card.dart' as model;
 
 /// ViewModel of the Browse screen: shows the cards of one subject or one
-/// course, in order or shuffled.
+/// course, in order or shuffled, and lets the user suspend, reactivate,
+/// delete or restore cards.
 ///
-/// Read-only by design: this ViewModel only ever calls read methods of the
-/// repositories (watchCardsOfSubject, watchCardsOfCourse, getSubject,
-/// getCourse). Browse mode never changes a card's review state.
+/// Browsing itself never changes a card's review state.
 class BrowseViewModel extends ChangeNotifier {
   /// Browses all cards of [subjectId], ordered by course title then card id.
   BrowseViewModel.subject(
     int subjectId,
-    CardRepository cardRepository,
+    this._cardRepository,
     SubjectRepository subjectRepository, {
     Random? random,
   }) : _random = random ?? Random() {
-    _subscription = cardRepository
+    _subscription = _cardRepository
         .watchCardsOfSubject(subjectId)
         .listen(_onCards, onError: _onError);
     _loadTitle(
@@ -33,15 +32,17 @@ class BrowseViewModel extends ChangeNotifier {
   /// Browses all cards of [courseId], in the order they were added.
   BrowseViewModel.course(
     int courseId,
-    CardRepository cardRepository,
+    this._cardRepository,
     CourseRepository courseRepository, {
     Random? random,
   }) : _random = random ?? Random() {
-    _subscription = cardRepository
+    _subscription = _cardRepository
         .watchCardsOfCourse(courseId)
         .listen(_onCards, onError: _onError);
     _loadTitle(() async => (await courseRepository.getCourse(courseId)).title);
   }
+
+  final CardRepository _cardRepository;
 
   /// Random generator used for shuffling. Can be given a fixed seed in tests.
   final Random _random;
@@ -80,14 +81,83 @@ class BrowseViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Suspends or reactivates [card] without changing its review state.
+  /// Returns null on success, or a French error message to show in a SnackBar.
+  Future<String?> setSuspended(model.Card card, bool suspended) async {
+    try {
+      await _cardRepository.setSuspended(card.id, suspended);
+      return null;
+    } catch (error) {
+      debugPrint('BrowseViewModel.setSuspended: $error');
+      return suspended
+          ? 'Impossible de suspendre la fiche.'
+          : 'Impossible de réactiver la fiche.';
+    }
+  }
+
+  /// Deletes [card] and returns a snapshot so the deletion can be undone.
+  /// On failure, returns a null snapshot and a French error message.
+  Future<({DeletedCard? deleted, String? error})> deleteCard(
+    model.Card card,
+  ) async {
+    try {
+      final deleted = await _cardRepository.deleteCard(card.id);
+      return (deleted: deleted, error: null);
+    } catch (error) {
+      debugPrint('BrowseViewModel.deleteCard: $error');
+      return (deleted: null, error: 'Impossible de supprimer la fiche.');
+    }
+  }
+
+  /// Restores a card previously deleted with [deleteCard] (including its
+  /// review history). Safe to call even after [dispose], because an Undo
+  /// SnackBar can outlive the screen.
+  Future<String?> restoreCard(DeletedCard deleted) async {
+    try {
+      await _cardRepository.restoreCard(deleted);
+      return null;
+    } catch (error) {
+      debugPrint('BrowseViewModel.restoreCard: $error');
+      return 'Impossible de restaurer la fiche.';
+    }
+  }
+
   void _onCards(List<model.Card> cards) {
     _orderedCards = cards;
     if (_isShuffled) {
-      _shuffledCards = _shuffledCopy(cards);
+      // Keep the existing shuffled order so suspending or editing a card
+      // never makes the user's current page jump; only toggleShuffle reshuffles.
+      _shuffledCards = _mergeShuffledOrder(_shuffledCards, cards);
     }
     _isLoading = false;
     _error = null;
     notifyListeners();
+  }
+
+  /// Reconciles [existing] shuffled cards with [latest] from the database:
+  /// updated cards stay in place, deleted ones are dropped, and cards not seen
+  /// before (for example newly added or restored) are appended at the end.
+  static List<model.Card> _mergeShuffledOrder(
+    List<model.Card> existing,
+    List<model.Card> latest,
+  ) {
+    final latestById = {for (final card in latest) card.id: card};
+    final keptIds = <int>{};
+    final merged = <model.Card>[];
+
+    for (final card in existing) {
+      final updated = latestById[card.id];
+      if (updated != null) {
+        merged.add(updated);
+        keptIds.add(card.id);
+      }
+    }
+    for (final card in latest) {
+      if (!keptIds.contains(card.id)) {
+        merged.add(card);
+      }
+    }
+    return merged;
   }
 
   void _onError(Object error) {

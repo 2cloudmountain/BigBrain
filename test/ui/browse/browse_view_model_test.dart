@@ -13,6 +13,32 @@ import 'package:big_brain/ui/browse/browse_view_model.dart';
 
 import '../courses/courses_view_model_test.dart' show changeUntil;
 
+class _FailingCardRepository extends CardRepository {
+  _FailingCardRepository(super.db);
+
+  bool failSuspend = false;
+  bool failDelete = false;
+  bool failRestore = false;
+
+  @override
+  Future<void> setSuspended(int cardId, bool suspended) async {
+    if (failSuspend) throw Exception('Simulated suspend error');
+    return super.setSuspended(cardId, suspended);
+  }
+
+  @override
+  Future<DeletedCard> deleteCard(int cardId) async {
+    if (failDelete) throw Exception('Simulated delete error');
+    return super.deleteCard(cardId);
+  }
+
+  @override
+  Future<void> restoreCard(DeletedCard deleted) async {
+    if (failRestore) throw Exception('Simulated restore error');
+    return super.restoreCard(deleted);
+  }
+}
+
 void main() {
   late AppDatabase db;
   late SubjectRepository subjects;
@@ -175,4 +201,130 @@ void main() {
     early.dispose();
     await pumpEventQueue();
   });
+
+  test(
+    'shuffled mode keeps card order on suspend, drops deleted cards '
+    'in place, and appends newly added or restored cards at the end',
+    () async {
+      final viewModel = BrowseViewModel.subject(
+        algebra,
+        cards,
+        subjects,
+        random: Random(42),
+      );
+      await changeUntil(viewModel, () => !viewModel.isLoading);
+
+      viewModel.toggleShuffle();
+      final shuffledIds = viewModel.cards.map((c) => c.id).toList();
+      final target = viewModel.cards[2];
+
+      // Suspending updates the card in place without reshuffling.
+      expect(await viewModel.setSuspended(target, true), isNull);
+      await changeUntil(viewModel, () => viewModel.cards[2].suspended);
+      expect(viewModel.cards.map((c) => c.id).toList(), equals(shuffledIds));
+      expect(viewModel.cards[2].id, target.id);
+      expect(viewModel.cards[2].suspended, isTrue);
+
+      // Deleting drops only the removed card without reordering the rest.
+      final deleteResult = await viewModel.deleteCard(target);
+      expect(deleteResult.error, isNull);
+      final deleted = deleteResult.deleted!;
+      await changeUntil(viewModel, () => viewModel.cards.length == 4);
+      expect(
+        viewModel.cards.map((c) => c.id).toList(),
+        equals([
+          for (final id in shuffledIds)
+            if (id != target.id) id,
+        ]),
+      );
+
+      // Restoring appends the unknown card at the end of the shuffled order.
+      expect(await viewModel.restoreCard(deleted), isNull);
+      await changeUntil(viewModel, () => viewModel.cards.length == 5);
+      expect(
+        viewModel.cards.map((c) => c.id).toList(),
+        equals([
+          for (final id in shuffledIds)
+            if (id != target.id) id,
+          target.id,
+        ]),
+      );
+
+      // Adding a brand new card also appends it at the end.
+      await cards.addCards(groupsCourse, const [
+        CardDraft(
+          type: CardType.memorize,
+          context: 'G',
+          front: 'G4',
+          back: 'B7',
+        ),
+      ]);
+      await changeUntil(viewModel, () => viewModel.cards.length == 6);
+      expect(viewModel.cards.last.front, 'G4');
+
+      viewModel.dispose();
+    },
+  );
+
+  test(
+    'restoreCard still restores in database after ViewModel is disposed',
+    () async {
+      final viewModel = BrowseViewModel.course(groupsCourse, cards, courses);
+      await changeUntil(viewModel, () => !viewModel.isLoading);
+      final target = viewModel.cards.first;
+
+      final deleteResult = await viewModel.deleteCard(target);
+      expect(deleteResult.error, isNull);
+      final deleted = deleteResult.deleted!;
+
+      // Close the screen (dispose the ViewModel), then undo.
+      viewModel.dispose();
+      expect(await viewModel.restoreCard(deleted), isNull);
+
+      final after = await cards.watchCardsOfCourse(groupsCourse).first;
+      expect(after.any((c) => c.id == target.id), isTrue);
+    },
+  );
+
+  test(
+    'returns French error messages when suspend, delete or restore fails',
+    () async {
+      final failingRepo = _FailingCardRepository(db);
+      final viewModel = BrowseViewModel.course(
+        groupsCourse,
+        failingRepo,
+        courses,
+      );
+      await changeUntil(viewModel, () => !viewModel.isLoading);
+      final target = viewModel.cards.first;
+
+      failingRepo.failSuspend = true;
+      expect(
+        await viewModel.setSuspended(target, true),
+        'Impossible de suspendre la fiche.',
+      );
+      expect(
+        await viewModel.setSuspended(target, false),
+        'Impossible de réactiver la fiche.',
+      );
+      failingRepo.failSuspend = false;
+
+      failingRepo.failDelete = true;
+      final failedDelete = await viewModel.deleteCard(target);
+      expect(failedDelete.deleted, isNull);
+      expect(failedDelete.error, 'Impossible de supprimer la fiche.');
+      failingRepo.failDelete = false;
+
+      // Delete succeeds, then delete parent course so restore fails in SQLite.
+      final okDelete = await viewModel.deleteCard(target);
+      expect(okDelete.deleted, isNotNull);
+      await courses.deleteCourse(groupsCourse);
+      expect(
+        await viewModel.restoreCard(okDelete.deleted!),
+        'Impossible de restaurer la fiche.',
+      );
+
+      viewModel.dispose();
+    },
+  );
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/card_repository.dart';
 import '../../domain/models/card.dart' as model;
 import '../../domain/models/review_grade.dart';
+import '../../domain/scheduling/review_day.dart';
 import '../../domain/scheduling/scheduler.dart';
 
 /// Current step of a review session.
@@ -48,7 +49,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
     this._scheduler, {
     this.subjectId,
     this.clock = DateTime.now,
-    this.newCardsPerDay = 20,
+    this.newCardsPerDay = defaultNewCardsPerDay,
   }) {
     _load();
   }
@@ -110,8 +111,9 @@ class ReviewSessionViewModel extends ChangeNotifier {
   }
 
   /// Flips the current card from question to answer.
+  /// Ignored while [isSaving] is true.
   void showAnswer() {
-    if (_state != ReviewSessionState.question) return;
+    if (_state != ReviewSessionState.question || _isSaving) return;
     _state = ReviewSessionState.answer;
     notifyListeners();
   }
@@ -173,7 +175,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
     _totalAnswers++;
     _gradeCounts[grade] = (_gradeCounts[grade] ?? 0) + 1;
 
-    _queue.removeFirst();
+    _removeCardFromQueue(card.id);
     if (grade == ReviewGrade.again) {
       _queue.addLast(card.copyWith(reviewState: newState));
     }
@@ -185,28 +187,172 @@ class ReviewSessionViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Suspends the current card in the database and removes it from the queue.
+  ///
+  /// Does not count as an answer. Ignored while [isSaving] is true or when no
+  /// card is on screen. Returns the suspended card on success (for Undo), or a
+  /// French error message on failure (leaving the card in place).
+  Future<({model.Card? card, String? error})> suspendCurrentCard() async {
+    if ((_state != ReviewSessionState.question &&
+            _state != ReviewSessionState.answer) ||
+        _isSaving ||
+        _queue.isEmpty) {
+      return (card: null, error: null);
+    }
+
+    final card = _queue.first;
+    _isSaving = true;
+    _saveError = null;
+    notifyListeners();
+
+    try {
+      await _cardRepository.setSuspended(card.id, true);
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel.suspendCurrentCard: $error');
+      if (!_isDisposed) {
+        _isSaving = false;
+        notifyListeners();
+      }
+      return (card: null, error: 'Impossible de suspendre la fiche.');
+    }
+
+    if (_isDisposed) {
+      return (card: card, error: null);
+    }
+
+    _removeCardFromQueue(card.id);
+    _isSaving = false;
+    _state = _nextStateAfterRemoval();
+    notifyListeners();
+    return (card: card, error: null);
+  }
+
+  /// Reactivates a card suspended during this session and puts it back at the
+  /// end of the queue with its current review state.
+  ///
+  /// Safe to call while another save is in flight or after [dispose] (for
+  /// instance when the user taps "Annuler" after closing the review screen).
+  Future<String?> undoSuspend(model.Card card) async {
+    try {
+      await _cardRepository.setSuspended(card.id, false);
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel.undoSuspend: $error');
+      return 'Impossible de réactiver la fiche.';
+    }
+
+    if (_isDisposed) return null;
+
+    _requeueCard(card.copyWith(suspended: false));
+    return null;
+  }
+
+  /// Deletes the current card (and its review history) from the database and
+  /// removes it from the queue.
+  ///
+  /// Does not count as an answer. Ignored while [isSaving] is true or when no
+  /// card is on screen. Returns the deleted snapshot and card on success (for
+  /// Undo), or a French error message on failure (leaving the card in place).
+  Future<({DeletedCard? deleted, model.Card? card, String? error})>
+  deleteCurrentCard() async {
+    if ((_state != ReviewSessionState.question &&
+            _state != ReviewSessionState.answer) ||
+        _isSaving ||
+        _queue.isEmpty) {
+      return (deleted: null, card: null, error: null);
+    }
+
+    final card = _queue.first;
+    _isSaving = true;
+    _saveError = null;
+    notifyListeners();
+
+    final DeletedCard deleted;
+    try {
+      deleted = await _cardRepository.deleteCard(card.id);
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel.deleteCurrentCard: $error');
+      if (!_isDisposed) {
+        _isSaving = false;
+        notifyListeners();
+      }
+      return (
+        deleted: null,
+        card: null,
+        error: 'Impossible de supprimer la fiche.',
+      );
+    }
+
+    if (_isDisposed) {
+      return (deleted: deleted, card: card, error: null);
+    }
+
+    _removeCardFromQueue(card.id);
+    _isSaving = false;
+    _state = _nextStateAfterRemoval();
+    notifyListeners();
+    return (deleted: deleted, card: card, error: null);
+  }
+
+  /// Restores a card deleted during this session (with its review history) and
+  /// puts it back at the end of the queue with its current review state.
+  ///
+  /// Safe to call while another save is in flight or after [dispose].
+  Future<String?> undoDelete(DeletedCard deleted, model.Card card) async {
+    try {
+      await _cardRepository.restoreCard(deleted);
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel.undoDelete: $error');
+      return 'Impossible de restaurer la fiche.';
+    }
+
+    if (_isDisposed) return null;
+
+    _requeueCard(card);
+    return null;
+  }
+
+  /// Removes the specific [cardId] from [_queue] instead of blindly calling
+  /// `removeFirst`, so no concurrent queue update can ever drop the wrong card.
+  void _removeCardFromQueue(int cardId) {
+    if (_queue.isEmpty) return;
+    if (_queue.first.id == cardId) {
+      _queue.removeFirst();
+      return;
+    }
+    final remaining = _queue.where((c) => c.id != cardId).toList();
+    _queue
+      ..clear()
+      ..addAll(remaining);
+  }
+
+  ReviewSessionState _nextStateAfterRemoval() {
+    if (_queue.isNotEmpty) return ReviewSessionState.question;
+    return _totalAnswers > 0
+        ? ReviewSessionState.finished
+        : ReviewSessionState.empty;
+  }
+
+  void _requeueCard(model.Card card) {
+    if (!_queue.any((c) => c.id == card.id)) {
+      _queue.addLast(card);
+    }
+    if (_state == ReviewSessionState.finished ||
+        _state == ReviewSessionState.empty) {
+      _state = ReviewSessionState.question;
+    }
+    notifyListeners();
+  }
+
   Future<void> _load() async {
     try {
-      // "Today" is the phone's local calendar day, converted to UTC for the
-      // database queries (all dates in SQLite are stored in UTC).
-      final localNow = clock().toLocal();
-      final startOfToday = DateTime(
-        localNow.year,
-        localNow.month,
-        localNow.day,
-      ).toUtc();
-      final endOfToday = DateTime(
-        localNow.year,
-        localNow.month,
-        localNow.day + 1,
-      ).toUtc();
+      final today = ReviewDay.of(clock());
 
       final dueCards = await _cardRepository.getDueCards(
         subjectId: subjectId,
-        before: endOfToday,
+        before: today.end,
       );
       final introducedToday = await _cardRepository.countNewCardsReviewedSince(
-        startOfToday,
+        today.start,
       );
       final remainingNew = math.max(0, newCardsPerDay - introducedToday);
       final newCards = remainingNew > 0

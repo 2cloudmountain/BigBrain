@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
+import '../../domain/models/card.dart' as model;
+import '../core/card_options_menu.dart';
 import '../core/flash_card.dart';
 import 'browse_view_model.dart';
 
@@ -50,13 +52,92 @@ class _BrowseScreenState extends State<BrowseScreen> {
         context.read<CourseRepository>(),
       );
     }
+    _viewModel.addListener(_syncCurrentPage);
   }
 
   @override
   void dispose() {
+    _viewModel.removeListener(_syncCurrentPage);
     _pageController.dispose();
     _viewModel.dispose();
     super.dispose();
+  }
+
+  /// Keeps [_currentPage] and [_pageController] in bounds when the list shrinks
+  /// (for instance when the user deletes the last page or the only card).
+  void _syncCurrentPage() {
+    final count = _viewModel.cards.length;
+    if (count == 0) {
+      _currentPage = 0;
+      return;
+    }
+    if (_currentPage >= count) {
+      final target = count - 1;
+      _currentPage = target;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !_pageController.hasClients ||
+            _viewModel.cards.isEmpty) {
+          return;
+        }
+        final clamped = _currentPage.clamp(0, _viewModel.cards.length - 1);
+        if (_pageController.page?.round() != clamped) {
+          _pageController.jumpToPage(clamped);
+        }
+      });
+    }
+  }
+
+  Future<void> _toggleSuspended(model.Card card) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await _viewModel.setSuspended(card, !card.suspended);
+    if (error != null && messenger.mounted) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  Future<void> _deleteCard(model.Card card) async {
+    final confirmed = await confirmDeleteCard(context);
+    if (!confirmed || !mounted) return;
+
+    // Capture ScaffoldMessenger before awaiting so Undo still works even if
+    // the user leaves BrowseScreen before tapping "Annuler".
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await _viewModel.deleteCard(card);
+    if (result.error != null) {
+      if (messenger.mounted) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(result.error!)));
+      }
+      return;
+    }
+
+    final deleted = result.deleted;
+    if (deleted == null || !messenger.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Fiche supprimée'),
+          // Recent Flutter keeps SnackBars with an action on screen forever
+          // unless persist is set to false.
+          persist: false,
+          action: SnackBarAction(
+            label: 'Annuler',
+            onPressed: () async {
+              final error = await _viewModel.restoreCard(deleted);
+              if (error != null && messenger.mounted) {
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(content: Text(error)));
+              }
+            },
+          ),
+        ),
+      );
   }
 
   void _toggleShuffle() {
@@ -120,7 +201,15 @@ class _BrowseScreenState extends State<BrowseScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 // Keyed by card id so each card keeps its own state while
                 // swiping and resets cleanly when another card takes its slot.
-                child: FlashCard(key: ValueKey(card.id), card: card),
+                child: FlashCard(
+                  key: ValueKey(card.id),
+                  card: card,
+                  menu: CardOptionsMenu(
+                    isSuspended: card.suspended,
+                    onToggleSuspended: () => _toggleSuspended(card),
+                    onDelete: () => _deleteCard(card),
+                  ),
+                ),
               );
             },
           ),
