@@ -118,77 +118,108 @@ class _CardSide extends StatelessWidget {
     final colors = theme.colorScheme;
     final flagText = _flagLabel(card.flag);
 
-    return SizedBox.expand(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    final header = Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _TypeBadge(type: card.type),
+              if (card.suspended) const _SuspendedBadge(),
+            ],
+          ),
+        ),
+        if (menu != null)
+          // Catch taps on the menu slot even when the menu is disabled
+          // so tapping it never leaks through to the card's InkWell.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+            child: menu!,
+          ),
+      ],
+    );
+    final location = card.context.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              card.context,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          );
+    final content = MathMarkdown(showBack ? card.back : card.front);
+    final flag = !showBack || flagText == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              flagText,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Phone held sideways or very large text: there is no room for fixed
+        // parts around the text, so the whole card scrolls.
+        final isShort =
+            constraints.maxHeight < MediaQuery.textScalerOf(context).scale(260);
+        if (isShort) {
+          return SizedBox.expand(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  header,
+                  ?location,
+                  const SizedBox(height: 8),
+                  content,
+                  ?flag,
+                ],
+              ),
+            ),
+          );
+        }
+        return SizedBox.expand(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _TypeBadge(type: card.type),
-                      if (card.suspended) const _SuspendedBadge(),
-                    ],
+                header,
+                ?location,
+                const SizedBox(height: 16),
+                // MathMarkdown does not scroll by itself:
+                // SingleChildScrollView lets long questions or answers scroll
+                // inside the card.
+                Expanded(child: SingleChildScrollView(child: content)),
+                ?flag,
+                if (canTap) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    showBack
+                        ? 'Touchez pour revoir la question'
+                        : 'Touchez pour retourner',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                if (menu != null)
-                  // Catch taps on the menu slot even when the menu is disabled
-                  // so tapping it never leaks through to the card's InkWell.
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {},
-                    child: menu!,
-                  ),
+                ],
               ],
             ),
-            if (card.context.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                card.context,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            // MathMarkdown does not scroll by itself: SingleChildScrollView
-            // lets long questions or answers scroll inside the card.
-            Expanded(
-              child: SingleChildScrollView(
-                child: MathMarkdown(showBack ? card.back : card.front),
-              ),
-            ),
-            if (showBack && flagText != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                flagText,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
-            if (canTap) ...[
-              const SizedBox(height: 12),
-              Text(
-                showBack
-                    ? 'Touchez pour revoir la question'
-                    : 'Touchez pour retourner',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
+import '../core/snack_bars.dart';
 import 'subject_name_dialog.dart';
 import 'subjects_view_model.dart';
 
@@ -123,33 +124,30 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     );
   }
 
-  /// Asks for a name, then gives it to the ViewModel.
-  Future<void> _addSubject() async {
-    final name = await showDialog<String>(
+  /// Asks for a name. The dialog gives it to the ViewModel and shows its
+  /// message if the name is refused.
+  Future<void> _addSubject() {
+    return showDialog<void>(
       context: context,
-      builder: (context) => const SubjectNameDialog(
+      builder: (context) => SubjectNameDialog(
         title: 'Nouvelle matière',
         confirmLabel: 'Créer',
+        onConfirm: _viewModel.addSubject,
       ),
     );
-    if (name == null) return; // cancelled
-    final error = await _viewModel.addSubject(name);
-    _showError(error);
   }
 
   /// Asks for the new name (the field starts with the current one).
-  Future<void> _renameSubject(Subject subject) async {
-    final name = await showDialog<String>(
+  Future<void> _renameSubject(Subject subject) {
+    return showDialog<void>(
       context: context,
       builder: (context) => SubjectNameDialog(
         title: 'Renommer la matière',
         confirmLabel: 'Renommer',
         initialName: subject.name,
+        onConfirm: (name) => _viewModel.renameSubject(subject, name),
       ),
     );
-    if (name == null) return;
-    final error = await _viewModel.renameSubject(subject, name);
-    _showError(error);
   }
 
   /// Asks for confirmation, then deletes. Nothing to do afterwards: the
@@ -158,7 +156,11 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Supprimer « ${subject.name} » ?'),
+        // The title contains the name, which can be long.
+        scrollable: true,
+        // \u00A0: a space that never goes to the next line, so that "?" does
+        // not end up alone there.
+        title: Text('Supprimer «\u00A0${subject.name}\u00A0»\u00A0?'),
         content: const Text(
           'Ses cours et leurs fiches seront supprimés aussi. '
           'Cette action est définitive.',
@@ -176,15 +178,9 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       ),
     );
     // null when the dialog is closed by tapping outside it.
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     final error = await _viewModel.deleteSubject(subject);
-    _showError(error);
-  }
-
-  /// Shows the ViewModel's message at the bottom of the screen, if any.
-  void _showError(String? error) {
-    // mounted is false if the screen was closed during the await.
-    if (error == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+    if (error != null) showMessage(messenger, error);
   }
 }

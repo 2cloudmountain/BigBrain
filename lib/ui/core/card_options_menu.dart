@@ -64,7 +64,9 @@ Future<bool> confirmDeleteCard(BuildContext context) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Supprimer cette fiche ?'),
+      // \u00A0: a space that never goes to the next line, so that "?" does
+      // not end up alone there.
+      title: const Text('Supprimer cette fiche\u00A0?'),
       content: const Text('Son historique de révision sera supprimé aussi.'),
       actions: [
         TextButton(

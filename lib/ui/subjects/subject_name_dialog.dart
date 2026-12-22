@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// Dialog asking for the name of a subject (to create or rename it).
 ///
-/// Closes with the typed name, or with null if the user cancels.
+/// Calls [onConfirm] with the typed name and closes only if it worked.
+/// Otherwise the message is shown under the field, and the user can correct
+/// the name without typing it again.
+///
 /// StatefulWidget: the text field needs a TextEditingController, which must
 /// be created once and disposed when the dialog closes.
 class SubjectNameDialog extends StatefulWidget {
@@ -10,6 +13,7 @@ class SubjectNameDialog extends StatefulWidget {
     super.key,
     required this.title,
     required this.confirmLabel,
+    required this.onConfirm,
     this.initialName = '',
   });
 
@@ -17,6 +21,9 @@ class SubjectNameDialog extends StatefulWidget {
 
   /// Text of the confirm button, e.g. "Créer" or "Renommer".
   final String confirmLabel;
+
+  /// Saves the name. Returns null if it worked, otherwise the message to show.
+  final Future<String?> Function(String name) onConfirm;
 
   /// Text already in the field (the current name when renaming).
   final String initialName;
@@ -27,6 +34,8 @@ class SubjectNameDialog extends StatefulWidget {
 
 class _SubjectNameDialogState extends State<SubjectNameDialog> {
   late final TextEditingController _controller;
+  String? _error;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -40,24 +49,47 @@ class _SubjectNameDialogState extends State<SubjectNameDialog> {
     super.dispose();
   }
 
-  /// Closes the dialog and gives the typed name to whoever opened it.
-  void _confirm() => Navigator.pop(context, _controller.text);
+  Future<void> _confirm() async {
+    if (_isSaving) return; // Double tap: the first one is enough.
+    setState(() => _isSaving = true);
+    final error = await widget.onConfirm(_controller.text);
+    // mounted is false if the dialog was closed during the await.
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _isSaving = false;
+      _error = error;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // Lets the content scroll when the keyboard leaves little room (phone
+      // held sideways).
+      scrollable: true,
       title: Text(widget.title),
       content: TextField(
         controller: _controller,
         autofocus: true,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Nom de la matière'),
+        decoration: InputDecoration(
+          labelText: 'Nom de la matière',
+          errorText: _error,
+          errorMaxLines: 3,
+        ),
+        // The message is about the previous name: hide it while typing.
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
         // The "OK" key of the keyboard does the same as the confirm button.
         onSubmitted: (_) => _confirm(),
       ),
       actions: [
         TextButton(
-          // pop without a value: the dialog gives back null.
           onPressed: () => Navigator.pop(context),
           child: const Text('Annuler'),
         ),

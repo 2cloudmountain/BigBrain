@@ -7,6 +7,7 @@ import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/card.dart' as model;
 import '../core/card_options_menu.dart';
 import '../core/flash_card.dart';
+import '../core/snack_bars.dart';
 import 'browse_view_model.dart';
 
 /// Browse screen: lets the user swipe through the cards of a subject or a
@@ -34,6 +35,9 @@ class _BrowseScreenState extends State<BrowseScreen> {
   late final BrowseViewModel _viewModel;
   final PageController _pageController = PageController();
   int _currentPage = 0;
+
+  /// Id of the card on screen, to find it again when the list changes.
+  int? _currentCardId;
 
   @override
   void initState() {
@@ -63,81 +67,56 @@ class _BrowseScreenState extends State<BrowseScreen> {
     super.dispose();
   }
 
-  /// Keeps [_currentPage] and [_pageController] in bounds when the list shrinks
-  /// (for instance when the user deletes the last page or the only card).
+  /// Stays on the same card when the list changes: a card restored before it
+  /// moves it one page further. If the card itself is gone, stays on the same
+  /// page number, or goes to the last page.
   void _syncCurrentPage() {
-    final count = _viewModel.cards.length;
-    if (count == 0) {
-      _currentPage = 0;
+    final cards = _viewModel.cards;
+    if (cards.isEmpty) {
+      _setPage(0);
       return;
     }
-    if (_currentPage >= count) {
-      final target = count - 1;
-      _currentPage = target;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted ||
-            !_pageController.hasClients ||
-            _viewModel.cards.isEmpty) {
-          return;
-        }
-        final clamped = _currentPage.clamp(0, _viewModel.cards.length - 1);
-        if (_pageController.page?.round() != clamped) {
-          _pageController.jumpToPage(clamped);
-        }
-      });
-    }
+    final index = cards.indexWhere((card) => card.id == _currentCardId);
+    final target = index >= 0 ? index : _currentPage.clamp(0, cards.length - 1);
+    final moved = target != _currentPage;
+    _setPage(target);
+    if (!moved) return;
+    // After the next frame: the PageView does not know the new list yet.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pageController.hasClients) return;
+      if (_pageController.page?.round() != _currentPage) {
+        _pageController.jumpToPage(_currentPage);
+      }
+    });
+  }
+
+  void _setPage(int page) {
+    final cards = _viewModel.cards;
+    _currentPage = page;
+    _currentCardId = page < cards.length ? cards[page].id : null;
   }
 
   Future<void> _toggleSuspended(model.Card card) async {
     final messenger = ScaffoldMessenger.of(context);
     final error = await _viewModel.setSuspended(card, !card.suspended);
-    if (error != null && messenger.mounted) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error)));
-    }
+    if (error != null) showMessage(messenger, error);
   }
 
   Future<void> _deleteCard(model.Card card) async {
     final confirmed = await confirmDeleteCard(context);
     if (!confirmed || !mounted) return;
 
-    // Capture ScaffoldMessenger before awaiting so Undo still works even if
-    // the user leaves BrowseScreen before tapping "Annuler".
+    // Taken before the await, so that "Annuler" still works if the user
+    // leaves the screen before tapping it.
     final messenger = ScaffoldMessenger.of(context);
-    final result = await _viewModel.deleteCard(card);
-    if (result.error != null) {
-      if (messenger.mounted) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(result.error!)));
-      }
-      return;
-    }
-
-    final deleted = result.deleted;
-    if (deleted == null || !messenger.mounted) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Fiche supprimée'),
-          // Recent Flutter keeps SnackBars with an action on screen forever
-          // unless persist is set to false.
-          persist: false,
-          action: SnackBarAction(
-            label: 'Annuler',
-            onPressed: () async {
-              final error = await _viewModel.restoreCard(deleted);
-              if (error != null && messenger.mounted) {
-                messenger
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(error)));
-              }
-            },
-          ),
-        ),
-      );
+    final (:deleted, :error) = await _viewModel.deleteCard(card);
+    if (error != null) return showMessage(messenger, error);
+    if (deleted == null) return;
+    showUndoMessage(
+      messenger,
+      'Fiche supprimée',
+      onUndo: () => _viewModel.restoreCard(deleted),
+    );
   }
 
   void _toggleShuffle() {
@@ -146,9 +125,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     if (_pageController.hasClients) {
       _pageController.jumpToPage(0);
     }
-    setState(() {
-      _currentPage = 0;
-    });
+    setState(() => _setPage(0));
   }
 
   @override
@@ -170,7 +147,9 @@ class _BrowseScreenState extends State<BrowseScreen> {
             ),
           ],
         ),
-        body: _buildBody(),
+        // In landscape, keeps the cards away from the navigation bar and the
+        // camera, which are on the sides.
+        body: SafeArea(top: false, bottom: false, child: _buildBody()),
       ),
     );
   }
@@ -194,7 +173,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
           child: PageView.builder(
             controller: _pageController,
             itemCount: cards.length,
-            onPageChanged: (index) => setState(() => _currentPage = index),
+            onPageChanged: (index) => setState(() => _setPage(index)),
             itemBuilder: (context, index) {
               final card = cards[index];
               return Padding(

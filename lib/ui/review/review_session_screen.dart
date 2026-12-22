@@ -9,6 +9,8 @@ import '../../domain/scheduling/scheduler.dart';
 import '../../routing/router.dart';
 import '../core/card_options_menu.dart';
 import '../core/flash_card.dart';
+import '../core/snack_bars.dart';
+import '../core/tap_guard.dart';
 import 'review_session_view_model.dart';
 
 /// Full-screen spaced repetition review session (outside the bottom tab bar).
@@ -65,52 +67,28 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     }
   }
 
+  // The messenger is taken before each await, so that the message and its
+  // "Annuler" button still work if the user closes the screen in between.
+
   Future<void> _answer(ReviewGrade grade) async {
+    final messenger = ScaffoldMessenger.of(context);
     await _viewModel.answer(grade);
     final error = _viewModel.saveError;
-    if (error != null && mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error)));
-      _viewModel.clearSaveError();
-    }
+    if (error == null || !mounted) return;
+    showMessage(messenger, error);
+    _viewModel.clearSaveError();
   }
 
   Future<void> _suspendCard() async {
-    // Capture ScaffoldMessenger before awaiting so Undo still works if the
-    // user closes the review screen before tapping "Annuler".
     final messenger = ScaffoldMessenger.of(context);
-    final result = await _viewModel.suspendCurrentCard();
-    if (result.error != null) {
-      if (messenger.mounted) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(result.error!)));
-      }
-      return;
-    }
-
-    final suspendedCard = result.card;
-    if (suspendedCard == null || !messenger.mounted) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Fiche suspendue'),
-          persist: false,
-          action: SnackBarAction(
-            label: 'Annuler',
-            onPressed: () async {
-              final error = await _viewModel.undoSuspend(suspendedCard);
-              if (error != null && messenger.mounted) {
-                messenger
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(error)));
-              }
-            },
-          ),
-        ),
-      );
+    final (:card, :error) = await _viewModel.suspendCurrentCard();
+    if (error != null) return showMessage(messenger, error);
+    if (card == null) return; // Ignored: a save was already running.
+    showUndoMessage(
+      messenger,
+      'Fiche suspendue',
+      onUndo: () => _viewModel.undoSuspend(card),
+    );
   }
 
   Future<void> _deleteCard() async {
@@ -118,38 +96,14 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     if (!confirmed || !mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
-    final result = await _viewModel.deleteCurrentCard();
-    if (result.error != null) {
-      if (messenger.mounted) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(result.error!)));
-      }
-      return;
-    }
-
-    final deleted = result.deleted;
-    final deletedCard = result.card;
-    if (deleted == null || deletedCard == null || !messenger.mounted) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Fiche supprimée'),
-          persist: false,
-          action: SnackBarAction(
-            label: 'Annuler',
-            onPressed: () async {
-              final error = await _viewModel.undoDelete(deleted, deletedCard);
-              if (error != null && messenger.mounted) {
-                messenger
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(error)));
-              }
-            },
-          ),
-        ),
-      );
+    final (:deleted, :card, :error) = await _viewModel.deleteCurrentCard();
+    if (error != null) return showMessage(messenger, error);
+    if (deleted == null || card == null) return;
+    showUndoMessage(
+      messenger,
+      'Fiche supprimée',
+      onUndo: () => _viewModel.undoDelete(deleted, card),
+    );
   }
 
   @override
@@ -178,7 +132,9 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
                 ),
             ],
           ),
-          body: _buildBody(context),
+          // In landscape, keeps the content away from the navigation bar and
+          // the camera, which are on the sides.
+          body: SafeArea(top: false, bottom: false, child: _buildBody(context)),
           // Putting the bottom buttons in bottomNavigationBar makes Flutter
           // display SnackBars above them instead of covering the answer buttons.
           bottomNavigationBar: showRemaining ? _buildBottomBar(context) : null,
@@ -256,15 +212,24 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: isAnswer
-            ? _buildGradeButtons(context)
-            : SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _viewModel.isSaving ? null : _viewModel.showAnswer,
-                  child: const Text('Afficher la réponse'),
+        // "Afficher la réponse" and the grades take each other's place: a
+        // double tap would grade a card before its answer has been read.
+        child: TapGuard(
+          key: ValueKey(
+            '${_viewModel.currentCard?.id}-${_viewModel.totalAnswers}-$isAnswer',
+          ),
+          child: isAnswer
+              ? _buildGradeButtons(context)
+              : SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _viewModel.isSaving
+                        ? null
+                        : _viewModel.showAnswer,
+                    child: const Text('Afficher la réponse'),
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

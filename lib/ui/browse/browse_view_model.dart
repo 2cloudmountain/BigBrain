@@ -24,8 +24,10 @@ class BrowseViewModel extends ChangeNotifier {
     _subscription = _cardRepository
         .watchCardsOfSubject(subjectId)
         .listen(_onCards, onError: _onError);
-    _loadTitle(
-      () async => (await subjectRepository.getSubject(subjectId)).name,
+    // A Stream: the subject can be renamed in the Cours tab while this screen
+    // stays open in the Fiches tab.
+    _listenToTitle(
+      subjectRepository.watchSubject(subjectId).map((subject) => subject?.name),
     );
   }
 
@@ -39,7 +41,12 @@ class BrowseViewModel extends ChangeNotifier {
     _subscription = _cardRepository
         .watchCardsOfCourse(courseId)
         .listen(_onCards, onError: _onError);
-    _loadTitle(() async => (await courseRepository.getCourse(courseId)).title);
+    _listenToTitle(
+      courseRepository
+          .getCourse(courseId)
+          .asStream()
+          .map((course) => course.title),
+    );
   }
 
   final CardRepository _cardRepository;
@@ -48,6 +55,7 @@ class BrowseViewModel extends ChangeNotifier {
   final Random _random;
 
   late final StreamSubscription<List<model.Card>> _subscription;
+  late final StreamSubscription<String?> _titleSubscription;
 
   List<model.Card> _orderedCards = const [];
   List<model.Card> _shuffledCards = const [];
@@ -55,7 +63,6 @@ class BrowseViewModel extends ChangeNotifier {
   bool _isLoading = true;
   Object? _error;
   String? _title;
-  bool _isDisposed = false;
 
   /// The cards currently shown (in database order or shuffled).
   List<model.Card> get cards => _isShuffled ? _shuffledCards : _orderedCards;
@@ -167,20 +174,13 @@ class BrowseViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Reads the subject name or course title once (a Future, not a Stream).
-  Future<void> _loadTitle(Future<String> Function() fetchTitle) async {
-    final String loaded;
-    try {
-      loaded = await fetchTitle();
-    } catch (error) {
-      // Subject or course not found (or database error): keep fallback title.
-      debugPrint('BrowseViewModel: $error');
-      return;
-    }
-    // A Future cannot be cancelled: ignore the answer if already disposed.
-    if (_isDisposed) return;
-    _title = loaded;
-    notifyListeners();
+  /// Follows the subject name or course title. If it cannot be read (or no
+  /// longer exists), the screen shows its default title.
+  void _listenToTitle(Stream<String?> titles) {
+    _titleSubscription = titles.listen((title) {
+      _title = title;
+      notifyListeners();
+    }, onError: (Object error) => debugPrint('BrowseViewModel: $error'));
   }
 
   List<model.Card> _shuffledCopy(List<model.Card> source) {
@@ -192,7 +192,7 @@ class BrowseViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _subscription.cancel();
-    _isDisposed = true;
+    _titleSubscription.cancel();
     super.dispose();
   }
 }

@@ -386,7 +386,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Supprimer'));
     await tester.pumpAndSettle();
-    expect(find.text('Supprimer cette fiche ?'), findsOneWidget);
+    expect(find.text('Supprimer cette fiche\u00A0?'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
     expect(find.text('2 restantes'), findsOneWidget);

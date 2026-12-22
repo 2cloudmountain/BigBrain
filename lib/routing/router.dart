@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import '../ui/browse/browse_screen.dart';
@@ -42,6 +43,10 @@ abstract final class Routes {
 }
 
 /// The app's router: it maps each path to a screen.
+///
+/// The screens opened with an id have a key made from it. Without it, going
+/// straight from course 1 to course 2 would keep the screen of course 1: for
+/// go_router it is the same route, so Flutter reuses the same State.
 final GoRouter router = GoRouter(
   initialLocation: Routes.courses,
   // Address that matches no route: our page in French.
@@ -72,7 +77,7 @@ final GoRouter router = GoRouter(
                     // int.parse would crash, tryParse lets us show a page.
                     final id = int.tryParse(state.pathParameters['subjectId']!);
                     if (id == null) return const NotFoundScreen();
-                    return CoursesScreen(subjectId: id);
+                    return CoursesScreen(key: ValueKey(id), subjectId: id);
                   },
                   routes: [
                     // Sub-route of the subject's courses: "back" returns to
@@ -84,7 +89,10 @@ final GoRouter router = GoRouter(
                           state.pathParameters['courseId']!,
                         );
                         if (id == null) return const NotFoundScreen();
-                        return CourseReaderScreen(courseId: id);
+                        return CourseReaderScreen(
+                          key: ValueKey(id),
+                          courseId: id,
+                        );
                       },
                       routes: [
                         // Sub-route of the reader: opened with go so Android
@@ -101,7 +109,10 @@ final GoRouter router = GoRouter(
                             if (subjectId == null || courseId == null) {
                               return const NotFoundScreen();
                             }
-                            return BrowseScreen.course(courseId: courseId);
+                            return BrowseScreen.course(
+                              key: ValueKey(courseId),
+                              courseId: courseId,
+                            );
                           },
                         ),
                       ],
@@ -123,7 +134,10 @@ final GoRouter router = GoRouter(
                   builder: (context, state) {
                     final id = int.tryParse(state.pathParameters['subjectId']!);
                     if (id == null) return const NotFoundScreen();
-                    return BrowseScreen.subject(subjectId: id);
+                    return BrowseScreen.subject(
+                      key: ValueKey(id),
+                      subjectId: id,
+                    );
                   },
                 ),
                 GoRoute(
@@ -131,7 +145,7 @@ final GoRouter router = GoRouter(
                   builder: (context, state) {
                     final id = int.tryParse(state.pathParameters['courseId']!);
                     if (id == null) return const NotFoundScreen();
-                    return BrowseScreen.course(courseId: id);
+                    return BrowseScreen.course(key: ValueKey(id), courseId: id);
                   },
                 ),
               ],
@@ -162,7 +176,7 @@ final GoRouter router = GoRouter(
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['subjectId']!);
         if (id == null) return const NotFoundScreen();
-        return ReviewSessionScreen(subjectId: id);
+        return ReviewSessionScreen(key: ValueKey(id), subjectId: id);
       },
     ),
   ],

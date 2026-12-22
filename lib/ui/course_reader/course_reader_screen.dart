@@ -58,7 +58,9 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
               ),
             ],
           ),
-          body: _buildBody(),
+          // In landscape, keeps the text away from the navigation bar and the
+          // camera, which are on the sides.
+          body: SafeArea(top: false, bottom: false, child: _buildBody()),
         );
       },
     );
