@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'callout_builder.dart';
 import 'callout_syntax.dart';
+import 'html_as_text_syntax.dart';
 import 'math_builder.dart';
 import 'math_syntax.dart';
 
 /// Shows a Markdown text with its LaTeX formulas ($...$ and $$...$$).
 ///
-/// Used by the course reader, and later by the cards (step 2.1). It does not
+/// Used by the course reader and by the cards. It does not
 /// scroll by itself: put it in a scrolling widget if the text is long.
 class MathMarkdown extends StatelessWidget {
   const MathMarkdown(this.data, {super.key});
@@ -27,6 +28,10 @@ class MathMarkdown extends StatelessWidget {
       blockSyntaxes: _blockSyntaxes,
       inlineSyntaxes: _inlineSyntaxes,
       builders: _builders,
+      // A line break in the text is a line break on the screen, as in
+      // Obsidian. By default, Markdown replaces it with a space, and a card
+      // with one idea per line became a single block of text.
+      softLineBreak: true,
       // An image ![text](address) is never loaded: only its text is shown.
       // Otherwise a course written by the AI could make the app download
       // files from any address.
@@ -38,7 +43,11 @@ class MathMarkdown extends StatelessWidget {
 // Created once and shared by every MathMarkdown (a course has one, plus one
 // or two per callout). They keep nothing from one text to the next, so
 // sharing them is safe, and the RegExp of MathInlineSyntax is built once.
-final _blockSyntaxes = <md.BlockSyntax>[MathBlockSyntax(), CalloutSyntax()];
+final _blockSyntaxes = <md.BlockSyntax>[
+  MathBlockSyntax(),
+  CalloutSyntax(),
+  HtmlAsTextSyntax(),
+];
 final _inlineSyntaxes = <md.InlineSyntax>[MathInlineSyntax()];
 final _builders = <String, MarkdownElementBuilder>{
   mathTag: MathBuilder(),

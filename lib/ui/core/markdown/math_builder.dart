@@ -1,4 +1,5 @@
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_math_fork/ast.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,9 @@ class MathBuilder extends MarkdownElementBuilder {
       mathStyle: display ? MathStyle.display : MathStyle.text,
       // Same size and color as the text around (bold inside **...**).
       textStyle: parentStyle,
+      // Inline (1): Flutter already enlarges a WidgetSpan with the font size
+      // chosen on the phone. Without it, the formula would be enlarged twice.
+      textScaleFactor: display ? null : 1,
       // If the formula cannot be read, shows its code instead of crashing.
       onErrorFallback: (error) {
         debugPrint('Formula error: ${error.message} in: $tex');
@@ -47,13 +51,15 @@ class MathBuilder extends MarkdownElementBuilder {
     // texBreak cuts the formula after its = and + signs, so that a long
     // formula can continue on the next line, as on paper.
     List<Widget> parts;
+    var unreadable = math.parseError != null;
     try {
-      parts = math.texBreak().parts;
+      parts = _withTrailingSpace(math.texBreak().parts);
     } on Object catch (error) {
       // texBreak refuses a line break outside an environment (\\, \cr or
       // \newline), and onErrorFallback does not cover it: show the code too.
       debugPrint('Formula error: $error in: $tex');
       parts = [MathError(tex: tex, display: display)];
+      unreadable = true;
     }
     return Text.rich(
       TextSpan(
@@ -67,12 +73,44 @@ class MathBuilder extends MarkdownElementBuilder {
               // A piece wider than the space (in a narrow table cell, for
               // example) is shrunk until it fits, instead of overflowing.
               // A piece that fits keeps its size.
-              child: FittedBox(fit: BoxFit.scaleDown, child: part),
+              // The code of a formula that cannot be read is text: it goes
+              // to the next line, and would be tiny if it was shrunk.
+              child: unreadable
+                  ? part
+                  : FittedBox(fit: BoxFit.scaleDown, child: part),
             ),
         ],
       ),
     );
   }
+}
+
+/// Gives back the space that texBreak loses after the sign ending a piece
+/// ("a =" then "b" was drawn "a =b").
+///
+/// flutter_math_fork only puts a space between two neighbors, and the sign no
+/// longer has one on its right. So an empty, invisible atom is added there.
+List<Math> _withTrailingSpace(List<Math> parts) {
+  return [
+    for (final (index, part) in parts.indexed)
+      if (index == parts.length - 1 || part.ast == null)
+        part
+      else
+        Math(
+          ast: SyntaxTree(
+            greenRoot: EquationRowNode(
+              children: [
+                ...part.ast!.greenRoot.children,
+                EquationRowNode(children: [], overrideType: AtomType.ord),
+              ],
+            ),
+          ),
+          mathStyle: part.mathStyle,
+          textStyle: part.textStyle,
+          textScaleFactor: part.textScaleFactor,
+          onErrorFallback: part.onErrorFallback,
+        ),
+  ];
 }
 
 /// Shown instead of a formula that cannot be read: its code, in the error
