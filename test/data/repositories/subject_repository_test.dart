@@ -105,4 +105,14 @@ void main() {
     final subjects = await repository.watchSubjects().first;
     expect(subjects.single.name, 'Analyse');
   });
+
+  test('renaming changes only this subject', () async {
+    final id = await repository.addSubject('Analyse');
+    await repository.addSubject('Topologie');
+
+    await repository.renameSubject(id, 'Algèbre');
+
+    final subjects = await repository.watchSubjects().first;
+    expect(subjects.map((s) => s.name), ['Algèbre', 'Topologie']);
+  });
 }

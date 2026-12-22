@@ -26,6 +26,7 @@ class _ControllableCardRepository extends CardRepository {
   bool failNextSuspend = false;
   bool failNextDelete = false;
   bool failNextRestore = false;
+  bool failLoad = false;
   Completer<void>? pendingSave;
   Completer<void>? pendingSuspend;
   Completer<void>? pendingDelete;
@@ -33,6 +34,12 @@ class _ControllableCardRepository extends CardRepository {
   int saveCalls = 0;
   int suspendCalls = 0;
   int deleteCalls = 0;
+
+  @override
+  Future<List<Card>> getDueCards({int? subjectId, required DateTime before}) {
+    if (failLoad) throw Exception('Simulated load failure');
+    return super.getDueCards(subjectId: subjectId, before: before);
+  }
 
   @override
   Future<void> saveReview({
@@ -556,6 +563,40 @@ void main() {
     early.dispose();
     await pumpEventQueue();
   });
+
+  test('a loading failure is an error, not an empty session', () async {
+    final repo = _ControllableCardRepository(db)..failLoad = true;
+    final vm = await startSession(
+      repository: repo,
+      clock: () => DateTime(2026, 12, 21, 10),
+    );
+    expect(vm.state, ReviewSessionState.error);
+    vm.dispose();
+  });
+
+  // The user taps a grade, then "back" before the database has answered.
+  // Without the _isDisposed checks, notifyListeners would throw here.
+  for (final fails in [false, true]) {
+    test('closing during a save that ${fails ? 'fails' : 'works'} causes no '
+        'error', () async {
+      final repo = _ControllableCardRepository(db)
+        ..pendingSave = Completer<void>()
+        ..failNextSave = fails;
+      await insertCard(courseId: groupsCourse, front: 'Card');
+      final vm = await startSession(
+        repository: repo,
+        clock: () => DateTime(2026, 12, 21, 10),
+      );
+      vm.showAnswer();
+      final answering = vm.answer(ReviewGrade.good);
+
+      vm.dispose();
+      repo.pendingSave!.complete();
+      await answering;
+
+      expect(await db.select(db.reviews).get(), hasLength(fails ? 0 : 1));
+    });
+  }
 
   group('suspend and delete during review', () {
     test('suspend removes card without changing counts, transitions to empty '

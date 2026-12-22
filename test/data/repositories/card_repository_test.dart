@@ -893,4 +893,91 @@ void main() {
       );
     });
   });
+
+  /// Inserts a card already reviewed once, due at [dueAt].
+  Future<int> insertReviewedCard(String front, DateTime dueAt) {
+    return db
+        .into(db.cards)
+        .insert(
+          CardsCompanion.insert(
+            courseId: courseId,
+            type: CardType.memorize,
+            context: 'Test',
+            front: front,
+            back: 'Back',
+            repetitions: const Value(1),
+            intervalDays: const Value(1),
+            dueAt: dueAt,
+          ),
+        );
+  }
+
+  test('getDueCards of one subject puts the oldest due date first', () async {
+    // Inserted in the "wrong" order, so sorting by id would fail.
+    await insertReviewedCard('Second', DateTime.utc(2026, 12, 21));
+    await insertReviewedCard('First', DateTime.utc(2026, 12, 20));
+
+    final due = await repository.getDueCards(
+      subjectId: 1,
+      before: DateTime.utc(2026, 12, 22),
+    );
+
+    expect(due.map((c) => c.front), ['First', 'Second']);
+  });
+
+  test(
+    'restoreCard restores nothing when the history cannot be restored',
+    () async {
+      final id = await insertReviewedCard('Card', DateTime.utc(2026, 12, 21));
+      final card = (await repository.watchCardsOfCourse(courseId).first).single;
+      await repository.saveReview(
+        card: card,
+        newState: card.reviewState,
+        grade: ReviewGrade.good,
+        reviewedAt: DateTime.utc(2026, 12, 21),
+      );
+      final deleted = await repository.deleteCard(id);
+      // Same trick as for saveReview: every insertion into reviews fails.
+      await db.customStatement(
+        'CREATE TRIGGER fail_review_insert BEFORE INSERT ON reviews '
+        "BEGIN SELECT RAISE(ABORT, 'simulated insert failure'); END;",
+      );
+
+      await expectLater(
+        repository.restoreCard(deleted),
+        throwsA(isA<SqliteException>()),
+      );
+
+      expect(await db.select(db.cards).get(), isEmpty);
+    },
+  );
+
+  test('watchReviewCount still counts the due cards when more new cards were '
+      'introduced than the limit', () async {
+    final id = await insertReviewedCard('Due', DateTime.utc(2026, 12, 21));
+    // 2 new cards introduced today, with a limit of 1 (lowered meanwhile).
+    for (var i = 0; i < 2; i++) {
+      await db
+          .into(db.reviews)
+          .insert(
+            ReviewsCompanion.insert(
+              cardId: id,
+              reviewedAt: DateTime.utc(2026, 12, 21, 9),
+              grade: ReviewGrade.good.quality,
+              intervalBeforeDays: 0,
+              intervalAfterDays: 1,
+            ),
+          );
+    }
+
+    final count = await repository
+        .watchReviewCount(
+          startOfToday: DateTime.utc(2026, 12, 21),
+          endOfToday: DateTime.utc(2026, 12, 22),
+          newCardsPerDay: 1,
+        )
+        .first;
+
+    expect(count, 1);
+  });
 }

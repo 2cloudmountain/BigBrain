@@ -102,10 +102,7 @@ void main() {
     });
 
     test(r'a lone $$ stays text and does not shift the next formulas', () {
-      expect(
-        toHtml(r'a $$ b $x$ c'),
-        r'<p>a $$ b <math>x</math> c</p>',
-      );
+      expect(toHtml(r'a $$ b $x$ c'), r'<p>a $$ b <math>x</math> c</p>');
     });
   });
 
@@ -119,6 +116,23 @@ void main() {
       );
     });
 
+    // The most common way to write a display formula. The block syntax must
+    // leave it alone: it would look for a closing $$ further down and take
+    // the rest of the course.
+    test(r'$$...$$ alone on its line does not take the text after it', () {
+      expect(
+        toHtml('\$\$x^2\$\$\n\nSuite'),
+        '<p><math display="true">x^2</math></p>\n<p>Suite</p>',
+      );
+    });
+
+    test('spaces before or after the \$\$ are accepted', () {
+      expect(
+        toHtml('  \$\$\nx\n  \$\$  \n\nSuite'),
+        '<p><math display="true">x</math></p>\n<p>Suite</p>',
+      );
+    });
+
     test('inside a quote (callout)', () {
       expect(
         toHtml('> [!info] Titre\n> Texte\n>\n> \$\$\n> f(x)\n> \$\$'),
@@ -127,10 +141,7 @@ void main() {
     });
 
     test('a missing closing \$\$ takes the rest of the text', () {
-      expect(
-        toHtml('\$\$\nx\ny'),
-        '<p><math display="true">x\ny</math></p>',
-      );
+      expect(toHtml('\$\$\nx\ny'), '<p><math display="true">x\ny</math></p>');
     });
 
     test('the closing \$\$ can follow the end of the formula', () {
