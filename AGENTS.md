@@ -19,6 +19,6 @@ A work step often touches both repositories: code here, progress notes in `BigBr
 
 ## 3. Quick reference
 - Flutter (Android only), MVVM as in the official Flutter architecture guide: `lib/ui/<feature>/` (View + ChangeNotifier ViewModel), `lib/domain/models/`, `lib/data/repositories/`, `lib/data/services/`, `lib/routing/router.dart`. `provider` for injection, `go_router` for navigation.
-- Claude Messages API called with the `http` package (no SDK). Prompts in `assets/prompts/`.
+- Claude integration (planned; check whether each part exists before using it): Messages API called with the `http` package (no SDK), API key in `flutter_secure_storage`, `FakeClaudeService` for development and tests, prompts in `assets/prompts/`, scripts in `tool/`.
 - Code, file names, identifiers, comments and commit messages in English (`Step X.Y: <title>`). Texts shown in the app and AI-generated content are in French.
 - `flutter test` and `flutter analyze` with no errors before every commit.
