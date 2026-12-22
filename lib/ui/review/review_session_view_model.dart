@@ -351,9 +351,8 @@ class ReviewSessionViewModel extends ChangeNotifier {
         subjectId: subjectId,
         before: today.end,
       );
-      final introducedToday = await _cardRepository.countNewCardsReviewedSince(
-        today.start,
-      );
+      final introducedToday = await _cardRepository
+          .countNewCardsReviewedBetween(today.start, today.end);
       final remainingNew = math.max(0, newCardsPerDay - introducedToday);
       final newCards = remainingNew > 0
           ? await _cardRepository.getNewCards(

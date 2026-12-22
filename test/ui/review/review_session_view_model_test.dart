@@ -231,6 +231,8 @@ void main() {
       suspended: true,
     );
     // New cards: "Anneaux" comes before "Groupes".
+    // Added in this order: it is the one of the session (the titles of the
+    // courses do not matter).
     await insertCard(courseId: groupsCourse, front: 'New Groupes');
     await insertCard(courseId: ringsCourse, front: 'New Anneaux');
 
@@ -248,8 +250,8 @@ void main() {
     expect(seen, [
       'Due yesterday',
       'Due tonight',
-      'New Anneaux',
       'New Groupes',
+      'New Anneaux',
     ]);
     vm.dispose();
   });
@@ -354,7 +356,11 @@ void main() {
     // Only 2 new cards were introduced today (Card 1's second answer had
     // intervalBeforeDays == 1, so it was not double-counted).
     final startOfToday = DateTime(now.year, now.month, now.day).toUtc();
-    expect(await cards.countNewCardsReviewedSince(startOfToday), 2);
+    final endOfToday = startOfToday.add(const Duration(days: 1));
+    expect(
+      await cards.countNewCardsReviewedBetween(startOfToday, endOfToday),
+      2,
+    );
     vm.dispose();
   });
 

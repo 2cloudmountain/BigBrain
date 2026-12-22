@@ -1,6 +1,5 @@
-import 'package:drift/drift.dart';
-
 import '../../domain/models/course.dart';
+import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
 
 /// The only way for the rest of the app to read and change courses.
@@ -13,17 +12,13 @@ class CourseRepository {
   /// All courses of every subject, sorted by title. Emits a new list each
   /// time the courses table changes.
   Stream<List<Course>> watchAllCourses() {
-    final query = _db.select(_db.courses)
-      ..orderBy([(c) => OrderingTerm.asc(c.title)]);
-    return query.watch().map((rows) => rows.map(_toCourse).toList());
+    return _db.select(_db.courses).watch().map(_toSortedCourses);
   }
 
   /// Courses of one subject, sorted by title. Emits a new list each time
   /// the courses table changes.
   Stream<List<Course>> watchCoursesOfSubject(int subjectId) {
-    return _db
-        .watchCoursesOfSubject(subjectId)
-        .map((rows) => rows.map(_toCourse).toList());
+    return _db.watchCoursesOfSubject(subjectId).map(_toSortedCourses);
   }
 
   /// One course with its full content (for the reader of step 1.4).
@@ -55,6 +50,12 @@ class CourseRepository {
   /// Deletes a course. Its cards and reviews are deleted too (cascade).
   Future<void> deleteCourse(int id) async {
     await (_db.delete(_db.courses)..where((c) => c.id.equals(id))).go();
+  }
+
+  /// Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
+  static List<Course> _toSortedCourses(List<CourseRow> rows) {
+    return rows.map(_toCourse).toList()
+      ..sort((a, b) => compareFrench(a.title, b.title));
   }
 
   static Course _toCourse(CourseRow row) {

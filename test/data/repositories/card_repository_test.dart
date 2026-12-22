@@ -313,7 +313,7 @@ void main() {
 
   group('getNewCards', () {
     test(
-      'returns non-suspended new cards ordered by course title then card id, '
+      'returns non-suspended new cards in the order they were added, '
       'respecting limit and subject filter',
       () async {
         final ringsCourse = await db
@@ -395,27 +395,27 @@ void main() {
         // limit 0 -> empty list.
         expect(await repository.getNewCards(limit: 0), isEmpty);
 
-        // All subjects: "Analyse réelle" < "Anneaux" < "Groupes".
+        // All subjects: in the order they were added above.
         final allNew = await repository.getNewCards(limit: 10);
-        expect(allNew.map((c) => c.front), ['AR1', 'A1', 'G1', 'G2']);
+        expect(allNew.map((c) => c.front), ['G1', 'G2', 'A1', 'AR1']);
 
         // Limit caps the result.
         final limited = await repository.getNewCards(limit: 2);
-        expect(limited.map((c) => c.front), ['AR1', 'A1']);
+        expect(limited.map((c) => c.front), ['G1', 'G2']);
 
         // Subject filter.
         final algebraNew = await repository.getNewCards(
           subjectId: 1,
           limit: 10,
         );
-        expect(algebraNew.map((c) => c.front), ['A1', 'G1', 'G2']);
+        expect(algebraNew.map((c) => c.front), ['G1', 'G2', 'A1']);
       },
     );
   });
 
-  group('countNewCardsReviewedSince', () {
+  group('countNewCardsReviewedBetween', () {
     test('counts only reviews with intervalBeforeDays == 0 '
-        'and reviewedAt >= since', () async {
+        'and start <= reviewedAt < end', () async {
       await repository.addCards(courseId, drafts);
       final cards = await repository.watchCardsOfCourse(courseId).first;
       final since = DateTime.utc(2026, 12, 21, 0, 0);
@@ -469,7 +469,24 @@ void main() {
             ),
           );
 
-      expect(await repository.countNewCardsReviewedSince(since), 2);
+      // Exact boundary at the end, then a date far ahead (the phone's clock
+      // was wrong for a while): both excluded.
+      final end = DateTime.utc(2026, 12, 22);
+      for (final reviewedAt in [end, DateTime.utc(2027, 6, 1)]) {
+        await db
+            .into(db.reviews)
+            .insert(
+              ReviewsCompanion.insert(
+                cardId: cards[1].id,
+                reviewedAt: reviewedAt,
+                grade: ReviewGrade.good.quality,
+                intervalBeforeDays: 0,
+                intervalAfterDays: 1,
+              ),
+            );
+      }
+
+      expect(await repository.countNewCardsReviewedBetween(since, end), 2);
     });
   });
 

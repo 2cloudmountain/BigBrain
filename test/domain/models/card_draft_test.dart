@@ -40,6 +40,30 @@ void main() {
       );
     });
 
+    test(r'a LaTeX command whose \ is not doubled throws a FormatException', () {
+      // In this JSON, \t \b \f \r are read as control characters: without the
+      // check, the card would be saved with a ruined formula.
+      for (final command in [r'\times', r'\beta', r'\frac{1}{2}', r'\rho']) {
+        expect(
+          () => CardDraft.listFromJson(
+            '[{"type": "memorize", "context": "", "front": "Q", '
+            '"back": "\$x $command\$"}]',
+          ),
+          throwsFormatException,
+          reason: command,
+        );
+      }
+    });
+
+    test('line breaks and indented code are accepted', () {
+      final cards = CardDraft.listFromJson(
+        r'[{"type": "memorize", "context": "", "front": "a\nb\r\nc", '
+        r'"back": "if x:\n\treturn $\\times$"}]',
+      );
+      expect(cards.single.front, 'a\nb\r\nc');
+      expect(cards.single.back, 'if x:\n\treturn \$\\times\$');
+    });
+
     test('an unknown type throws a FormatException', () {
       expect(
         () => CardDraft.fromJson({

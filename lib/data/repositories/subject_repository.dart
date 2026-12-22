@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../domain/models/subject.dart';
+import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
 
 /// Thrown when a subject would get a name that another subject already has.
@@ -23,12 +24,29 @@ class SubjectRepository {
 
   /// All subjects sorted by name. Emits a new list each time the subjects
   /// table changes (insertion, renaming, deletion).
+  ///
+  /// Sorted in Dart: SQLite does not know the French order (see
+  /// [compareFrench]).
   Stream<List<Subject>> watchSubjects() {
-    final query = _db.select(_db.subjects)
-      ..orderBy([(s) => OrderingTerm.asc(s.name)]);
     // The first map works on the Stream (one list per change), the second on
     // the list (one Subject per row).
-    return query.watch().map((rows) => rows.map(_toSubject).toList());
+    return _db
+        .select(_db.subjects)
+        .watch()
+        .map(
+          (rows) =>
+              rows.map(_toSubject).toList()
+                ..sort((a, b) => compareFrench(a.name, b.name)),
+        );
+  }
+
+  /// One subject, again each time it changes (renaming), or null once it is
+  /// deleted.
+  Stream<Subject?> watchSubject(int id) {
+    final query = _db.select(_db.subjects)..where((s) => s.id.equals(id));
+    return query.watchSingleOrNull().map(
+      (row) => row == null ? null : _toSubject(row),
+    );
   }
 
   /// One subject (e.g. for the title of the screen of its courses).
