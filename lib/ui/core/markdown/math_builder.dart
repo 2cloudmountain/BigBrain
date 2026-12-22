@@ -46,7 +46,15 @@ class MathBuilder extends MarkdownElementBuilder {
     // merges this Text.rich with the text around it into one paragraph.
     // texBreak cuts the formula after its = and + signs, so that a long
     // formula can continue on the next line, as on paper.
-    final parts = math.texBreak().parts;
+    List<Widget> parts;
+    try {
+      parts = math.texBreak().parts;
+    } on Object catch (error) {
+      // texBreak refuses a line break outside an environment (\\, \cr or
+      // \newline), and onErrorFallback does not cover it: show the code too.
+      debugPrint('Formula error: $error in: $tex');
+      parts = [MathError(tex: tex, display: display)];
+    }
     return Text.rich(
       TextSpan(
         children: [

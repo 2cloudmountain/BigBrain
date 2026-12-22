@@ -10,10 +10,6 @@ const _sequenceSeed = 20260401;
 const _arbitraryStateSeed = 20260402;
 const _easyPrefixSeed = 20260403;
 
-/// Dart [DateTime] supports at most ±100,000,000 days from the Unix epoch,
-/// and [Duration] overflows signed 64-bit microseconds above 106,751,991 days.
-const _maxDateTimeDaysFromEpoch = 100000000;
-
 /// Formats a replayable diagnostic message for any SM-2 fuzz failure.
 String _context({
   required int seed,
@@ -51,26 +47,6 @@ DateTime _randomDateTime(Random rng) {
   return DateTime(year, month, day, hour, minute, second, millisecond);
 }
 
-/// Returns true only when the next SM-2 step would hit the known unbounded
-/// interval overflow in `Sm2Scheduler.schedule` (`sm2_scheduler.dart:47` and
-/// `sm2_scheduler.dart:62`), where `Duration(days: nextIntervalDays)` overflows
-/// 64-bit microseconds or `dueAt` exceeds Dart's `DateTime` range.
-bool _wouldHitKnownOverflow(
-  ReviewState state,
-  ReviewGrade grade,
-  DateTime now,
-) {
-  if (grade == ReviewGrade.again || state.repetitions < 2) return false;
-  final projectedInterval = state.intervalDays * state.easeFactor;
-  if (!projectedInterval.isFinite ||
-      projectedInterval >= _maxDateTimeDaysFromEpoch) {
-    return true;
-  }
-  final utcDaysFromEpoch =
-      now.toUtc().millisecondsSinceEpoch / Duration.millisecondsPerDay;
-  return utcDaysFromEpoch + projectedInterval >= _maxDateTimeDaysFromEpoch;
-}
-
 /// Asserts every SM-2 invariant on one [Sm2Scheduler.schedule] transition.
 void _checkTransition({
   required Scheduler scheduler,
@@ -100,6 +76,14 @@ void _checkTransition({
     next.intervalDays,
     greaterThanOrEqualTo(1),
     reason: 'intervalDays < 1: got ${next.intervalDays} ($failureContext)',
+  );
+
+  // ... and never above the maximum, so dueAt stays a valid date.
+  expect(
+    next.intervalDays,
+    lessThanOrEqualTo(Sm2Scheduler.maxIntervalDays),
+    reason:
+        'intervalDays above maximum: ${next.intervalDays} ($failureContext)',
   );
 
   // Ease factor must stay finite and at or above the 1.3 floor.
@@ -202,12 +186,6 @@ void main() {
             }
           }
 
-          // Exclude only transitions that exceed Dart's DateTime/Duration
-          // range; see the skipped regression tests below.
-          if (_wouldHitKnownOverflow(state, grade, now)) {
-            break;
-          }
-
           final ctx = _context(
             seed: _sequenceSeed,
             iteration: iteration,
@@ -273,7 +251,7 @@ void main() {
       }
     });
 
-    test('15 consecutive easy reviews stay within DateTime bounds and hold all properties', () {
+    test('60 consecutive easy reviews reach the maximum interval and hold all properties', () {
       final rng = Random(_easyPrefixSeed);
 
       for (var iteration = 0; iteration < 20; iteration++) {
@@ -285,10 +263,7 @@ void main() {
           dueAt: now.toUtc(),
         );
 
-        // Steps 0..14 (15 consecutive easy reviews) reach intervalDays =
-        // 30,216,170 and easeFactor = 4.0 without overflowing Duration/DateTime.
-        // Step 15 (16th easy) triggers the known Duration overflow bug below.
-        for (var step = 0; step < 15; step++) {
+        for (var step = 0; step < 60; step++) {
           final ctx = _context(
             seed: _easyPrefixSeed,
             iteration: iteration,
@@ -306,88 +281,54 @@ void main() {
           );
           state = scheduler.schedule(state, ReviewGrade.easy, now);
         }
-        expect(state.intervalDays, 30216170);
-        expect(state.easeFactor, closeTo(4.0, 1e-9));
+        expect(state.intervalDays, Sm2Scheduler.maxIntervalDays);
       }
     });
   });
 
-  group('Sm2Scheduler known overflow bugs (skipped)', () {
-    test(
-      '16th consecutive easy overflows Duration microseconds and schedules dueAt in the past',
-      () {
-        // Minimal 1-step reproduction (reached after 15 easy reviews from a
-        // new card): intervalDays = (30216170 * 4.0).round() = 120,864,680,
-        // which exceeds 64-bit signed microseconds in Duration(days: ...).
-        // dueAt silently wraps to -251612-05-24 (in the past).
-        final now = DateTime.utc(2026, 3, 10, 14, 30);
-        final state = ReviewState(
-          repetitions: 15,
-          intervalDays: 30216170,
-          easeFactor: 4.0,
-          dueAt: now,
-        );
+  group('Sm2Scheduler overflow regressions', () {
+    test('easy on a huge interval gives a future date', () {
+      final now = DateTime.utc(2026, 3, 10, 14, 30);
+      final state = ReviewState(
+        repetitions: 15,
+        intervalDays: 30216170,
+        easeFactor: 4.0,
+        dueAt: now,
+      );
 
-        final next = scheduler.schedule(state, ReviewGrade.easy, now);
+      final next = scheduler.schedule(state, ReviewGrade.easy, now);
 
-        expect(next.dueAt.isAfter(now), isTrue);
-        expect(next.dueAt.difference(now).inDays, next.intervalDays);
-      },
-      skip:
-          'Bug at lib/domain/scheduling/sm2_scheduler.dart:47 & :62: '
-          'unbounded interval (120,864,680 days on 16th easy) overflows '
-          'Duration 64-bit microseconds and wraps dueAt into the past '
-          '(-251612-05-24).',
-    );
+      expect(next.dueAt.isAfter(now), isTrue);
+      expect(next.dueAt.difference(now).inDays, next.intervalDays);
+    });
 
-    test(
-      '32nd consecutive easy saturates int64 intervalDays and wraps dueAt to yesterday',
-      () {
-        // From the 32nd consecutive easy onward, intervalDays saturates at
-        // 9223372036854775807 and Duration(days: int64Max) wraps to -1 day,
-        // making the card permanently overdue every day.
-        final now = DateTime.utc(2026, 3, 10, 14, 30);
-        var state = ReviewState(
-          repetitions: 0,
-          intervalDays: 0,
-          easeFactor: Sm2Scheduler.initialEaseFactor,
-          dueAt: now,
-        );
-        for (var i = 0; i < 32; i++) {
-          state = scheduler.schedule(state, ReviewGrade.easy, now);
-        }
+    test('32 consecutive easy reviews keep dueAt in the future', () {
+      final now = DateTime.utc(2026, 3, 10, 14, 30);
+      var state = ReviewState(
+        repetitions: 0,
+        intervalDays: 0,
+        easeFactor: Sm2Scheduler.initialEaseFactor,
+        dueAt: now,
+      );
+      for (var i = 0; i < 32; i++) {
+        state = scheduler.schedule(state, ReviewGrade.easy, now);
+      }
 
-        expect(state.dueAt.isAfter(now), isTrue);
-      },
-      skip:
-          'Bug at lib/domain/scheduling/sm2_scheduler.dart:47 & :62: '
-          'on 32nd consecutive easy, intervalDays saturates at int64 max '
-          '(9223372036854775807) and Duration wraps dueAt to now - 1 day.',
-    );
+      expect(state.dueAt.isAfter(now), isTrue);
+    });
 
-    test(
-      '23rd consecutive good throws RangeError from DateTime.add',
-      () {
-        // Minimal 1-step reproduction (reached after 22 good reviews with
-        // fixed now; also triggers at the 20th good if now advances to dueAt):
-        // DateTime.add throws RangeError (microsecondsSinceEpoch out of range).
-        final now = DateTime.utc(2026, 3, 10, 14, 30);
-        final state = ReviewState(
-          repetitions: 22,
-          intervalDays: 554326175,
-          easeFactor: 2.5,
-          dueAt: now,
-        );
+    test('good on a huge interval does not throw', () {
+      final now = DateTime.utc(2026, 3, 10, 14, 30);
+      final state = ReviewState(
+        repetitions: 22,
+        intervalDays: 554326175,
+        easeFactor: 2.5,
+        dueAt: now,
+      );
 
-        final next = scheduler.schedule(state, ReviewGrade.good, now);
+      final next = scheduler.schedule(state, ReviewGrade.good, now);
 
-        expect(next.dueAt.isAfter(now), isTrue);
-      },
-      skip:
-          'Bug at lib/domain/scheduling/sm2_scheduler.dart:47 & :62: '
-          'unbounded interval growth throws RangeError in DateTime.add '
-          '(microsecondsSinceEpoch outside ±8.64e15) on 23rd good '
-          '(20th good when advancing now = dueAt).',
-    );
+      expect(next.dueAt.isAfter(now), isTrue);
+    });
   });
 }

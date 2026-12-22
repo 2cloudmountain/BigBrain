@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/review_grade.dart';
 import '../models/review_state.dart';
 import 'scheduler.dart';
@@ -22,6 +24,10 @@ class Sm2Scheduler implements Scheduler {
   /// Interval (in days) after the second successful review in a row.
   static const int secondIntervalDays = 6;
 
+  /// Longest interval (100 years, like Anki). Without a limit, a long run of
+  /// successes would give a date too far away for DateTime to represent.
+  static const int maxIntervalDays = 36500;
+
   /// Lowest SM-2 quality score that counts as a successful recall.
   static const int minPassingQuality = 3;
 
@@ -44,8 +50,12 @@ class Sm2Scheduler implements Scheduler {
       } else if (state.repetitions == 1) {
         nextIntervalDays = secondIntervalDays;
       } else {
-        // From the 3rd success onward, multiply old interval by OLD ease.
-        nextIntervalDays = (state.intervalDays * state.easeFactor).round();
+        // From the 3rd success onward, multiply old interval by OLD ease,
+        // up to the maximum.
+        nextIntervalDays = math.min(
+          (state.intervalDays * state.easeFactor).round(),
+          maxIntervalDays,
+        );
       }
       nextRepetitions = state.repetitions + 1;
     }

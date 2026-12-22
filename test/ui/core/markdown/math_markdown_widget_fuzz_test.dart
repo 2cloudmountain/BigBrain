@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:big_brain/ui/core/markdown/math_builder.dart';
 import 'package:big_brain/ui/core/markdown/math_markdown.dart';
 import 'package:big_brain/ui/core/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,14 +39,11 @@ const _widgetFragments = <String>[
 
 /// Invalid or edge-case LaTeX payloads tested inside inline math, display
 /// math, callouts, and tables.
-///
-/// Note: top-level `\\`, `\cr`, and `\newline` inside *inline* `$...$`
-/// formulas are excluded here because they trigger a real crash in
-/// `MathBuilder.visitElementAfterWithContext` (`math_builder.dart:49`:
-/// `math.texBreak()` throws `UnsupportedError: Temporary node CrNode
-/// encountered`). They are covered by a dedicated skipped regression test
-/// below.
 const _invalidLatexPayloads = <String>[
+  r'\\',
+  r'\cr',
+  r'\newline',
+  r'a = b \\ c + d',
   r'\frac{1}',
   r'\frac{}{',
   r'x^',
@@ -101,22 +99,6 @@ const _rawTokens = <String>[
   'ç',
   '🔥',
 ];
-
-/// Returns true if [doc] contains an inline formula whose body contains a
-/// bare `\\`, `\cr`, or `\newline` (the known `MathBuilder` `texBreak()`
-/// crash documented in the skipped regression test).
-bool _containsKnownInlineCrCrash(String doc) {
-  final inlineMath = RegExp(r'(?<!\$)\$(?!\$)((?:\\.|[^\\$\n])+)\$');
-  for (final m in inlineMath.allMatches(doc)) {
-    final tex = m[1]!;
-    if (tex.contains(r'\\') ||
-        tex.contains(r'\cr') ||
-        tex.contains(r'\newline')) {
-      return true;
-    }
-  }
-  return false;
-}
 
 String _buildRawDoc(Random rng) {
   final len = 1 + rng.nextInt(80);
@@ -301,7 +283,6 @@ void main() {
 
       for (var i = 0; i < 20; i++) {
         final doc = _buildRawDoc(rng);
-        if (_containsKnownInlineCrCrash(doc)) continue;
         final theme = i.isEven ? lightTheme : darkTheme;
         await _pumpAndCheck(
           tester,
@@ -328,7 +309,6 @@ void main() {
         for (var i = 0; i < 16; i++) {
           final source = i.isEven ? courseLines : latexLines;
           final doc = _mutateLines(rng, source);
-          if (_containsKnownInlineCrCrash(doc)) continue;
           final theme = i.isEven ? lightTheme : darkTheme;
           await _pumpAndCheck(
             tester,
@@ -363,34 +343,25 @@ void main() {
       expect(overflows, greaterThan(0));
     });
 
-    group(
-      'known bugs (skipped)',
-      () {
-        testWidgets(
-          r'inline formula with bare \\ crashes MathBuilder.texBreak()',
-          (WidgetTester tester) async {
-            configurePhoneViewport(tester);
-            // Minimal input: `$\\$` (also reproduces with `$\cr$` and
-            // `$\newline$`). Math.tex() builds a SyntaxTree containing a
-            // TemporaryNode (CrNode) without setting parseError;
-            // MathBuilder.visitElementAfterWithContext
-            // (lib/ui/core/markdown/math_builder.dart:49) then calls
-            // `math.texBreak().parts` outside onErrorFallback, throwing an
-            // uncaught UnsupportedError: Temporary node CrNode encountered.
-            await _pumpAndCheck(
-              tester,
-              r'$\\$',
-              theme: lightTheme,
-              seed: 0,
-              iteration: 0,
-            );
-          },
+    // Regression: texBreak() used to throw an uncaught UnsupportedError.
+    for (final tex in [r'\\', r'\cr', r'\newline', r'a = b \\ c']) {
+      testWidgets('inline line break \$$tex\$ shows its code', (
+        WidgetTester tester,
+      ) async {
+        configurePhoneViewport(tester);
+        await _pumpAndCheck(
+          tester,
+          'Avant \$$tex\$ après.',
+          theme: lightTheme,
+          seed: 0,
+          iteration: 0,
         );
-      },
-      skip:
-          r'Bug at lib/ui/core/markdown/math_builder.dart:49: inline $\\$, '
-          r'$\cr$, and $\newline$ throw uncaught UnsupportedError '
-          '(Temporary node CrNode encountered) in math.texBreak().',
-    );
+        expect(find.byType(MathError), findsOneWidget);
+        expect(find.text('\$$tex\$'), findsOneWidget);
+        // The text around the formula is still there.
+        expect(find.textContaining('Avant', findRichText: true), findsWidgets);
+        expect(find.textContaining('après', findRichText: true), findsWidgets);
+      });
+    }
   });
 }
