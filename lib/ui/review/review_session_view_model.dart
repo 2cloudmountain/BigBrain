@@ -30,6 +30,16 @@ enum ReviewSessionState {
   finished,
 }
 
+/// Everything [ReviewSessionViewModel.undoLastAnswer] needs.
+typedef _LastAnswer = ({
+  /// The card with its review state from before the answer.
+  model.Card card,
+  ReviewGrade grade,
+  int reviewId,
+  bool isFirstAnswer,
+  bool isFirstFailure,
+});
+
 /// ViewModel of a spaced repetition review session.
 ///
 /// Loads due cards (due before the end of the local calendar day) followed by
@@ -68,12 +78,20 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
   final Queue<model.Card> _queue = Queue<model.Card>();
   final Set<int> _reviewedCardIds = <int>{};
+
+  /// Cards graded "again" at least once during this session.
+  final Set<int> _failedCardIds = <int>{};
   final Map<ReviewGrade, int> _gradeCounts = {
     for (final grade in ReviewGrade.values) grade: 0,
   };
 
   ReviewSessionState _state = ReviewSessionState.loading;
   bool _isSaving = false;
+  bool _isQuestionShownAgain = false;
+
+  /// What is needed to cancel the last answer, or null if there is nothing to
+  /// cancel (no answer yet, already cancelled, or card suspended or deleted).
+  _LastAnswer? _lastAnswer;
   String? _saveError;
   int _totalAnswers = 0;
   bool _isDisposed = false;
@@ -89,6 +107,14 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
   /// Card currently on screen, or null when the queue is empty.
   model.Card? get currentCard => _queue.isEmpty ? null : _queue.first;
+
+  /// Side of the current card to show. On the answer step, the user can turn
+  /// the card back to read the question again before grading.
+  bool get isBackVisible =>
+      _state == ReviewSessionState.answer && !_isQuestionShownAgain;
+
+  /// True if the last answer can be cancelled with [undoLastAnswer].
+  bool get canUndoLastAnswer => _lastAnswer != null && !_isSaving;
 
   /// Number of cards left in the queue, including the current card.
   int get remaining => _queue.length;
@@ -115,6 +141,16 @@ class ReviewSessionViewModel extends ChangeNotifier {
   void showAnswer() {
     if (_state != ReviewSessionState.question || _isSaving) return;
     _state = ReviewSessionState.answer;
+    _isQuestionShownAgain = false;
+    notifyListeners();
+  }
+
+  /// Called when the card is tapped: shows the answer, then switches between
+  /// the answer and the question. The grade buttons stay available.
+  void flipCard() {
+    if (_state != ReviewSessionState.answer) return showAnswer();
+    if (_isSaving) return;
+    _isQuestionShownAgain = !_isQuestionShownAgain;
     notifyListeners();
   }
 
@@ -151,10 +187,16 @@ class ReviewSessionViewModel extends ChangeNotifier {
     notifyListeners();
 
     final now = clock();
-    final newState = _scheduler.schedule(card.reviewState, grade, now);
+    final newState = _scheduler.schedule(
+      card.reviewState,
+      grade,
+      now,
+      alreadyFailed: _failedCardIds.contains(card.id),
+    );
 
+    final int reviewId;
     try {
-      await _cardRepository.saveReview(
+      reviewId = await _cardRepository.saveReview(
         card: card,
         newState: newState,
         grade: grade,
@@ -171,9 +213,19 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
     if (_isDisposed) return;
 
-    _reviewedCardIds.add(card.id);
+    // Set.add returns true if the card was not in the set yet.
+    final isFirstAnswer = _reviewedCardIds.add(card.id);
+    final isFirstFailure =
+        grade == ReviewGrade.again && _failedCardIds.add(card.id);
+    _lastAnswer = (
+      card: card,
+      grade: grade,
+      reviewId: reviewId,
+      isFirstAnswer: isFirstAnswer,
+      isFirstFailure: isFirstFailure,
+    );
     _totalAnswers++;
-    _gradeCounts[grade] = (_gradeCounts[grade] ?? 0) + 1;
+    _gradeCounts[grade] = _gradeCounts[grade]! + 1;
 
     _removeCardFromQueue(card.id);
     if (grade == ReviewGrade.again) {
@@ -185,6 +237,48 @@ class ReviewSessionViewModel extends ChangeNotifier {
         ? ReviewSessionState.finished
         : ReviewSessionState.question;
     notifyListeners();
+  }
+
+  /// Cancels the last answer: the card gets back the review state it had
+  /// before, and returns on screen with its answer, ready to be graded again.
+  ///
+  /// Also works from the summary screen. Only the last answer can be
+  /// cancelled. Returns null on success, or a French error message.
+  Future<String?> undoLastAnswer() async {
+    final last = _lastAnswer;
+    if (last == null || _isSaving) return null;
+    _isSaving = true;
+    notifyListeners();
+
+    try {
+      await _cardRepository.undoReview(
+        reviewId: last.reviewId,
+        cardBefore: last.card,
+      );
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel.undoLastAnswer: $error');
+      if (!_isDisposed) {
+        _isSaving = false;
+        notifyListeners();
+      }
+      return "Impossible d'annuler la note.";
+    }
+    if (_isDisposed) return null;
+
+    if (last.isFirstAnswer) _reviewedCardIds.remove(last.card.id);
+    if (last.isFirstFailure) _failedCardIds.remove(last.card.id);
+    _gradeCounts[last.grade] = _gradeCounts[last.grade]! - 1;
+    _totalAnswers--;
+    _lastAnswer = null;
+
+    // After "again", the card is also at the end of the queue.
+    _removeCardFromQueue(last.card.id);
+    _queue.addFirst(last.card);
+    _isSaving = false;
+    _state = ReviewSessionState.answer;
+    _isQuestionShownAgain = false;
+    notifyListeners();
+    return null;
   }
 
   /// Suspends the current card in the database and removes it from the queue.
@@ -220,6 +314,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
       return (card: card, error: null);
     }
 
+    _forgetLastAnswerOf(card.id);
     _removeCardFromQueue(card.id);
     _isSaving = false;
     _state = _nextStateAfterRemoval();
@@ -286,6 +381,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
       return (deleted: deleted, card: card, error: null);
     }
 
+    _forgetLastAnswerOf(card.id);
     _removeCardFromQueue(card.id);
     _isSaving = false;
     _state = _nextStateAfterRemoval();
@@ -323,6 +419,12 @@ class ReviewSessionViewModel extends ChangeNotifier {
     _queue
       ..clear()
       ..addAll(remaining);
+  }
+
+  /// To call after [cardId] was suspended or deleted: its last answer can no
+  /// longer be cancelled.
+  void _forgetLastAnswerOf(int cardId) {
+    if (_lastAnswer?.card.id == cardId) _lastAnswer = null;
   }
 
   ReviewSessionState _nextStateAfterRemoval() {

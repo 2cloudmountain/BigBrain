@@ -79,6 +79,12 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     _viewModel.clearSaveError();
   }
 
+  Future<void> _undoLastAnswer() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await _viewModel.undoLastAnswer();
+    if (error != null) showMessage(messenger, error);
+  }
+
   Future<void> _suspendCard() async {
     final messenger = ScaffoldMessenger.of(context);
     final (:card, :error) = await _viewModel.suspendCurrentCard();
@@ -118,14 +124,29 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
           appBar: AppBar(
             title: const Text('Révision'),
             actions: [
+              // Also on the summary screen, for the last card.
+              if (showRemaining ||
+                  _viewModel.state == ReviewSessionState.finished)
+                IconButton(
+                  onPressed: _viewModel.canUndoLastAnswer
+                      ? _undoLastAnswer
+                      : null,
+                  icon: const Icon(Icons.undo),
+                  tooltip: 'Annuler la dernière note',
+                ),
               if (showRemaining)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Center(
-                    child: Text(
-                      _remainingLabel(_viewModel.remaining),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    // The bar has little room: the text is enlarged less, as
+                    // Flutter already does for the title.
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.3,
+                      child: Text(
+                        _remainingLabel(_viewModel.remaining),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -183,7 +204,6 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
 
   Widget _buildCardStep(BuildContext context) {
     final card = _viewModel.currentCard!;
-    final isAnswer = _viewModel.state == ReviewSessionState.answer;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -194,8 +214,8 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
       child: FlashCard(
         key: ValueKey('${card.id}-${_viewModel.totalAnswers}'),
         card: card,
-        showBack: isAnswer,
-        onTap: (isAnswer || _viewModel.isSaving) ? null : _viewModel.showAnswer,
+        showBack: _viewModel.isBackVisible,
+        onTap: _viewModel.isSaving ? null : _viewModel.flipCard,
         menu: CardOptionsMenu(
           isSuspended: card.suspended,
           enabled: !_viewModel.isSaving,

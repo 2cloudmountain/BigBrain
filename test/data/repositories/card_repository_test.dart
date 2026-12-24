@@ -312,105 +312,97 @@ void main() {
   });
 
   group('getNewCards', () {
-    test(
-      'returns non-suspended new cards in the order they were added, '
-      'respecting limit and subject filter',
-      () async {
-        final ringsCourse = await db
-            .into(db.courses)
-            .insert(
-              CoursesCompanion.insert(
-                subjectId: 1,
-                title: 'Anneaux',
-                content: '# Anneaux',
-                createdAt: DateTime.utc(2026, 12, 1),
-              ),
-            );
-        final otherSubject = await db
-            .into(db.subjects)
-            .insert(SubjectsCompanion.insert(name: 'Analyse'));
-        final analysisCourse = await db
-            .into(db.courses)
-            .insert(
-              CoursesCompanion.insert(
-                subjectId: otherSubject,
-                title: 'Analyse réelle',
-                content: '# Analyse réelle',
-                createdAt: DateTime.utc(2026, 12, 1),
-              ),
-            );
+    test('returns non-suspended new cards in the order they were added, '
+        'respecting limit and subject filter', () async {
+      final ringsCourse = await db
+          .into(db.courses)
+          .insert(
+            CoursesCompanion.insert(
+              subjectId: 1,
+              title: 'Anneaux',
+              content: '# Anneaux',
+              createdAt: DateTime.utc(2026, 12, 1),
+            ),
+          );
+      final otherSubject = await db
+          .into(db.subjects)
+          .insert(SubjectsCompanion.insert(name: 'Analyse'));
+      final analysisCourse = await db
+          .into(db.courses)
+          .insert(
+            CoursesCompanion.insert(
+              subjectId: otherSubject,
+              title: 'Analyse réelle',
+              content: '# Analyse réelle',
+              createdAt: DateTime.utc(2026, 12, 1),
+            ),
+          );
 
-        await repository.addCards(courseId, const [
-          CardDraft(
-            type: CardType.memorize,
-            context: 'G',
-            front: 'G1',
-            back: 'BG1',
-          ),
-          CardDraft(
-            type: CardType.memorize,
-            context: 'G',
-            front: 'G2',
-            back: 'BG2',
-          ),
-        ]);
-        await repository.addCards(ringsCourse, const [
-          CardDraft(
-            type: CardType.memorize,
-            context: 'A',
-            front: 'A1',
-            back: 'BA1',
-          ),
-          CardDraft(
-            type: CardType.memorize,
-            context: 'A',
-            front: 'A2 (suspended)',
-            back: 'BA2',
-          ),
-          CardDraft(
-            type: CardType.memorize,
-            context: 'A',
-            front: 'A3 (reviewed)',
-            back: 'BA3',
-          ),
-        ]);
-        await repository.addCards(analysisCourse, const [
-          CardDraft(
-            type: CardType.memorize,
-            context: 'AR',
-            front: 'AR1',
-            back: 'BAR1',
-          ),
-        ]);
+      await repository.addCards(courseId, const [
+        CardDraft(
+          type: CardType.memorize,
+          context: 'G',
+          front: 'G1',
+          back: 'BG1',
+        ),
+        CardDraft(
+          type: CardType.memorize,
+          context: 'G',
+          front: 'G2',
+          back: 'BG2',
+        ),
+      ]);
+      await repository.addCards(ringsCourse, const [
+        CardDraft(
+          type: CardType.memorize,
+          context: 'A',
+          front: 'A1',
+          back: 'BA1',
+        ),
+        CardDraft(
+          type: CardType.memorize,
+          context: 'A',
+          front: 'A2 (suspended)',
+          back: 'BA2',
+        ),
+        CardDraft(
+          type: CardType.memorize,
+          context: 'A',
+          front: 'A3 (reviewed)',
+          back: 'BA3',
+        ),
+      ]);
+      await repository.addCards(analysisCourse, const [
+        CardDraft(
+          type: CardType.memorize,
+          context: 'AR',
+          front: 'AR1',
+          back: 'BAR1',
+        ),
+      ]);
 
-        final ringsCards = await repository
-            .watchCardsOfCourse(ringsCourse)
-            .first;
-        // Mark A2 suspended and A3 reviewed (intervalDays = 1).
-        await (db.update(db.cards)..where((c) => c.id.equals(ringsCards[1].id)))
-            .write(const CardsCompanion(suspended: Value(true)));
-        await (db.update(db.cards)..where((c) => c.id.equals(ringsCards[2].id)))
-            .write(const CardsCompanion(intervalDays: Value(1)));
+      final ringsCards = await repository.watchCardsOfCourse(ringsCourse).first;
+      // Mark A2 suspended and A3 reviewed (intervalDays = 1).
+      await (db.update(db.cards)..where((c) => c.id.equals(ringsCards[1].id)))
+          .write(const CardsCompanion(suspended: Value(true)));
+      await (db.update(db.cards)..where((c) => c.id.equals(ringsCards[2].id)))
+          .write(const CardsCompanion(intervalDays: Value(1)));
 
-        // limit 0 -> empty list.
-        expect(await repository.getNewCards(limit: 0), isEmpty);
+      // limit 0 -> empty list.
+      expect(await repository.getNewCards(limit: 0), isEmpty);
 
-        // All subjects: in the order they were added above.
-        final allNew = await repository.getNewCards(limit: 10);
-        expect(allNew.map((c) => c.front), ['G1', 'G2', 'A1', 'AR1']);
+      // All subjects: in the order they were added above.
+      final allNew = await repository.getNewCards(limit: 10);
+      expect(allNew.map((c) => c.front), ['G1', 'G2', 'A1', 'AR1']);
 
-        // Limit caps the result.
-        final limited = await repository.getNewCards(limit: 2);
-        expect(limited.map((c) => c.front), ['G1', 'G2']);
+      // Limit caps the result.
+      final limited = await repository.getNewCards(limit: 2);
+      expect(limited.map((c) => c.front), ['G1', 'G2']);
 
-        // Subject filter.
-        final algebraNew = await repository.getNewCards(
-          subjectId: 1,
-          limit: 10,
-        );
-        expect(algebraNew.map((c) => c.front), ['G1', 'G2', 'A1']);
-      },
-    );
+      // Subject filter.
+      final algebraNew = await repository.getNewCards(subjectId: 1, limit: 10);
+      expect(algebraNew.map((c) => c.front), ['G1', 'G2', 'A1']);
+    });
   });
 
   group('countNewCardsReviewedBetween', () {
@@ -979,5 +971,21 @@ void main() {
         .first;
 
     expect(count, 1);
+  });
+
+  test('undoReview throws and changes nothing if the review is gone', () async {
+    await insertReviewedCard('Card', DateTime.utc(2026, 12, 21));
+    final card = (await repository.watchCardsOfCourse(courseId).first).single;
+    await expectLater(
+      repository.undoReview(
+        reviewId: 99,
+        cardBefore: card.copyWith(
+          reviewState: card.reviewState.copyWith(intervalDays: 50),
+        ),
+      ),
+      throwsStateError,
+    );
+    final after = (await repository.watchCardsOfCourse(courseId).first).single;
+    expect(after.reviewState, card.reviewState);
   });
 }

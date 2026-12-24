@@ -268,22 +268,17 @@ class CardRepository {
   /// Both writes happen inside `_db.transaction` so either BOTH succeed or
   /// NEITHER is kept: if inserting the review row fails, SQLite rolls back the
   /// card update automatically and the database stays consistent.
-  Future<void> saveReview({
+  ///
+  /// Returns the id of the history row, to be given to [undoReview].
+  Future<int> saveReview({
     required Card card,
     required ReviewState newState,
     required ReviewGrade grade,
     required DateTime reviewedAt,
   }) {
     return _db.transaction(() async {
-      await (_db.update(_db.cards)..where((c) => c.id.equals(card.id))).write(
-        CardsCompanion(
-          repetitions: Value(newState.repetitions),
-          intervalDays: Value(newState.intervalDays),
-          easeFactor: Value(newState.easeFactor),
-          dueAt: Value(newState.dueAt.toUtc()),
-        ),
-      );
-      await _db
+      await _writeReviewState(card.id, newState);
+      return _db
           .into(_db.reviews)
           .insert(
             ReviewsCompanion.insert(
@@ -295,6 +290,32 @@ class CardRepository {
             ),
           );
     });
+  }
+
+  /// Cancels a review saved with [saveReview], in a single transaction: removes
+  /// its history row and gives [cardBefore] back the state it had before.
+  ///
+  /// Throws a [StateError] (and changes nothing) if the review no longer
+  /// exists, for example because its card was deleted.
+  Future<void> undoReview({required int reviewId, required Card cardBefore}) {
+    return _db.transaction(() async {
+      final deletedRows = await (_db.delete(
+        _db.reviews,
+      )..where((r) => r.id.equals(reviewId))).go();
+      if (deletedRows == 0) throw StateError('Review $reviewId not found.');
+      await _writeReviewState(cardBefore.id, cardBefore.reviewState);
+    });
+  }
+
+  Future<void> _writeReviewState(int cardId, ReviewState state) async {
+    await (_db.update(_db.cards)..where((c) => c.id.equals(cardId))).write(
+      CardsCompanion(
+        repetitions: Value(state.repetitions),
+        intervalDays: Value(state.intervalDays),
+        easeFactor: Value(state.easeFactor),
+        dueAt: Value(state.dueAt.toUtc()),
+      ),
+    );
   }
 
   static Expression<bool> _isDueCard($CardsTable c, DateTime beforeUtc) {

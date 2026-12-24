@@ -26,6 +26,7 @@ class _ControllableCardRepository extends CardRepository {
   bool failNextSuspend = false;
   bool failNextDelete = false;
   bool failNextRestore = false;
+  bool failNextUndo = false;
   bool failLoad = false;
   Completer<void>? pendingSave;
   Completer<void>? pendingSuspend;
@@ -42,7 +43,7 @@ class _ControllableCardRepository extends CardRepository {
   }
 
   @override
-  Future<void> saveReview({
+  Future<int> saveReview({
     required Card card,
     required ReviewState newState,
     required ReviewGrade grade,
@@ -62,6 +63,18 @@ class _ControllableCardRepository extends CardRepository {
       grade: grade,
       reviewedAt: reviewedAt,
     );
+  }
+
+  @override
+  Future<void> undoReview({
+    required int reviewId,
+    required Card cardBefore,
+  }) async {
+    if (failNextUndo) {
+      failNextUndo = false;
+      throw Exception('Simulated undo failure');
+    }
+    return super.undoReview(reviewId: reviewId, cardBefore: cardBefore);
   }
 
   @override
@@ -867,5 +880,114 @@ void main() {
 
       vm.dispose();
     });
+  });
+
+  group('undoLastAnswer', () {
+    final now = DateTime(2026, 12, 21, 10);
+
+    Future<ReviewSessionViewModel> start(
+      CardRepository repository, {
+      int count = 2,
+    }) async {
+      for (var i = 1; i <= count; i++) {
+        await insertCard(courseId: groupsCourse, front: 'Card $i');
+      }
+      return startSession(repository: repository, clock: () => now);
+    }
+
+    Future<void> grade(ReviewSessionViewModel vm, ReviewGrade grade) {
+      vm.showAnswer();
+      return vm.answer(grade);
+    }
+
+    test('gives the card back its state and shows its answer again', () async {
+      final vm = await start(cards);
+      final before = vm.currentCard!;
+      expect(vm.canUndoLastAnswer, isFalse);
+
+      await grade(vm, ReviewGrade.again);
+      expect(vm.canUndoLastAnswer, isTrue);
+      expect(await vm.undoLastAnswer(), isNull);
+
+      expect(vm.state, ReviewSessionState.answer);
+      expect(vm.currentCard!.id, before.id);
+      // Not twice in the queue ("again" had put it at the end).
+      expect(vm.remaining, 2);
+      expect(vm.totalAnswers, 0);
+      expect(vm.distinctCardsReviewed, 0);
+      expect(vm.gradeCounts[ReviewGrade.again], 0);
+      expect(vm.canUndoLastAnswer, isFalse);
+      expect(await db.select(db.reviews).get(), isEmpty);
+      final saved = (await cards.watchCardsOfCourse(groupsCourse).first).first;
+      expect(saved.reviewState, before.reviewState);
+
+      // Graded again: the cancelled failure left no trace on the ease.
+      await vm.answer(ReviewGrade.again);
+      final row = (await db.select(db.cards).get()).first;
+      expect(row.easeFactor, closeTo(1.96, 1e-9));
+      vm.dispose();
+    });
+
+    test('works from the summary screen', () async {
+      final vm = await start(cards, count: 1);
+      await grade(vm, ReviewGrade.easy);
+      expect(vm.state, ReviewSessionState.finished);
+
+      await vm.undoLastAnswer();
+
+      expect(vm.state, ReviewSessionState.answer);
+      expect(vm.remaining, 1);
+      vm.dispose();
+    });
+
+    test('keeps the count of a card already answered before', () async {
+      final vm = await start(cards, count: 1);
+      await grade(vm, ReviewGrade.again);
+      await grade(vm, ReviewGrade.good);
+      await vm.undoLastAnswer();
+      expect(vm.distinctCardsReviewed, 1);
+      expect(vm.totalAnswers, 1);
+      expect(await db.select(db.reviews).get(), hasLength(1));
+      vm.dispose();
+    });
+
+    test('is no longer possible once the card is deleted', () async {
+      final vm = await start(cards, count: 1);
+      await grade(vm, ReviewGrade.again);
+      await vm.deleteCurrentCard();
+      expect(vm.canUndoLastAnswer, isFalse);
+      vm.dispose();
+    });
+
+    test('a failure returns a message and changes nothing', () async {
+      final repo = _ControllableCardRepository(db)..failNextUndo = true;
+      final vm = await start(repo);
+      await grade(vm, ReviewGrade.good);
+
+      expect(await vm.undoLastAnswer(), isNotNull);
+
+      expect(vm.totalAnswers, 1);
+      expect(vm.isSaving, isFalse);
+      expect(vm.canUndoLastAnswer, isTrue); // Can be tried again.
+      expect(await db.select(db.reviews).get(), hasLength(1));
+      vm.dispose();
+    });
+  });
+
+  test('only the first "again" of the session lowers the ease', () async {
+    await insertCard(courseId: groupsCourse, front: 'Card');
+    final vm = await startSession(
+      repository: cards,
+      clock: () => DateTime(2026, 12, 21, 10),
+    );
+    for (var i = 0; i < 3; i++) {
+      vm.showAnswer();
+      await vm.answer(ReviewGrade.again);
+    }
+    final row = (await db.select(db.cards).get()).single;
+    expect(row.easeFactor, closeTo(2.5 - 0.54, 1e-9));
+    // The history still keeps the 3 answers.
+    expect(await db.select(db.reviews).get(), hasLength(3));
+    vm.dispose();
   });
 }
