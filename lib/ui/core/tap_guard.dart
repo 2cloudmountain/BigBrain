@@ -4,12 +4,16 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// Useful when buttons replace others at the same place: without it, the
 /// second tap of a double tap lands on a button that the user has not seen.
-/// Give it a new key each time the buttons change, to start again.
+/// Give it a new key each time the buttons change, to start again. If [child]
+/// must keep its state (an animation, for example), change [restartOn] instead.
 class TapGuard extends StatefulWidget {
-  const TapGuard({super.key, required this.child});
+  const TapGuard({super.key, this.restartOn, required this.child});
 
   /// Longer than the time between the two taps of a double tap (300 ms).
   static const delay = Duration(milliseconds: 350);
+
+  /// The taps are ignored again each time this value changes.
+  final Object? restartOn;
 
   final Widget child;
 
@@ -31,6 +35,12 @@ class _TapGuardState extends State<TapGuard>
       // animations of the phone.
       animationBehavior: AnimationBehavior.preserve,
     )..forward();
+  }
+
+  @override
+  void didUpdateWidget(TapGuard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.restartOn != oldWidget.restartOn) _controller.forward(from: 0);
   }
 
   @override

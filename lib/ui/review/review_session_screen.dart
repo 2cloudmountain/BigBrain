@@ -211,16 +211,21 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
       // each answer (even if the same card comes back immediately after
       // "again"), while keeping the same instance on question -> answer
       // so AnimatedSwitcher animates the flip.
-      child: FlashCard(
-        key: ValueKey('${card.id}-${_viewModel.totalAnswers}'),
-        card: card,
-        showBack: _viewModel.isBackVisible,
-        onTap: _viewModel.isSaving ? null : _viewModel.flipCard,
-        menu: CardOptionsMenu(
-          isSuspended: card.suspended,
-          enabled: !_viewModel.isSaving,
-          onToggleSuspended: _suspendCard,
-          onDelete: _deleteCard,
+      // The second tap of a double tap would hide the answer just shown.
+      // restartOn and not a key: a new key would stop the flip animation.
+      child: TapGuard(
+        restartOn: _viewModel.state,
+        child: FlashCard(
+          key: ValueKey('${card.id}-${_viewModel.totalAnswers}'),
+          card: card,
+          showBack: _viewModel.isBackVisible,
+          onTap: _viewModel.isSaving ? null : _viewModel.flipCard,
+          menu: CardOptionsMenu(
+            isSuspended: card.suspended,
+            enabled: !_viewModel.isSaving,
+            onToggleSuspended: _suspendCard,
+            onDelete: _deleteCard,
+          ),
         ),
       ),
     );

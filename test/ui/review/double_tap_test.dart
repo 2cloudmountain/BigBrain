@@ -1,4 +1,5 @@
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/core/flash_card.dart';
 import 'package:big_brain/ui/core/tap_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,6 +32,19 @@ void main() {
     await tester.tapAt(center + const Offset(40, 0));
     await tester.pumpAndSettle();
     expect(await app.db.select(app.db.reviews).get(), hasLength(1));
+    await app.close(tester);
+  });
+
+  testWidgets('a double tap on the card shows its answer and keeps it', (
+    tester,
+  ) async {
+    final app = TestApp();
+    await app.addCourse(await app.subjects.addSubject('A'), 'C', count: 1);
+    await app.open(tester, Routes.review);
+
+    await doubleTap(tester, tester.getCenter(find.byType(FlashCard)));
+
+    expect(findMarkdown('Réponse 1'), findsOneWidget);
     await app.close(tester);
   });
 
