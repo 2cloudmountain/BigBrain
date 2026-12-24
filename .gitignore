@@ -61,6 +61,11 @@ app.*.map.json
 secrets.*
 **/key.properties
 **/local.properties
+# Real courses given to the scripts of tool/, their results, and the backups
+# of the app: personal, and this repository is public.
+/tool/input/
+/tool/output/
+/bigbrain-sauvegarde-*.json
 # Android signing keys (step 4.3), wherever they are
 *.jks
 *.keystore

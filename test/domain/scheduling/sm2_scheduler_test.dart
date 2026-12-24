@@ -319,4 +319,37 @@ void main() {
       },
     );
   });
+
+  test('the interval stops growing at 36500 days (100 years)', () {
+    // The number is written here on purpose: comparing with
+    // Sm2Scheduler.maxIntervalDays would accept any value of the constant.
+    final next = scheduler.schedule(
+      ReviewState(
+        repetitions: 10,
+        intervalDays: 30000,
+        easeFactor: 2.5,
+        dueAt: baseTime,
+      ),
+      ReviewGrade.good,
+      baseTime,
+    );
+    expect(next.intervalDays, 36500);
+  });
+
+  test('a repeated failure in the same session keeps the ease', () {
+    final state = ReviewState(
+      repetitions: 0,
+      intervalDays: 1,
+      easeFactor: 1.96,
+      dueAt: baseTime,
+    );
+    ReviewState next(ReviewGrade grade) =>
+        scheduler.schedule(state, grade, baseTime, alreadyFailed: true);
+
+    expect(next(ReviewGrade.again).easeFactor, 1.96);
+    expect(next(ReviewGrade.again).intervalDays, 1);
+    // The other grades still count.
+    expect(next(ReviewGrade.hard).easeFactor, closeTo(1.82, 1e-9));
+    expect(next(ReviewGrade.easy).easeFactor, closeTo(2.06, 1e-9));
+  });
 }

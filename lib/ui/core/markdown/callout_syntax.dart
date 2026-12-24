@@ -30,6 +30,8 @@ const calloutBodyAttribute = 'body';
 class CalloutSyntax extends md.BlockSyntax {
   /// The FIRST line of a callout: "> [!type] Title". Group 1 is the type,
   /// group 2 the title (the rest of the line, maybe empty).
+  /// In Obsidian, "> [!type]-" makes a callout that can be folded. The app
+  /// does not fold yet: the sign is accepted and always shown unfolded.
   @override
   RegExp get pattern => _pattern;
 
@@ -43,6 +45,7 @@ class CalloutSyntax extends md.BlockSyntax {
     r'\[!' // [! ([ is escaped: alone, it starts a set like [abc]).
     r'([a-zA-Z]+)' // Group 1: the type (at least one letter).
     r'\]' // ] (escaped too).
+    r'[+-]?' // The folding sign of Obsidian, ignored.
     r'(.*)' // Group 2: the title (anything, maybe nothing).
     r'$', // End of the line.
   );

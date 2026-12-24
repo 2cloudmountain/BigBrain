@@ -7,6 +7,7 @@ import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/domain/models/card.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/ui/browse/browse_view_model.dart';
@@ -15,6 +16,13 @@ import '../courses/courses_view_model_test.dart' show changeUntil;
 
 class _FailingCardRepository extends CardRepository {
   _FailingCardRepository(super.db);
+
+  /// When set, replaces the Stream of the database.
+  Stream<List<Card>>? cardsStream;
+
+  @override
+  Stream<List<Card>> watchCardsOfCourse(int courseId) =>
+      cardsStream ?? super.watchCardsOfCourse(courseId);
 
   bool failSuspend = false;
   bool failDelete = false;
@@ -327,4 +335,19 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test('a reading failure ends the loading and sets hasError', () async {
+    final failingRepo = _FailingCardRepository(db)
+      ..cardsStream = Stream.error(Exception('Simulated read error'));
+    final viewModel = BrowseViewModel.course(
+      groupsCourse,
+      failingRepo,
+      courses,
+    );
+
+    await changeUntil(viewModel, () => viewModel.hasError);
+
+    expect(viewModel.isLoading, isFalse);
+    viewModel.dispose();
+  });
 }

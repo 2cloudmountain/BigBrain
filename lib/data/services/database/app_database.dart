@@ -35,10 +35,10 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
+  /// In no particular order: CourseRepository sorts them by title.
   Stream<List<CourseRow>> watchCoursesOfSubject(int subjectId) {
-    return (select(courses)
-          ..where((c) => c.subjectId.equals(subjectId))
-          ..orderBy([(c) => OrderingTerm.asc(c.title)]))
-        .watch();
+    return (select(
+      courses,
+    )..where((c) => c.subjectId.equals(subjectId))).watch();
   }
 }

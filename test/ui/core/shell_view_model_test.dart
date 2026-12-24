@@ -17,7 +17,10 @@ import '../courses/courses_view_model_test.dart' show changeUntil;
 class _FailingReviewCountRepository extends CardRepository {
   _FailingReviewCountRepository(super.db);
 
-  final StreamController<int> controller = StreamController<int>();
+  StreamController<int> controller = StreamController<int>();
+
+  /// Daily limit received by the last call.
+  int? receivedLimit;
 
   @override
   Stream<int> watchReviewCount({
@@ -25,6 +28,7 @@ class _FailingReviewCountRepository extends CardRepository {
     required DateTime endOfToday,
     required int newCardsPerDay,
   }) {
+    receivedLimit = newCardsPerDay;
     return controller.stream;
   }
 }
@@ -110,4 +114,29 @@ void main() {
       await repo.controller.close();
     },
   );
+
+  test('uses the daily limit it was given', () {
+    final repo = _FailingReviewCountRepository(db);
+    final vm = ShellViewModel(repo, newCardsPerDay: 7);
+    expect(repo.receivedLimit, 7);
+    vm.dispose();
+  });
+
+  test('stops listening to the count of the day before', () async {
+    var now = DateTime(2026, 12, 21, 10);
+    final repo = _FailingReviewCountRepository(db);
+    final vm = ShellViewModel(repo, clock: () => now);
+    expect(repo.controller.hasListener, isTrue);
+
+    final yesterday = repo.controller;
+    repo.controller = StreamController<int>();
+    now = DateTime(2026, 12, 22, 8);
+    vm.refreshIfDayChanged();
+
+    // Otherwise the old count (with yesterday's limits) could replace the
+    // new one on the badge.
+    expect(yesterday.hasListener, isFalse);
+    expect(repo.controller.hasListener, isTrue);
+    vm.dispose();
+  });
 }

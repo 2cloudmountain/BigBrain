@@ -9,5 +9,14 @@ import '../models/review_state.dart';
 abstract interface class Scheduler {
   /// Computes the next [ReviewState] from the current [state], the user's
   /// [grade], and the review date [now].
-  ReviewState schedule(ReviewState state, ReviewGrade grade, DateTime now);
+  ///
+  /// [alreadyFailed] is true if the card was already graded "again" earlier in
+  /// the same session. It comes back until it is known: forgetting it several
+  /// times in one evening must not count as several separate failures.
+  ReviewState schedule(
+    ReviewState state,
+    ReviewGrade grade,
+    DateTime now, {
+    bool alreadyFailed = false,
+  });
 }

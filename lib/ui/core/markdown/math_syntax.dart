@@ -40,8 +40,21 @@ class MathBlockSyntax extends md.BlockSyntax {
   /// Group 1: what comes before the $$.
   static final _closing = RegExp(r'^(.*?)(?<!\\)\$\$\s*$');
 
+  static final _blank = RegExp(r'^\s*$');
+
   @override
   RegExp get pattern => _opening;
+
+  /// A $$ alone followed by a blank line does not open a formula: it is most
+  /// likely the end of one that started in the middle of a line.
+  @override
+  bool canParse(md.BlockParser parser) {
+    final opening = _opening.firstMatch(parser.current.content);
+    if (opening == null) return false;
+    final next = parser.next;
+    return opening[1]!.trim().isNotEmpty ||
+        (next != null && !_blank.hasMatch(next.content));
+  }
 
   @override
   md.Node parse(md.BlockParser parser) {
@@ -50,10 +63,12 @@ class MathBlockSyntax extends md.BlockSyntax {
     if (firstLine.trim().isNotEmpty) lines.add(firstLine);
     parser.advance(); // Done with the opening line.
 
-    // Takes every line up to the closing $$ (or to the end of the text,
-    // if the closing $$ is missing).
+    // Takes every line up to the closing $$. If it is missing, stops at the
+    // first blank line (LaTeX has none inside a formula), so that the rest
+    // of the course is not taken for a formula.
     while (!parser.isDone) {
       final line = parser.current.content;
+      if (_blank.hasMatch(line)) break;
       parser.advance();
       final closing = _closing.firstMatch(line);
       if (closing == null) {
@@ -71,8 +86,7 @@ class MathBlockSyntax extends md.BlockSyntax {
   }
 }
 
-/// Finds the formulas inside a line of text: $...$ (inline) and $$...$$
-/// (display, written on one line).
+/// Finds the formulas inside a text: $...$ (inline) and $$...$$ (display).
 ///
 /// Only these two delimiters are recognized. Inside $...$, a backslash
 /// protects the next character: $a \$ b$ is one formula.
@@ -80,25 +94,33 @@ class MathInlineSyntax extends md.InlineSyntax {
   MathInlineSyntax()
     : super(
         // Group 1: content of $$...$$ (anything, on one line).
-        // Middle choice: a $$ that is never closed on this line. Taken as
-        //   plain text; otherwise its second $ would open a formula and
-        //   shift all the next ones ("a $$ b $x$").
-        // Group 2: content of $...$: escaped characters (\ then any
+        // Group 2: content of $$...$$ on several lines of one paragraph,
+        //   when it starts after some text ("On a : $$"). No $ inside, so
+        //   that it cannot run over other formulas.
+        // Third choice: a $$ that is never closed. Taken as plain text;
+        //   otherwise its second $ would open a formula and shift all the
+        //   next ones ("a $$ b $x$").
+        // Group 3: content of $...$: escaped characters (\ then any
         //   character) or characters other than \, $ and line breaks.
-        r'\$\$(.+?)\$\$|\$\$|\$((?:\\.|[^\\$\n])+)\$',
+        r'\$\$(.+?)\$\$'
+        r'|\$\$((?:\\[^]|[^\\$])+)\$\$'
+        r'|\$\$'
+        r'|\$((?:\\.|[^\\$\n])+)\$',
         // Quick check: only tries the pattern where the text has a $.
         startCharacter: 0x24, // Code of the $ character.
       );
 
   @override
   bool onMatch(md.InlineParser parser, Match match) {
-    if (match[1] == null && match[2] == null) {
+    final displayTex = match[1] ?? match[2];
+    final inlineTex = match[3];
+    if (displayTex != null) {
+      parser.addNode(mathElement(displayTex, display: true));
+    } else if (inlineTex != null) {
+      parser.addNode(mathElement(inlineTex, display: false));
+    } else {
       parser.addNode(md.Text(r'$$')); // The lone $$, kept as text.
-      return true;
     }
-    final display = match[1] != null;
-    final tex = display ? match[1]! : match[2]!;
-    parser.addNode(mathElement(tex, display: display));
     return true; // The text of the match is consumed.
   }
 }

@@ -37,8 +37,7 @@ md.Element singleCallout(String text) {
   return callouts.single;
 }
 
-String typeOf(md.Element callout) =>
-    callout.attributes[calloutTypeAttribute]!;
+String typeOf(md.Element callout) => callout.attributes[calloutTypeAttribute]!;
 String titleOf(md.Element callout) =>
     callout.attributes[calloutTitleAttribute]!;
 String bodyOf(md.Element callout) => callout.attributes[calloutBodyAttribute]!;
@@ -118,6 +117,18 @@ void main() {
         bodyOf(callout),
         '- **Définition** : à connaître.\n- _Remarque_ : complément.',
       );
+    });
+
+    test('an indented sub-list keeps its indentation', () {
+      expect(
+        bodyOf(singleCallout('> [!note] Titre\n> - a\n>   - b')),
+        '- a\n  - b',
+      );
+    });
+
+    test('the space after > is optional, and up to 3 come before it', () {
+      final callout = singleCallout('>[!note] Titre\n>Un\n  > Deux');
+      expect(bodyOf(callout), 'Un\nDeux');
     });
 
     test('a callout with only its first line has an empty body', () {

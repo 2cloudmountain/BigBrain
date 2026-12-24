@@ -32,7 +32,12 @@ class Sm2Scheduler implements Scheduler {
   static const int minPassingQuality = 3;
 
   @override
-  ReviewState schedule(ReviewState state, ReviewGrade grade, DateTime now) {
+  ReviewState schedule(
+    ReviewState state,
+    ReviewGrade grade,
+    DateTime now, {
+    bool alreadyFailed = false,
+  }) {
     final q = grade.quality;
 
     // 1. Repetitions and interval, always computed from the OLD state values.
@@ -60,12 +65,17 @@ class Sm2Scheduler implements Scheduler {
       nextRepetitions = state.repetitions + 1;
     }
 
-    // 2. Ease factor, updated for EVERY grade (failures included) from the
-    //    old ease:
+    // 2. Ease factor, updated for every grade (failures included) from the
+    //    old ease, except for a repeated failure in the same session: only
+    //    the first one counts. Otherwise 3 failures in one evening would take
+    //    a well-known card down to the minimum ease for months.
     //      EF' = EF + (0.1 - (5 - q) * (0.08 + 0.02 * (5 - q)))
     //    Deltas: q=5 -> +0.10, q=4 -> 0.00, q=3 -> -0.14, q=1 -> -0.54.
     final diff = 5 - q;
-    final rawEase = state.easeFactor + (0.1 - diff * (0.08 + 0.02 * diff));
+    final isRepeatedFailure = alreadyFailed && q < minPassingQuality;
+    final rawEase = isRepeatedFailure
+        ? state.easeFactor
+        : state.easeFactor + (0.1 - diff * (0.08 + 0.02 * diff));
     final nextEaseFactor = rawEase < minEaseFactor ? minEaseFactor : rawEase;
 
     // 3. Next due date, always in UTC (even when `now` is a local DateTime).

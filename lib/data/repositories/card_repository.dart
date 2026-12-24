@@ -6,6 +6,7 @@ import '../../domain/models/card.dart';
 import '../../domain/models/card_draft.dart';
 import '../../domain/models/review_grade.dart';
 import '../../domain/models/review_state.dart';
+import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
 
 /// Opaque snapshot of a deleted card and its review history.
@@ -37,21 +38,24 @@ class CardRepository {
   /// Cards of all courses of one subject, sorted by course title then by
   /// card id. Suspended cards are included (used by Browse mode).
   Stream<List<Card>> watchCardsOfSubject(int subjectId) {
-    final query =
-        _db.select(_db.cards).join([
-            innerJoin(
-              _db.courses,
-              _db.courses.id.equalsExp(_db.cards.courseId),
-            ),
-          ])
-          ..where(_db.courses.subjectId.equals(subjectId))
-          ..orderBy([
-            OrderingTerm.asc(_db.courses.title),
-            OrderingTerm.asc(_db.cards.id),
-          ]);
-    return query.watch().map(
-      (rows) => rows.map((row) => _toCard(row.readTable(_db.cards))).toList(),
-    );
+    final query = _db.select(_db.cards).join([
+      innerJoin(_db.courses, _db.courses.id.equalsExp(_db.cards.courseId)),
+    ])..where(_db.courses.subjectId.equals(subjectId));
+    return query.watch().map((rows) {
+      // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
+      final sorted = [
+        for (final row in rows)
+          (
+            title: row.readTable(_db.courses).title,
+            card: _toCard(row.readTable(_db.cards)),
+          ),
+      ];
+      sorted.sort((a, b) {
+        final byTitle = compareFrench(a.title, b.title);
+        return byTitle != 0 ? byTitle : a.card.id.compareTo(b.card.id);
+      });
+      return [for (final entry in sorted) entry.card];
+    });
   }
 
   /// Saves new cards for a course. They are due right away: a new card
@@ -122,8 +126,8 @@ class CardRepository {
     return rows.map((row) => _toCard(row.readTable(_db.cards))).toList();
   }
 
-  /// New (never reviewed), non-suspended cards, ordered by course title then
-  /// card id, capped at [limit].
+  /// New (never reviewed), non-suspended cards, in the order they were added
+  /// (course after course, as in Anki), capped at [limit].
   ///
   /// A card is considered new when `intervalDays == 0`: after any review (even
   /// "again"), SM-2 produces an interval of at least 1 day, so this condition
@@ -146,27 +150,27 @@ class CardRepository {
             ),
           ])
           ..where(predicate)
-          ..orderBy([
-            OrderingTerm.asc(_db.courses.title),
-            OrderingTerm.asc(_db.cards.id),
-          ])
+          ..orderBy([OrderingTerm.asc(_db.cards.id)])
           ..limit(limit);
     final rows = await query.get();
     return rows.map((row) => _toCard(row.readTable(_db.cards))).toList();
   }
 
-  /// Number of new cards reviewed for the first time at or after [since] (UTC).
+  /// Number of new cards reviewed for the first time from [start] (included)
+  /// to [end] (excluded): the bounds of today.
   ///
   /// Because a new card has `intervalDays == 0` before its first answer and
   /// `>= 1` afterwards, each new card creates exactly one row in `reviews` with
-  /// `intervalBeforeDays == 0`. Counting those rows since the start of the
-  /// local day tells us how many new cards have already been introduced today.
-  Future<int> countNewCardsReviewedSince(DateTime since) async {
-    final sinceUtc = since.toUtc();
+  /// `intervalBeforeDays == 0`. Counting those rows within the local day tells
+  /// us how many new cards have already been introduced today.
+  ///
+  /// [end] matters if the phone's clock was once set ahead by mistake: without
+  /// it, reviews dated in the future would count every day until that date.
+  Future<int> countNewCardsReviewedBetween(DateTime start, DateTime end) async {
     final count = _db.reviews.id.count();
     final query = _db.selectOnly(_db.reviews)
       ..addColumns([count])
-      ..where(_isNewCardReviewSince(_db.reviews, sinceUtc));
+      ..where(_isNewCardReview(_db.reviews, start.toUtc(), end.toUtc()));
     final row = await query.getSingle();
     return row.read(count) ?? 0;
   }
@@ -178,7 +182,7 @@ class CardRepository {
   /// Uses a single Drift query with three typed subqueries so:
   /// - dates use Drift's typed ISO-8601 text expressions,
   /// - predicates match [getDueCards], [getNewCards], and
-  ///   [countNewCardsReviewedSince] exactly,
+  ///   [countNewCardsReviewedBetween] exactly,
   /// - Drift watches both `cards` and `reviews` and re-emits whenever either
   ///   table changes.
   Stream<int> watchReviewCount({
@@ -202,7 +206,7 @@ class CardRepository {
     final introducedToday = subqueryExpression<int>(
       _db.selectOnly(_db.reviews)
         ..addColumns([_db.reviews.id.count()])
-        ..where(_isNewCardReviewSince(_db.reviews, startUtc)),
+        ..where(_isNewCardReview(_db.reviews, startUtc, endUtc)),
     );
 
     return _db
@@ -264,22 +268,17 @@ class CardRepository {
   /// Both writes happen inside `_db.transaction` so either BOTH succeed or
   /// NEITHER is kept: if inserting the review row fails, SQLite rolls back the
   /// card update automatically and the database stays consistent.
-  Future<void> saveReview({
+  ///
+  /// Returns the id of the history row, to be given to [undoReview].
+  Future<int> saveReview({
     required Card card,
     required ReviewState newState,
     required ReviewGrade grade,
     required DateTime reviewedAt,
   }) {
     return _db.transaction(() async {
-      await (_db.update(_db.cards)..where((c) => c.id.equals(card.id))).write(
-        CardsCompanion(
-          repetitions: Value(newState.repetitions),
-          intervalDays: Value(newState.intervalDays),
-          easeFactor: Value(newState.easeFactor),
-          dueAt: Value(newState.dueAt.toUtc()),
-        ),
-      );
-      await _db
+      await _writeReviewState(card.id, newState);
+      return _db
           .into(_db.reviews)
           .insert(
             ReviewsCompanion.insert(
@@ -293,6 +292,32 @@ class CardRepository {
     });
   }
 
+  /// Cancels a review saved with [saveReview], in a single transaction: removes
+  /// its history row and gives [cardBefore] back the state it had before.
+  ///
+  /// Throws a [StateError] (and changes nothing) if the review no longer
+  /// exists, for example because its card was deleted.
+  Future<void> undoReview({required int reviewId, required Card cardBefore}) {
+    return _db.transaction(() async {
+      final deletedRows = await (_db.delete(
+        _db.reviews,
+      )..where((r) => r.id.equals(reviewId))).go();
+      if (deletedRows == 0) throw StateError('Review $reviewId not found.');
+      await _writeReviewState(cardBefore.id, cardBefore.reviewState);
+    });
+  }
+
+  Future<void> _writeReviewState(int cardId, ReviewState state) async {
+    await (_db.update(_db.cards)..where((c) => c.id.equals(cardId))).write(
+      CardsCompanion(
+        repetitions: Value(state.repetitions),
+        intervalDays: Value(state.intervalDays),
+        easeFactor: Value(state.easeFactor),
+        dueAt: Value(state.dueAt.toUtc()),
+      ),
+    );
+  }
+
   static Expression<bool> _isDueCard($CardsTable c, DateTime beforeUtc) {
     return c.suspended.equals(false) &
         c.intervalDays.isBiggerThanValue(0) &
@@ -303,12 +328,14 @@ class CardRepository {
     return c.suspended.equals(false) & c.intervalDays.equals(0);
   }
 
-  static Expression<bool> _isNewCardReviewSince(
+  static Expression<bool> _isNewCardReview(
     $ReviewsTable r,
-    DateTime sinceUtc,
+    DateTime startUtc,
+    DateTime endUtc,
   ) {
     return r.intervalBeforeDays.equals(0) &
-        r.reviewedAt.isBiggerOrEqualValue(sinceUtc);
+        r.reviewedAt.isBiggerOrEqualValue(startUtc) &
+        r.reviewedAt.isSmallerThanValue(endUtc);
   }
 
   static Card _toCard(CardRow row) {

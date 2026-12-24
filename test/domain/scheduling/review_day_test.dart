@@ -24,4 +24,26 @@ void main() {
     expect(dayMorning, isNot(equals(dayNext)));
     expect(dayMorning.end, equals(dayNext.start));
   });
+
+  // Twice a year, a day lasts 23 or 25 hours. This test only proves something
+  // in a time zone that changes its clocks, for example:
+  //   TZ=Europe/Paris flutter test test/domain/scheduling
+  test('a day always ends at the next local midnight, even when the clocks '
+      'change', () {
+    for (var i = 0; i < 365; i++) {
+      final noon = DateTime(2027, 1, 1 + i, 12);
+      final day = ReviewDay.of(noon);
+      final next = ReviewDay.of(DateTime(2027, 1, 2 + i, 12));
+
+      expect(day.end, next.start, reason: 'day of $noon');
+      expect(day.start.toLocal().day, noon.day, reason: 'day of $noon');
+      expect(day.end.toLocal().hour, 0, reason: 'day of $noon');
+    }
+  });
+
+  test('an instant in UTC gives the same day as the same local instant', () {
+    final local = DateTime(2026, 12, 21, 0, 30);
+    expect(ReviewDay.of(local.toUtc()), ReviewDay.of(local));
+    expect(ReviewDay.of(local.toUtc()).localDay, 21);
+  });
 }

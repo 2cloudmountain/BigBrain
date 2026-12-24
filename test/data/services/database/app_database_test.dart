@@ -77,20 +77,17 @@ void main() {
     expect(card.easeFactor, 2.5);
   });
 
-  test(
-    'watchCoursesOfSubject lists only that subject, sorted by title',
-    () async {
-      final analysis = await addSubject('Analyse');
-      final algebra = await addSubject('Algèbre');
-      await addCourse(analysis, 'Suites');
-      await addCourse(analysis, 'Limites');
-      await addCourse(algebra, 'Groupes');
+  test('watchCoursesOfSubject lists only that subject', () async {
+    final analysis = await addSubject('Analyse');
+    final algebra = await addSubject('Algèbre');
+    await addCourse(analysis, 'Suites');
+    await addCourse(analysis, 'Limites');
+    await addCourse(algebra, 'Groupes');
 
-      final courses = await db.watchCoursesOfSubject(analysis).first;
+    final courses = await db.watchCoursesOfSubject(analysis).first;
 
-      expect(courses.map((c) => c.title), ['Limites', 'Suites']);
-    },
-  );
+    expect(courses.map((c) => c.title), unorderedEquals(['Limites', 'Suites']));
+  });
 
   test('watchCoursesOfSubject emits again when a course is added', () async {
     final analysis = await addSubject('Analyse');

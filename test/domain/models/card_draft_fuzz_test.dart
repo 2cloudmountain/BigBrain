@@ -38,6 +38,11 @@ String _randomString(Random rng, {required int maxLength}) {
   return buffer.toString();
 }
 
+/// Same, for the text of a valid card: no tab and no \r, which are refused as
+/// the remains of a LaTeX command (see CardDraft).
+String _randomCardText(Random rng, {required int maxLength}) =>
+    _randomString(rng, maxLength: maxLength).replaceAll(RegExp(r'[\t\r]'), ' ');
+
 /// Generates a random JSON-encodable value (primitives, lists, maps).
 Object? _randomJsonValue(Random rng, {int depth = 0}) {
   final maxChoice = depth >= 3 ? 5 : 8;
@@ -337,9 +342,9 @@ void main() {
           final flag = (omitFlag || nullFlag)
               ? CardFlag.none
               : CardFlag.values[rng.nextInt(CardFlag.values.length)];
-          final context = _randomString(rng, maxLength: 60);
-          final front = _randomString(rng, maxLength: 120);
-          final back = _randomString(rng, maxLength: 120);
+          final context = _randomCardText(rng, maxLength: 60);
+          final front = _randomCardText(rng, maxLength: 120);
+          final back = _randomCardText(rng, maxLength: 120);
 
           expected.add(
             CardDraft(

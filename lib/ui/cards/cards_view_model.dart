@@ -14,11 +14,19 @@ class CardsViewModel extends ChangeNotifier {
   CardsViewModel(this._subjectRepository, this._courseRepository) {
     _subjectsSubscription = _subjectRepository.watchSubjects().listen(
       _onSubjects,
-      onError: _onError,
+      onError: (Object error) {
+        debugPrint('CardsViewModel (subjects): $error');
+        _subjectsError = error;
+        notifyListeners();
+      },
     );
     _coursesSubscription = _courseRepository.watchAllCourses().listen(
       _onCourses,
-      onError: _onError,
+      onError: (Object error) {
+        debugPrint('CardsViewModel (courses): $error');
+        _coursesError = error;
+        notifyListeners();
+      },
     );
   }
 
@@ -32,7 +40,10 @@ class CardsViewModel extends ChangeNotifier {
   Map<int, List<Course>> _coursesBySubject = const {};
   bool _subjectsLoaded = false;
   bool _coursesLoaded = false;
-  Object? _error;
+
+  // One error per Stream: a list that arrives only clears its own error.
+  Object? _subjectsError;
+  Object? _coursesError;
 
   /// All subjects, sorted by name.
   List<Subject> get subjects => _subjects;
@@ -42,15 +53,15 @@ class CardsViewModel extends ChangeNotifier {
       _coursesBySubject[subjectId] ?? const [];
 
   /// True until both initial lists have arrived (or an error happened).
-  bool get isLoading => _error == null && (!_subjectsLoaded || !_coursesLoaded);
+  bool get isLoading => !hasError && (!_subjectsLoaded || !_coursesLoaded);
 
   /// True if reading the subjects or courses failed.
-  bool get hasError => _error != null;
+  bool get hasError => _subjectsError != null || _coursesError != null;
 
   void _onSubjects(List<Subject> subjects) {
     _subjects = subjects;
     _subjectsLoaded = true;
-    _error = null;
+    _subjectsError = null;
     notifyListeners();
   }
 
@@ -62,13 +73,7 @@ class CardsViewModel extends ChangeNotifier {
     }
     _coursesBySubject = grouped;
     _coursesLoaded = true;
-    _error = null;
-    notifyListeners();
-  }
-
-  void _onError(Object error) {
-    debugPrint('CardsViewModel: $error');
-    _error = error;
+    _coursesError = null;
     notifyListeners();
   }
 
