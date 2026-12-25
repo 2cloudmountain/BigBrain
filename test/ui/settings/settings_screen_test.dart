@@ -1,0 +1,145 @@
+import 'dart:async';
+
+import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/settings/settings_view_model.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/test_ai.dart';
+import '../../helpers/test_app.dart';
+
+/// Taps "Tester la clé" and waits for the result.
+///
+/// The time is simulated in a widget test, but the streams of the http package
+/// need the real one: runAsync lets it pass for a moment.
+Future<void> testTheKey(WidgetTester tester) async {
+  await tester.tap(find.text('Tester la clé'));
+  await tester.pump();
+  expect(find.text('Test en cours...'), findsOneWidget);
+  for (var i = 0; i < 50; i++) {
+    if (find.text('Test en cours...').evaluate().isEmpty) break;
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('enter a key, test it, then delete it', (tester) async {
+    final app = TestApp(
+      ai: testAiRepository(onSend: (_) async => http.Response('{}', 200)),
+    );
+    await app.open(tester, Routes.settings);
+    expect(find.text('Non configurée'), findsOneWidget);
+    expect(find.text('Tester la clé'), findsNothing);
+
+    await tester.tap(find.text('Clé API Claude'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).obscureText,
+      isTrue,
+    );
+
+    // A wrong text stays in the dialog, with an explanation.
+    await tester.enterText(find.byType(TextField), 'bonjour');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ce n’est pas une clé Claude'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), testKey);
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Enregistrée (se termine par WXYZ)'), findsOneWidget);
+    expect(find.textContaining(testKey), findsNothing);
+
+    await testTheKey(tester);
+    expect(find.text('Clé valide'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Supprimer la clé'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Non configurée'), findsOneWidget);
+    expect(find.text('Clé valide'), findsNothing);
+    await app.close(tester);
+  });
+
+  testWidgets('a refused key: clear message, gone with a new key', (
+    tester,
+  ) async {
+    final app = TestApp(
+      ai: testAiRepository(
+        onSend: (_) async => claudeError(401, 'authentication_error'),
+        saved: {'claude_api_key': testKey},
+      ),
+    );
+    await app.open(tester, Routes.settings);
+    await testTheKey(tester);
+    expect(find.textContaining('Clé refusée'), findsOneWidget);
+
+    await tester.tap(find.text('Clé API Claude'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '${testKey}2');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Clé refusée'), findsNothing);
+    await app.close(tester);
+  });
+
+  testWidgets('choice of the AI: kept, and only in debug mode', (tester) async {
+    final app = TestApp();
+    await app.open(tester, Routes.settings);
+    bool isOn() => tester.widget<Switch>(find.byType(Switch)).value;
+    expect(isOn(), isFalse);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(isOn(), isTrue);
+    await app.close(tester);
+
+    final release = TestApp(ai: testAiRepository(canChooseProvider: false));
+    await release.open(tester, Routes.settings);
+    expect(find.byType(Switch), findsNothing);
+    await release.close(tester);
+  });
+
+  testWidgets('readable on a small phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = TestApp(
+      ai: testAiRepository(saved: {'claude_api_key': testKey}),
+    );
+    await app.open(tester, Routes.settings);
+    await tester.tap(find.text('Clé API Claude'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'bonjour');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ce n’est pas une clé Claude'), findsOneWidget);
+    await app.close(tester);
+  });
+
+  test('a test that ends after the screen was closed', () async {
+    final answer = Completer<http.Response>();
+    var calls = 0;
+    final viewModel = SettingsViewModel(
+      testAiRepository(
+        onSend: (_) {
+          calls++;
+          return answer.future;
+        },
+        saved: {'claude_api_key': testKey},
+      ),
+    );
+    final first = viewModel.testKey();
+    await viewModel.testKey(); // Double tap: ignored.
+    viewModel.dispose();
+    answer.complete(http.Response('{}', 200));
+    await first; // notifyListeners after dispose would throw here.
+    expect(calls, 1);
+  });
+}

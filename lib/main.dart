@@ -1,13 +1,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'data/repositories/ai_repository.dart';
 import 'data/repositories/card_repository.dart';
 import 'data/repositories/course_repository.dart';
 import 'data/repositories/subject_repository.dart';
 import 'data/sample_data_seeder.dart';
+import 'data/services/ai/ai_settings_storage.dart';
+import 'data/services/ai/claude_api_service.dart';
+import 'data/services/ai/fake_ai_service.dart';
 import 'data/services/database/app_database.dart';
 import 'domain/scheduling/scheduler.dart';
 import 'domain/scheduling/sm2_scheduler.dart';
@@ -20,10 +25,11 @@ Future<void> main() async {
   // (rootBundle) before calling runApp.
   WidgetsFlutterBinding.ensureInitialized();
 
-  // In the version installed for real use, debugPrint writes nothing.
+  // In the versions installed for real use (profile and release), debugPrint
+  // writes nothing.
   // Otherwise its messages (errors, formulas) would go to the phone's
   // system log, which other tools can read.
-  if (kReleaseMode) {
+  if (!kDebugMode) {
     debugPrint = (String? message, {int? wrapWidth}) {};
   }
 
@@ -33,6 +39,16 @@ Future<void> main() async {
   final subjects = SubjectRepository(database);
   final courses = CourseRepository(database);
   final cards = CardRepository(database);
+  const aiSettings = AiSettingsStorage();
+  final ai = AiRepository(
+    storage: aiSettings,
+    fake: FakeAiService(loadAsset: rootBundle.loadString),
+    claude: ClaudeApiService(
+      client: http.Client(),
+      readKey: aiSettings.readClaudeKey,
+    ),
+    canChooseProvider: kDebugMode,
+  );
 
   // kDebugMode is true only when the app is started from the computer
   // (flutter run), never in the version installed for real use.
@@ -67,6 +83,7 @@ Future<void> main() async {
         Provider<SubjectRepository>.value(value: subjects),
         Provider<CourseRepository>.value(value: courses),
         Provider<CardRepository>.value(value: cards),
+        Provider<AiRepository>.value(value: ai),
         Provider<Scheduler>.value(value: const Sm2Scheduler()),
       ],
       child: const BigBrainApp(),

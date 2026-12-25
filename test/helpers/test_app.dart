@@ -1,4 +1,5 @@
 import 'package:big_brain/app.dart';
+import 'package:big_brain/data/repositories/ai_repository.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
@@ -14,9 +15,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'test_ai.dart';
+
 /// The whole app on an in-memory database, for the widget tests.
 class TestApp {
-  TestApp() {
+  TestApp({AiRepository? ai}) : ai = ai ?? testAiRepository() {
     subjects = SubjectRepository(db);
     courses = CourseRepository(db);
     cards = CardRepository(db);
@@ -33,6 +36,7 @@ class TestApp {
   late final SubjectRepository subjects;
   late final CourseRepository courses;
   late final CardRepository cards;
+  final AiRepository ai;
 
   /// Adds a course with [count] cards: "Question 1" / "Réponse 1"...
   Future<int> addCourse(int subjectId, String title, {int count = 0}) async {
@@ -64,6 +68,7 @@ class TestApp {
           Provider<SubjectRepository>.value(value: subjects),
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
+          Provider<AiRepository>.value(value: ai),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
         ],
         child: const BigBrainApp(),

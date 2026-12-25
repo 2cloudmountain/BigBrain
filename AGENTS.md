@@ -11,7 +11,7 @@ A work step often touches both repositories: code here, progress notes in `BigBr
 
 ## 2. Safety rules (apply even without the docs)
 1. **No API key** in code, logs, tests or commits. In the app, the Claude API key lives only in `flutter_secure_storage`; scripts in `tool/` read the `ANTHROPIC_API_KEY` environment variable.
-2. **No real Claude API call** unless the owner asks for it. In development and tests, use `FakeClaudeService`.
+2. **No real Claude API call** unless the owner asks for it. In development and tests, use `FakeAiService`.
 3. Every database schema change goes through a Drift migration. Never edit the generated `.g.dart` files by hand. Dates are stored in UTC.
 4. The agent writes all the code of a step, including the parts the plan marks for the owner (no `TODO(human)`, no comprehension questions). At the end of each step, explain to the owner, in French and simply, what was done so they understand it.
 5. Explain before running `build_runner`, adding a migration or a dependency.
@@ -19,6 +19,6 @@ A work step often touches both repositories: code here, progress notes in `BigBr
 
 ## 3. Quick reference
 - Flutter (Android only), MVVM as in the official Flutter architecture guide: `lib/ui/<feature>/` (View + ChangeNotifier ViewModel), `lib/domain/models/`, `lib/data/repositories/`, `lib/data/services/`, `lib/routing/router.dart`. `provider` for injection, `go_router` for navigation.
-- Claude integration (planned; check whether each part exists before using it): Messages API called with the `http` package (no SDK), API key in `flutter_secure_storage`, `FakeClaudeService` for development and tests, prompts in `assets/prompts/`, scripts in `tool/`.
+- AI: neutral `AiService` interface in `lib/data/services/ai/`, with `ClaudeApiService` (Messages API called with the `http` package, no SDK) and `FakeAiService` for development and tests; the rest of the app goes through `AiRepository`. API key in `flutter_secure_storage`, prompts in `assets/prompts/`, scripts in `tool/`.
 - Code, file names, identifiers, comments and commit messages in English (`Step X.Y: <title>`). Texts shown in the app and AI-generated content are in French.
 - `flutter test` and `flutter analyze` with no errors before every commit.

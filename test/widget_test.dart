@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'package:big_brain/app.dart';
+import 'package:big_brain/data/repositories/ai_repository.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
@@ -12,6 +13,8 @@ import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
+
+import 'helpers/test_ai.dart';
 
 /// Shows the whole app, as main.dart does, but with an empty database in
 /// memory. Returns the database, to close at the end of the test.
@@ -31,6 +34,7 @@ Future<AppDatabase> pumpApp(WidgetTester tester) async {
         Provider<SubjectRepository>.value(value: SubjectRepository(db)),
         Provider<CourseRepository>.value(value: CourseRepository(db)),
         Provider<CardRepository>.value(value: CardRepository(db)),
+        Provider<AiRepository>.value(value: testAiRepository()),
         Provider<Scheduler>.value(value: const Sm2Scheduler()),
       ],
       child: const BigBrainApp(),

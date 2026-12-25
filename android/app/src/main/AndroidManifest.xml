@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- To call the AI. The debug and profile manifests already have it, but
+         they are not used by the release version. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="BigBrain"
         android:name="${applicationName}"

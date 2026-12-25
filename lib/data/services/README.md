@@ -1,5 +1,8 @@
 # data/services
 
 Services talk to the outside world. They contain no business logic.
-For now: the Drift database. Planned: Claude API (ClaudeApiService and FakeClaudeService),
-secure storage for the API key, files.
+- `database/`: the Drift database.
+- `ai/`: the `AiService` interface, with `ClaudeApiService` (real API) and `FakeAiService`
+  (examples, for development and tests), and the encrypted storage of the API key.
+
+Planned: files (photos, PDF).
