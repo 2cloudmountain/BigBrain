@@ -21,7 +21,7 @@ class SettingsViewModel extends ChangeNotifier {
   String? _keyEnding;
   String? _error;
   ({bool isValid, String message})? _testResult;
-  AiProvider _provider = AiProvider.fake;
+  AiProvider _provider = AiProvider.claude;
 
   /// True until the saved settings have been read.
   bool get isLoading => _isLoading;

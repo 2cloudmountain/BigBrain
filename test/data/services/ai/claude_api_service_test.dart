@@ -147,7 +147,12 @@ void main() {
         expect(
           service((_) => ok(claudeStream(['début'], stopReason: reason)))
               .ask(request),
-          throwsAi(kind),
+          throwsA(
+            isA<AiException>()
+                .having((e) => e.kind, 'kind', kind)
+                // Billed all the same: the tokens must not be lost.
+                .having((e) => e.response?.outputTokens, 'tokens', 45),
+          ),
         );
       });
     }

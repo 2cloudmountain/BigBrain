@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../domain/models/ai_call.dart';
 import '../../domain/models/ai_exception.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/models/card_draft.dart';
@@ -65,26 +66,21 @@ class GenerationRepository {
       _files.read(generation.files);
 
   /// Saves the result of one AI call: [text] is the cleaned answer.
-  Future<void> saveAnswer(
-    Generation generation,
-    AiTask task,
-    String text,
-    AiResponse response,
-  ) {
-    final result = switch (task) {
+  Future<void> saveAnswer(Generation generation, String text, AiCall call) {
+    final result = switch (call.task) {
       AiTask.course => GenerationsCompanion(draft: Value(text)),
       AiTask.review => GenerationsCompanion(reviewJson: Value(text)),
       AiTask.cards => GenerationsCompanion(cardsJson: Value(text)),
     };
-    return _update(generation.id, _withUsage(result, generation, response));
+    return _update(generation.id, _withUsage(result, generation, call));
   }
 
-  /// [response]: the answer, if there was one but it was unusable. It was
-  /// billed all the same.
+  /// [call]: the answer, if there was one but it was unusable. It was billed
+  /// all the same.
   Future<void> saveError(
     Generation generation,
     AiException error, [
-    AiResponse? response,
+    AiCall? call,
   ]) => _update(
     generation.id,
     _withUsage(
@@ -93,7 +89,7 @@ class GenerationRepository {
         errorDetail: Value(error.detail),
       ),
       generation,
-      response,
+      call,
     ),
   );
 
@@ -154,12 +150,13 @@ class GenerationRepository {
   static GenerationsCompanion _withUsage(
     GenerationsCompanion changes,
     Generation generation,
-    AiResponse? response,
-  ) => response == null
+    AiCall? call,
+  ) => call == null
       ? changes
       : changes.copyWith(
-          inputTokens: Value(generation.inputTokens + response.inputTokens),
-          outputTokens: Value(generation.outputTokens + response.outputTokens),
+          inputTokens: Value(generation.inputTokens + call.inputTokens),
+          outputTokens: Value(generation.outputTokens + call.outputTokens),
+          calls: Value([...generation.calls, call]),
         );
 
   static Generation? _toGenerationOrNull(GenerationRow? row) =>
@@ -179,6 +176,7 @@ class GenerationRepository {
       error: errorKind == null ? null : AiException(errorKind, row.errorDetail),
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
+      calls: row.calls,
     );
   }
 }

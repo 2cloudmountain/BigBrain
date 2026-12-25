@@ -214,26 +214,32 @@ class ClaudeApiService implements AiService {
     if (!finished) {
       throw const AiException(AiErrorKind.network, 'answer cut');
     }
-    switch (stopReason) {
-      case 'end_turn':
-        break;
-      case 'refusal':
-        throw const AiException(AiErrorKind.refused);
-      case 'max_tokens':
-        throw const AiException(AiErrorKind.truncated);
-      case 'model_context_window_exceeded':
-        throw const AiException(AiErrorKind.tooLarge);
-      default:
-        throw AiException(AiErrorKind.unexpected, 'stopped: $stopReason');
-    }
-    if (text.toString().trim().isEmpty) {
-      throw const AiException(AiErrorKind.unexpected, 'empty answer');
-    }
-    return AiResponse(
+    // Attached to the errors below: an unusable answer is billed too.
+    final response = AiResponse(
       text: text.toString(),
       model: model,
       inputTokens: inputTokens,
       outputTokens: outputTokens,
     );
+    switch (stopReason) {
+      case 'end_turn':
+        break;
+      case 'refusal':
+        throw AiException(AiErrorKind.refused, null, response);
+      case 'max_tokens':
+        throw AiException(AiErrorKind.truncated, null, response);
+      case 'model_context_window_exceeded':
+        throw AiException(AiErrorKind.tooLarge, null, response);
+      default:
+        throw AiException(
+          AiErrorKind.unexpected,
+          'stopped: $stopReason',
+          response,
+        );
+    }
+    if (text.toString().trim().isEmpty) {
+      throw AiException(AiErrorKind.unexpected, 'empty answer', response);
+    }
+    return response;
   }
 }

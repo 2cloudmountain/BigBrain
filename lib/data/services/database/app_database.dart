@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../../domain/models/ai_call.dart';
 import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_type.dart';
@@ -8,7 +9,7 @@ import 'tables.dart';
 
 // "part" glues the generated file to this one: they form a single library,
 // so the generated class _$AppDatabase can be used below.
-// The generated file needs the enums, hence the three imports above.
+// The generated file needs the enums, and AiCall, hence the imports above.
 part 'app_database.g.dart';
 
 /// The local SQLite database of the app.
@@ -23,7 +24,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +41,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(reviewsCardId);
         await m.createIndex(generationsSubjectId);
         await m.createIndex(generationsCourseId);
+      } else if (from < 3) {
+        // "else": createTable above already creates the current columns.
+        await m.addColumn(generations, generations.calls);
       }
       // Drift also writes the version, but after the transaction: stopped just
       // between the two, the app would try to create the same table again.

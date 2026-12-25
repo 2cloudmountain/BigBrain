@@ -36,6 +36,9 @@ void main() {
   /// Replaces the answer of the fake AI if it does not return null.
   late FutureOr<String?> Function(AiRequest request) answer;
 
+  /// Moves forward by one minute at each call to the AI.
+  late DateTime clock;
+
   List<AiTask> tasks() => [for (final request in requests) request.task];
 
   /// Opens the app: everything is new, except the files on the disk.
@@ -51,8 +54,10 @@ void main() {
     generator = CourseGenerator(
       generations: generations,
       loadPrompt: readAsset,
+      now: () => clock,
       ask: (request) async {
         requests.add(request);
+        clock = clock.add(const Duration(minutes: 1));
         final text = await answer(request) ?? (await fake.ask(request)).text;
         return AiResponse(
           text: text,
@@ -67,6 +72,7 @@ void main() {
   setUp(() async {
     folder = Directory.systemTemp.createTempSync('course_generator');
     requests = [];
+    clock = DateTime.utc(2026);
     answer = (_) => null;
     open();
     subjectId = await SubjectRepository(db).addSubject('Algèbre');
@@ -121,6 +127,14 @@ void main() {
     );
     final generation = await read(id);
     expect((generation.inputTokens, generation.outputTokens), (300, 30));
+    expect([for (final call in generation.calls) call.task], AiTask.values);
+    for (final call in generation.calls) {
+      expect(
+        (call.model, call.inputTokens, call.outputTokens),
+        ('test', 100, 10),
+      );
+      expect(call.duration, const Duration(minutes: 1));
+    }
     final course = await CourseRepository(db).getCourse(generation.courseId!);
     expect(course.subjectId, subjectId);
     // The review found nothing: the course is the draft, unchanged.
@@ -229,6 +243,27 @@ void main() {
     expect(generation.error!.kind, AiErrorKind.badAnswer);
     expect(generation.cardsJson, isNull);
     expect(generation.inputTokens, 300);
+    expect(generation.calls, hasLength(3));
+  });
+
+  test('an answer cut by the AI is counted, then the retry too', () async {
+    answer = (_) => throw const AiException(
+      AiErrorKind.truncated,
+      null,
+      AiResponse(text: '# Dé', model: 'test', outputTokens: 64000),
+    );
+    final id = await add();
+    await generator.run(id);
+    expect((await read(id)).error!.kind, AiErrorKind.truncated);
+    expect((await read(id)).calls.single.outputTokens, 64000);
+
+    answer = (_) => null;
+    await generator.retry(id);
+    await expectDone(id);
+    expect(
+      [for (final call in (await read(id)).calls) call.task],
+      [AiTask.course, ...AiTask.values],
+    );
   });
 
   test('missing photos: a clear error, without calling the AI', () async {

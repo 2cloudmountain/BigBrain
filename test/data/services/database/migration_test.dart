@@ -11,9 +11,28 @@ void main() {
   test('from version 1: same structure as a new database', () async {
     final db = AppDatabase(await verifier.startAt(1));
     // Fails if a table, a column or an index differs.
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
     await db.close();
   });
+
+  test(
+    'from version 2: same structure, and the generations are kept',
+    () async {
+      final schema = await verifier.schemaAt(2);
+      schema.rawDatabase.execute('''
+      INSERT INTO subjects (id, name) VALUES (1, 'Analyse');
+      INSERT INTO generations (id, subject_id, files, created_at, draft,
+          input_tokens)
+        VALUES (5, 1, '["a.jpg"]', '2026-12-25T09:30:00.000Z', '# Suites', 7);
+    ''');
+      final db = AppDatabase(schema.newConnection());
+      await verifier.migrateAndValidate(db, 3);
+      final generation = await db.select(db.generations).getSingle();
+      expect((generation.draft, generation.inputTokens), ('# Suites', 7));
+      expect(generation.calls, isEmpty);
+      await db.close();
+    },
+  );
 
   test('from version 1: the data is kept', () async {
     final schema = await verifier.schemaAt(1);
@@ -62,7 +81,7 @@ void main() {
     schema.rawDatabase.execute('DROP INDEX reviews_card_id');
     final db = AppDatabase(schema.newConnection());
     expect(await db.select(db.generations).get(), isEmpty);
-    expect(schema.rawDatabase.userVersion, 2);
+    expect(schema.rawDatabase.userVersion, 3);
     await db.close();
   });
 }

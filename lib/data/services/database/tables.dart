@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../../domain/models/ai_call.dart';
 import '../../../domain/models/ai_exception.dart';
+import '../../../domain/models/ai_request.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_type.dart';
 
@@ -154,6 +156,11 @@ class Generations extends Table {
   /// Total of all the calls, failed answers included when they are known.
   IntColumn get inputTokens => integer().withDefault(const Constant(0))();
   IntColumn get outputTokens => integer().withDefault(const Constant(0))();
+
+  /// The detail of these calls: model, tokens and duration of each one.
+  TextColumn get calls => text()
+      .map(const AiCallListConverter())
+      .withDefault(const Constant('[]'))();
 }
 
 /// Saves a list of texts in one column, as JSON: ["a", "b"].
@@ -166,4 +173,36 @@ class StringListConverter extends TypeConverter<List<String>, String> {
 
   @override
   String toSql(List<String> value) => jsonEncode(value);
+}
+
+/// Saves a list of AI calls in one column, as JSON.
+///
+/// The names of AiTask and the keys below are in the databases already on
+/// phones: do not rename them.
+class AiCallListConverter extends TypeConverter<List<AiCall>, String> {
+  const AiCallListConverter();
+
+  @override
+  List<AiCall> fromSql(String fromDb) => [
+    for (final call in (jsonDecode(fromDb) as List).cast<Map>())
+      AiCall(
+        task: AiTask.values.byName(call['task'] as String),
+        model: call['model'] as String,
+        inputTokens: call['inputTokens'] as int,
+        outputTokens: call['outputTokens'] as int,
+        duration: Duration(milliseconds: call['durationMs'] as int),
+      ),
+  ];
+
+  @override
+  String toSql(List<AiCall> value) => jsonEncode([
+    for (final call in value)
+      {
+        'task': call.task.name,
+        'model': call.model,
+        'inputTokens': call.inputTokens,
+        'outputTokens': call.outputTokens,
+        'durationMs': call.duration.inMilliseconds,
+      },
+  ]);
 }

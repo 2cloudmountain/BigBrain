@@ -1,3 +1,4 @@
+import 'ai_call.dart';
 import 'ai_exception.dart';
 
 /// What remains to be done to turn photos into a course and its cards.
@@ -32,6 +33,7 @@ class Generation {
     this.error,
     this.inputTokens = 0,
     this.outputTokens = 0,
+    this.calls = const [],
   });
 
   final int id;
@@ -56,6 +58,10 @@ class Generation {
 
   final int inputTokens;
   final int outputTokens;
+
+  /// The answers received, oldest first, unusable ones included. Empty for
+  /// the generations made before this was saved.
+  final List<AiCall> calls;
 
   /// The first step whose result is not saved yet.
   ///

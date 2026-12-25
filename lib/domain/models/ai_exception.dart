@@ -1,3 +1,5 @@
+import 'ai_request.dart';
+
 /// Why a call to the AI failed.
 ///
 /// The names are saved in the database (Generations.errorKind): renaming or
@@ -48,12 +50,15 @@ enum AiErrorKind {
 
 /// Thrown by AiService when there is no usable answer.
 class AiException implements Exception {
-  const AiException(this.kind, [this.detail]);
+  const AiException(this.kind, [this.detail, this.response]);
 
   final AiErrorKind kind;
 
   /// Technical detail, in English. Never contains the API key.
   final String? detail;
+
+  /// The unusable answer, if there was one: it was billed all the same.
+  final AiResponse? response;
 
   @override
   String toString() =>

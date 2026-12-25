@@ -27,8 +27,8 @@ class AiRepository {
   /// the setting that shows it would not be visible.
   final bool canChooseProvider;
 
-  /// Until step 3.5, the app never calls a real AI unless asked to.
-  static const _defaultProvider = AiProvider.fake;
+  /// Without a key, it only gives an error: no call, no cost.
+  static const _defaultProvider = AiProvider.claude;
 
   Future<AiResponse> ask(AiRequest request) async {
     final service = switch (await getProvider()) {
