@@ -8,7 +8,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:big_brain/domain/models/card_draft.dart';
+import 'package:big_brain/domain/generation/ai_answers.dart';
 
 const _claudeModel = 'sonnet';
 const _geminiModel = 'gemini-4-neon-medium';
@@ -55,47 +55,25 @@ Future<void> main(List<String> args) async {
         : _askGemini(prompt, instructions, text, files ?? const []);
   }
 
-  final draft = _withoutFence(await ask('course', files: pages));
+  final draft = withoutFence(await ask('course', files: pages));
   save('course_draft.md', draft);
 
-  final review = _withoutFence(await ask('review', text: draft));
+  final review = withoutFence(await ask('review', text: draft));
   save('review.json', review);
-  final course = _applyFixes(draft, review);
+  final (:course, :applied, :ignored) = applyFixes(draft, review);
+  stdout.writeln('  fixes: $applied applied, $ignored ignored');
   save('course.md', course);
 
-  final cardsJson = _withoutFence(await ask('cards', text: course));
+  final cardsJson = withoutFence(await ask('cards', text: course));
   save('cards.json', cardsJson);
-  final decoded = jsonDecode(cardsJson) as Map<String, Object?>;
-  // Same check as in the app: throws if a card is malformed.
-  final cards = CardDraft.listFromJson(jsonEncode(decoded['cards']));
-  stdout.writeln('cards: ${cards.length} valid');
+  // Same check as in the app: throws if no card is usable.
+  final result = readCards(cardsJson);
+  stdout.writeln(
+    'cards: ${result.cards.length} valid, ${result.ignored} ignored',
+  );
 }
 
 String _extension(File file) => file.path.split('.').last.toLowerCase();
-
-/// Removes the ``` lines that some models put around the whole answer.
-String _withoutFence(String answer) {
-  final match = RegExp(r'^```(?:json|markdown|md)?\n([\s\S]*)\n```$')
-      .firstMatch(answer.trim());
-  return match?.group(1) ?? answer.trim();
-}
-
-/// Applies each fix whose "find" text is in the course exactly once.
-String _applyFixes(String course, String review) {
-  final fixes = (jsonDecode(review) as Map<String, Object?>)['fixes']! as List;
-  var applied = 0;
-  for (final fix in fixes.cast<Map<String, Object?>>()) {
-    final find = fix['find']! as String;
-    if (find.isEmpty || find.allMatches(course).length != 1) {
-      stdout.writeln('  fix ignored (text not found exactly once): $find');
-      continue;
-    }
-    course = course.replaceFirst(find, fix['replace']! as String);
-    applied++;
-  }
-  stdout.writeln('  fixes: $applied applied out of ${fixes.length}');
-  return course;
-}
 
 /// Sends one request to Claude, without tools: close to a plain API call.
 Future<String> _askClaude(

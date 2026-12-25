@@ -21,6 +21,10 @@ String aiErrorMessage(AiException error) => switch (error.kind) {
   AiErrorKind.refused => 'L’IA a refusé de traiter ce contenu.',
   AiErrorKind.truncated =>
     'Réponse trop longue, donc coupée. Réessayez avec moins de pages.',
+  AiErrorKind.badAnswer =>
+    'L’IA a répondu dans un format illisible. Réessayez.',
+  AiErrorKind.missingFiles =>
+    'Les pages envoyées sont introuvables. Recommencez avec un nouvel envoi.',
   // The detail helps to understand a case that was not planned.
   AiErrorKind.unexpected =>
     'Réponse inattendue de l’IA'

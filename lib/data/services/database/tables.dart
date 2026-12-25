@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
+import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_type.dart';
 
@@ -9,6 +12,10 @@ import '../../../domain/models/card_type.dart';
 // @DataClassName sets the name of the generated class for ONE row of the
 // table. We add "Row" so these names never clash with the domain models of
 // step 1.2 (Subject, Course, Card...) or with Flutter's Card widget.
+//
+// @TableIndex adds an index: like the index of a book, it lets SQLite find the
+// rows of one parent (e.g. the cards of a course) without reading the whole
+// table. SQLite does not create it by itself for a foreign key.
 
 /// One subject, e.g. "Analyse".
 @DataClassName('SubjectRow')
@@ -19,6 +26,7 @@ class Subjects extends Table {
 
 /// One course: the Markdown text written by the AI for one subject.
 @DataClassName('CourseRow')
+@TableIndex(name: 'courses_subject_id', columns: {#subjectId})
 class Courses extends Table {
   /// Primary key: SQLite picks the next free number at each insertion.
   IntColumn get id => integer().autoIncrement()();
@@ -39,6 +47,7 @@ class Courses extends Table {
 
 /// One card, with its current review state (used by the scheduler).
 @DataClassName('CardRow')
+@TableIndex(name: 'cards_course_id', columns: {#courseId})
 class Cards extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -81,6 +90,7 @@ class Cards extends Table {
 
 /// History: one row each time a card is reviewed. Never modified afterwards.
 @DataClassName('ReviewRow')
+@TableIndex(name: 'reviews_card_id', columns: {#cardId})
 class Reviews extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -97,4 +107,63 @@ class Reviews extends Table {
 
   IntColumn get intervalBeforeDays => integer()();
   IntColumn get intervalAfterDays => integer()();
+}
+
+/// One course being written by the AI, or already written.
+///
+/// Each answer of the AI is saved here before the next call: after a failure
+/// or a restart, only the missing steps are done (see Generation.nextStep).
+@DataClassName('GenerationRow')
+@TableIndex(name: 'generations_subject_id', columns: {#subjectId})
+@TableIndex(name: 'generations_course_id', columns: {#courseId})
+class Generations extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// The subject that will receive the course.
+  IntColumn get subjectId =>
+      integer().references(Subjects, #id, onDelete: KeyAction.cascade)();
+
+  /// The photos in order, or the PDF: paths inside the folder of
+  /// GenerationFiles.
+  TextColumn get files => text().map(const StringListConverter())();
+
+  DateTimeColumn get createdAt => dateTime()();
+
+  /// Answer of the first call: the course, before its corrections.
+  TextColumn get draft => text().nullable()();
+
+  /// Answer of the second call: the corrections (JSON).
+  TextColumn get reviewJson => text().nullable()();
+
+  /// Answer of the third call: the cards (JSON).
+  TextColumn get cardsJson => text().nullable()();
+
+  /// The course created at the end; null until then.
+  /// cascade: with "set null", deleting the course would make the generation
+  /// look unfinished, and it would start again.
+  IntColumn get courseId => integer().nullable().references(
+    Courses,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  /// Why the last attempt failed; null if there was no failure.
+  TextColumn get errorKind => textEnum<AiErrorKind>().nullable()();
+  TextColumn get errorDetail => text().nullable()();
+
+  /// Total of all the calls, failed answers included when they are known.
+  IntColumn get inputTokens => integer().withDefault(const Constant(0))();
+  IntColumn get outputTokens => integer().withDefault(const Constant(0))();
+}
+
+/// Saves a list of texts in one column, as JSON: ["a", "b"].
+class StringListConverter extends TypeConverter<List<String>, String> {
+  const StringListConverter();
+
+  @override
+  List<String> fromSql(String fromDb) =>
+      (jsonDecode(fromDb) as List).cast<String>();
+
+  @override
+  String toSql(List<String> value) => jsonEncode(value);
 }

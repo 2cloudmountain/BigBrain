@@ -1,0 +1,70 @@
+import 'ai_exception.dart';
+
+/// What remains to be done to turn photos into a course and its cards.
+enum GenerationStep {
+  /// AI call: photos or PDF -> course.
+  course,
+
+  /// AI call: course -> corrections.
+  review,
+
+  /// AI call: corrected course -> cards.
+  cards,
+
+  /// No AI call: create the course and its cards in the database.
+  save,
+
+  /// Nothing left to do.
+  done,
+}
+
+/// The making of one course by the AI, as saved in the database.
+class Generation {
+  const Generation({
+    required this.id,
+    required this.subjectId,
+    required this.files,
+    required this.createdAt,
+    this.draft,
+    this.reviewJson,
+    this.cardsJson,
+    this.courseId,
+    this.error,
+    this.inputTokens = 0,
+    this.outputTokens = 0,
+  });
+
+  final int id;
+  final int subjectId;
+
+  /// The photos in order, or the PDF.
+  final List<String> files;
+
+  /// In UTC.
+  final DateTime createdAt;
+
+  /// The answers of the AI, null until received.
+  final String? draft;
+  final String? reviewJson;
+  final String? cardsJson;
+
+  /// The course created at the end, null until then.
+  final int? courseId;
+
+  /// Why it stopped. null: in progress, or done.
+  final AiException? error;
+
+  final int inputTokens;
+  final int outputTokens;
+
+  /// The first step whose result is not saved yet.
+  ///
+  /// No separate "current step" is saved: it could contradict the results.
+  GenerationStep get nextStep {
+    if (courseId != null) return GenerationStep.done;
+    if (draft == null) return GenerationStep.course;
+    if (reviewJson == null) return GenerationStep.review;
+    if (cardsJson == null) return GenerationStep.cards;
+    return GenerationStep.save;
+  }
+}

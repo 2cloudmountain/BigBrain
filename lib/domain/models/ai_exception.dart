@@ -1,4 +1,7 @@
 /// Why a call to the AI failed.
+///
+/// The names are saved in the database (Generations.errorKind): renaming or
+/// removing one needs a migration.
 enum AiErrorKind {
   /// No key saved in the settings.
   missingKey,
@@ -32,6 +35,12 @@ enum AiErrorKind {
 
   /// The answer was cut because it reached the maximum length.
   truncated,
+
+  /// The answer is complete, but not in the format asked for in the prompt.
+  badAnswer,
+
+  /// The photos or the PDF to send are no longer on the phone.
+  missingFiles,
 
   /// Anything else.
   unexpected,

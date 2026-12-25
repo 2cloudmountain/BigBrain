@@ -1,0 +1,179 @@
+import 'package:drift/drift.dart';
+
+import '../../domain/models/ai_exception.dart';
+import '../../domain/models/ai_request.dart';
+import '../../domain/models/card_draft.dart';
+import '../../domain/models/generation.dart';
+import '../services/database/app_database.dart';
+import '../services/files/generation_files.dart';
+import 'card_repository.dart';
+import 'course_repository.dart';
+
+/// The only way for the rest of the app to read and change generations.
+/// It only saves; CourseGenerator decides what to do.
+class GenerationRepository {
+  GenerationRepository({
+    required this._db,
+    required this._files,
+    required this._courses,
+    required this._cards,
+  });
+
+  final AppDatabase _db;
+  final GenerationFiles _files;
+  final CourseRepository _courses;
+  final CardRepository _cards;
+
+  /// Emits again after each step. null if the generation was deleted.
+  Stream<Generation?> watchGeneration(int id) =>
+      _byId(id).watchSingleOrNull().map(_toGenerationOrNull);
+
+  /// The generations in progress or stopped by an error, oldest first.
+  Stream<List<Generation>> watchUnfinished() =>
+      _unfinished().watch().map((rows) => rows.map(_toGeneration).toList());
+
+  Future<Generation?> getGeneration(int id) =>
+      _byId(id).getSingleOrNull().then(_toGenerationOrNull);
+
+  /// The generations cut by the closing of the app, oldest first. Those
+  /// stopped by an error are not included: they wait for the user.
+  Future<List<int>> getInterruptedIds() async {
+    final rows = await (_unfinished()..where((g) => g.errorKind.isNull()))
+        .get();
+    return [for (final row in rows) row.id];
+  }
+
+  /// Copies [files] into the app, then saves a new generation.
+  Future<int> addGeneration({
+    required int subjectId,
+    required List<AiFile> files,
+  }) async {
+    final paths = await _files.save(files);
+    return _db
+        .into(_db.generations)
+        .insert(
+          GenerationsCompanion.insert(
+            subjectId: subjectId,
+            files: paths,
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
+  }
+
+  /// Throws a FileSystemException if a file is missing.
+  Future<List<AiFile>> readFiles(Generation generation) =>
+      _files.read(generation.files);
+
+  /// Saves the result of one AI call: [text] is the cleaned answer.
+  Future<void> saveAnswer(
+    Generation generation,
+    AiTask task,
+    String text,
+    AiResponse response,
+  ) {
+    final result = switch (task) {
+      AiTask.course => GenerationsCompanion(draft: Value(text)),
+      AiTask.review => GenerationsCompanion(reviewJson: Value(text)),
+      AiTask.cards => GenerationsCompanion(cardsJson: Value(text)),
+    };
+    return _update(generation.id, _withUsage(result, generation, response));
+  }
+
+  /// [response]: the answer, if there was one but it was unusable. It was
+  /// billed all the same.
+  Future<void> saveError(
+    Generation generation,
+    AiException error, [
+    AiResponse? response,
+  ]) => _update(
+    generation.id,
+    _withUsage(
+      GenerationsCompanion(
+        errorKind: Value(error.kind),
+        errorDetail: Value(error.detail),
+      ),
+      generation,
+      response,
+    ),
+  );
+
+  Future<void> clearError(int id) => _update(
+    id,
+    const GenerationsCompanion(
+      errorKind: Value(null),
+      errorDetail: Value(null),
+    ),
+  );
+
+  /// Creates the course and its cards and marks the generation as done, all
+  /// in one transaction: a failure in the middle leaves no half-made course,
+  /// and a second call cannot create the course twice.
+  Future<void> finish(
+    int id, {
+    required String title,
+    required String content,
+    required List<CardDraft> cards,
+  }) => _db.transaction(() async {
+    final row = await _byId(id).getSingleOrNull();
+    if (row == null || row.courseId != null) return;
+    final courseId = await _courses.addCourse(
+      subjectId: row.subjectId,
+      title: title,
+      content: content,
+    );
+    await _cards.addCards(courseId, cards);
+    await _update(id, GenerationsCompanion(courseId: Value(courseId)));
+  });
+
+  /// Deletes the photos whose generation no longer exists (subject or course
+  /// deleted). Only at launch: later, it could delete the photos of a
+  /// generation being created.
+  Future<void> deleteUnusedFiles() async {
+    final rows = await _db.select(_db.generations).get();
+    await _files.deleteAllExcept(rows.expand((row) => row.files));
+  }
+
+  SimpleSelectStatement<$GenerationsTable, GenerationRow> _byId(int id) =>
+      _db.select(_db.generations)..where((g) => g.id.equals(id));
+
+  SimpleSelectStatement<$GenerationsTable, GenerationRow> _unfinished() =>
+      _db.select(_db.generations)
+        ..where((g) => g.courseId.isNull())
+        ..orderBy([(g) => OrderingTerm.asc(g.id)]);
+
+  /// Does nothing if the generation was deleted in the meantime.
+  Future<void> _update(int id, GenerationsCompanion changes) => (_db.update(
+    _db.generations,
+  )..where((g) => g.id.equals(id))).write(changes);
+
+  static GenerationsCompanion _withUsage(
+    GenerationsCompanion changes,
+    Generation generation,
+    AiResponse? response,
+  ) => response == null
+      ? changes
+      : changes.copyWith(
+          inputTokens: Value(generation.inputTokens + response.inputTokens),
+          outputTokens: Value(generation.outputTokens + response.outputTokens),
+        );
+
+  static Generation? _toGenerationOrNull(GenerationRow? row) =>
+      row == null ? null : _toGeneration(row);
+
+  static Generation _toGeneration(GenerationRow row) {
+    final errorKind = row.errorKind;
+    return Generation(
+      id: row.id,
+      subjectId: row.subjectId,
+      files: row.files,
+      createdAt: row.createdAt,
+      draft: row.draft,
+      reviewJson: row.reviewJson,
+      cardsJson: row.cardsJson,
+      courseId: row.courseId,
+      error: errorKind == null ? null : AiException(errorKind, row.errorDetail),
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
+    );
+  }
+}

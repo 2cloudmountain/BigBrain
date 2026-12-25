@@ -1,21 +1,28 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'data/repositories/ai_repository.dart';
 import 'data/repositories/card_repository.dart';
 import 'data/repositories/course_repository.dart';
+import 'data/repositories/generation_repository.dart';
 import 'data/repositories/subject_repository.dart';
 import 'data/sample_data_seeder.dart';
 import 'data/services/ai/ai_settings_storage.dart';
 import 'data/services/ai/claude_api_service.dart';
 import 'data/services/ai/fake_ai_service.dart';
 import 'data/services/database/app_database.dart';
+import 'data/services/files/generation_files.dart';
 import 'domain/scheduling/scheduler.dart';
 import 'domain/scheduling/sm2_scheduler.dart';
+import 'domain/use_cases/course_generator.dart';
 
 /// Entry point: Dart always starts with the main function.
 ///
@@ -49,6 +56,17 @@ Future<void> main() async {
     ),
     canChooseProvider: kDebugMode,
   );
+  final generations = GenerationRepository(
+    db: database,
+    files: const GenerationFiles(getApplicationSupportDirectory),
+    courses: courses,
+    cards: cards,
+  );
+  final generator = CourseGenerator(
+    generations: generations,
+    ask: ai.ask,
+    loadPrompt: rootBundle.loadString,
+  );
 
   // kDebugMode is true only when the app is started from the computer
   // (flutter run), never in the version installed for real use.
@@ -72,6 +90,14 @@ Future<void> main() async {
           : 'Sample data: database not empty, nothing inserted.',
     );
   }
+
+  try {
+    await generations.deleteUnusedFiles();
+  } on FileSystemException {
+    // Only wasted space: tried again at the next launch.
+  }
+  // unawaited: the app opens at once, the generations continue behind it.
+  unawaited(generator.resumeInterrupted());
 
   // MultiProvider puts the repositories ABOVE the whole app in the widget
   // tree. Any widget below can then get one with

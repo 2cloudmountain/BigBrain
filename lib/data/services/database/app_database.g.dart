@@ -1696,6 +1696,749 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
   }
 }
 
+class $GenerationsTable extends Generations
+    with TableInfo<$GenerationsTable, GenerationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $GenerationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _subjectIdMeta = const VerificationMeta(
+    'subjectId',
+  );
+  @override
+  late final GeneratedColumn<int> subjectId = GeneratedColumn<int>(
+    'subject_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES subjects (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<String>, String> files =
+      GeneratedColumn<String>(
+        'files',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<List<String>>($GenerationsTable.$converterfiles);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _draftMeta = const VerificationMeta('draft');
+  @override
+  late final GeneratedColumn<String> draft = GeneratedColumn<String>(
+    'draft',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reviewJsonMeta = const VerificationMeta(
+    'reviewJson',
+  );
+  @override
+  late final GeneratedColumn<String> reviewJson = GeneratedColumn<String>(
+    'review_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cardsJsonMeta = const VerificationMeta(
+    'cardsJson',
+  );
+  @override
+  late final GeneratedColumn<String> cardsJson = GeneratedColumn<String>(
+    'cards_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _courseIdMeta = const VerificationMeta(
+    'courseId',
+  );
+  @override
+  late final GeneratedColumn<int> courseId = GeneratedColumn<int>(
+    'course_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES courses (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AiErrorKind?, String> errorKind =
+      GeneratedColumn<String>(
+        'error_kind',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<AiErrorKind?>($GenerationsTable.$convertererrorKindn);
+  static const VerificationMeta _errorDetailMeta = const VerificationMeta(
+    'errorDetail',
+  );
+  @override
+  late final GeneratedColumn<String> errorDetail = GeneratedColumn<String>(
+    'error_detail',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inputTokensMeta = const VerificationMeta(
+    'inputTokens',
+  );
+  @override
+  late final GeneratedColumn<int> inputTokens = GeneratedColumn<int>(
+    'input_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _outputTokensMeta = const VerificationMeta(
+    'outputTokens',
+  );
+  @override
+  late final GeneratedColumn<int> outputTokens = GeneratedColumn<int>(
+    'output_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    subjectId,
+    files,
+    createdAt,
+    draft,
+    reviewJson,
+    cardsJson,
+    courseId,
+    errorKind,
+    errorDetail,
+    inputTokens,
+    outputTokens,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'generations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<GenerationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('subject_id')) {
+      context.handle(
+        _subjectIdMeta,
+        subjectId.isAcceptableOrUnknown(data['subject_id']!, _subjectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_subjectIdMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('draft')) {
+      context.handle(
+        _draftMeta,
+        draft.isAcceptableOrUnknown(data['draft']!, _draftMeta),
+      );
+    }
+    if (data.containsKey('review_json')) {
+      context.handle(
+        _reviewJsonMeta,
+        reviewJson.isAcceptableOrUnknown(data['review_json']!, _reviewJsonMeta),
+      );
+    }
+    if (data.containsKey('cards_json')) {
+      context.handle(
+        _cardsJsonMeta,
+        cardsJson.isAcceptableOrUnknown(data['cards_json']!, _cardsJsonMeta),
+      );
+    }
+    if (data.containsKey('course_id')) {
+      context.handle(
+        _courseIdMeta,
+        courseId.isAcceptableOrUnknown(data['course_id']!, _courseIdMeta),
+      );
+    }
+    if (data.containsKey('error_detail')) {
+      context.handle(
+        _errorDetailMeta,
+        errorDetail.isAcceptableOrUnknown(
+          data['error_detail']!,
+          _errorDetailMeta,
+        ),
+      );
+    }
+    if (data.containsKey('input_tokens')) {
+      context.handle(
+        _inputTokensMeta,
+        inputTokens.isAcceptableOrUnknown(
+          data['input_tokens']!,
+          _inputTokensMeta,
+        ),
+      );
+    }
+    if (data.containsKey('output_tokens')) {
+      context.handle(
+        _outputTokensMeta,
+        outputTokens.isAcceptableOrUnknown(
+          data['output_tokens']!,
+          _outputTokensMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  GenerationRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return GenerationRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      subjectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}subject_id'],
+      )!,
+      files: $GenerationsTable.$converterfiles.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}files'],
+        )!,
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      draft: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}draft'],
+      ),
+      reviewJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}review_json'],
+      ),
+      cardsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cards_json'],
+      ),
+      courseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}course_id'],
+      ),
+      errorKind: $GenerationsTable.$convertererrorKindn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}error_kind'],
+        ),
+      ),
+      errorDetail: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_detail'],
+      ),
+      inputTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}input_tokens'],
+      )!,
+      outputTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}output_tokens'],
+      )!,
+    );
+  }
+
+  @override
+  $GenerationsTable createAlias(String alias) {
+    return $GenerationsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<List<String>, String> $converterfiles =
+      const StringListConverter();
+  static JsonTypeConverter2<AiErrorKind, String, String> $convertererrorKind =
+      const EnumNameConverter<AiErrorKind>(AiErrorKind.values);
+  static JsonTypeConverter2<AiErrorKind?, String?, String?>
+  $convertererrorKindn = JsonTypeConverter2.asNullable($convertererrorKind);
+}
+
+class GenerationRow extends DataClass implements Insertable<GenerationRow> {
+  final int id;
+
+  /// The subject that will receive the course.
+  final int subjectId;
+
+  /// The photos in order, or the PDF: paths inside the folder of
+  /// GenerationFiles.
+  final List<String> files;
+  final DateTime createdAt;
+
+  /// Answer of the first call: the course, before its corrections.
+  final String? draft;
+
+  /// Answer of the second call: the corrections (JSON).
+  final String? reviewJson;
+
+  /// Answer of the third call: the cards (JSON).
+  final String? cardsJson;
+
+  /// The course created at the end; null until then.
+  /// cascade: with "set null", deleting the course would make the generation
+  /// look unfinished, and it would start again.
+  final int? courseId;
+
+  /// Why the last attempt failed; null if there was no failure.
+  final AiErrorKind? errorKind;
+  final String? errorDetail;
+
+  /// Total of all the calls, failed answers included when they are known.
+  final int inputTokens;
+  final int outputTokens;
+  const GenerationRow({
+    required this.id,
+    required this.subjectId,
+    required this.files,
+    required this.createdAt,
+    this.draft,
+    this.reviewJson,
+    this.cardsJson,
+    this.courseId,
+    this.errorKind,
+    this.errorDetail,
+    required this.inputTokens,
+    required this.outputTokens,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['subject_id'] = Variable<int>(subjectId);
+    {
+      map['files'] = Variable<String>(
+        $GenerationsTable.$converterfiles.toSql(files),
+      );
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || draft != null) {
+      map['draft'] = Variable<String>(draft);
+    }
+    if (!nullToAbsent || reviewJson != null) {
+      map['review_json'] = Variable<String>(reviewJson);
+    }
+    if (!nullToAbsent || cardsJson != null) {
+      map['cards_json'] = Variable<String>(cardsJson);
+    }
+    if (!nullToAbsent || courseId != null) {
+      map['course_id'] = Variable<int>(courseId);
+    }
+    if (!nullToAbsent || errorKind != null) {
+      map['error_kind'] = Variable<String>(
+        $GenerationsTable.$convertererrorKindn.toSql(errorKind),
+      );
+    }
+    if (!nullToAbsent || errorDetail != null) {
+      map['error_detail'] = Variable<String>(errorDetail);
+    }
+    map['input_tokens'] = Variable<int>(inputTokens);
+    map['output_tokens'] = Variable<int>(outputTokens);
+    return map;
+  }
+
+  GenerationsCompanion toCompanion(bool nullToAbsent) {
+    return GenerationsCompanion(
+      id: Value(id),
+      subjectId: Value(subjectId),
+      files: Value(files),
+      createdAt: Value(createdAt),
+      draft: draft == null && nullToAbsent
+          ? const Value.absent()
+          : Value(draft),
+      reviewJson: reviewJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewJson),
+      cardsJson: cardsJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardsJson),
+      courseId: courseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(courseId),
+      errorKind: errorKind == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorKind),
+      errorDetail: errorDetail == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorDetail),
+      inputTokens: Value(inputTokens),
+      outputTokens: Value(outputTokens),
+    );
+  }
+
+  factory GenerationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return GenerationRow(
+      id: serializer.fromJson<int>(json['id']),
+      subjectId: serializer.fromJson<int>(json['subjectId']),
+      files: serializer.fromJson<List<String>>(json['files']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      draft: serializer.fromJson<String?>(json['draft']),
+      reviewJson: serializer.fromJson<String?>(json['reviewJson']),
+      cardsJson: serializer.fromJson<String?>(json['cardsJson']),
+      courseId: serializer.fromJson<int?>(json['courseId']),
+      errorKind: $GenerationsTable.$convertererrorKindn.fromJson(
+        serializer.fromJson<String?>(json['errorKind']),
+      ),
+      errorDetail: serializer.fromJson<String?>(json['errorDetail']),
+      inputTokens: serializer.fromJson<int>(json['inputTokens']),
+      outputTokens: serializer.fromJson<int>(json['outputTokens']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'subjectId': serializer.toJson<int>(subjectId),
+      'files': serializer.toJson<List<String>>(files),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'draft': serializer.toJson<String?>(draft),
+      'reviewJson': serializer.toJson<String?>(reviewJson),
+      'cardsJson': serializer.toJson<String?>(cardsJson),
+      'courseId': serializer.toJson<int?>(courseId),
+      'errorKind': serializer.toJson<String?>(
+        $GenerationsTable.$convertererrorKindn.toJson(errorKind),
+      ),
+      'errorDetail': serializer.toJson<String?>(errorDetail),
+      'inputTokens': serializer.toJson<int>(inputTokens),
+      'outputTokens': serializer.toJson<int>(outputTokens),
+    };
+  }
+
+  GenerationRow copyWith({
+    int? id,
+    int? subjectId,
+    List<String>? files,
+    DateTime? createdAt,
+    Value<String?> draft = const Value.absent(),
+    Value<String?> reviewJson = const Value.absent(),
+    Value<String?> cardsJson = const Value.absent(),
+    Value<int?> courseId = const Value.absent(),
+    Value<AiErrorKind?> errorKind = const Value.absent(),
+    Value<String?> errorDetail = const Value.absent(),
+    int? inputTokens,
+    int? outputTokens,
+  }) => GenerationRow(
+    id: id ?? this.id,
+    subjectId: subjectId ?? this.subjectId,
+    files: files ?? this.files,
+    createdAt: createdAt ?? this.createdAt,
+    draft: draft.present ? draft.value : this.draft,
+    reviewJson: reviewJson.present ? reviewJson.value : this.reviewJson,
+    cardsJson: cardsJson.present ? cardsJson.value : this.cardsJson,
+    courseId: courseId.present ? courseId.value : this.courseId,
+    errorKind: errorKind.present ? errorKind.value : this.errorKind,
+    errorDetail: errorDetail.present ? errorDetail.value : this.errorDetail,
+    inputTokens: inputTokens ?? this.inputTokens,
+    outputTokens: outputTokens ?? this.outputTokens,
+  );
+  GenerationRow copyWithCompanion(GenerationsCompanion data) {
+    return GenerationRow(
+      id: data.id.present ? data.id.value : this.id,
+      subjectId: data.subjectId.present ? data.subjectId.value : this.subjectId,
+      files: data.files.present ? data.files.value : this.files,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      draft: data.draft.present ? data.draft.value : this.draft,
+      reviewJson: data.reviewJson.present
+          ? data.reviewJson.value
+          : this.reviewJson,
+      cardsJson: data.cardsJson.present ? data.cardsJson.value : this.cardsJson,
+      courseId: data.courseId.present ? data.courseId.value : this.courseId,
+      errorKind: data.errorKind.present ? data.errorKind.value : this.errorKind,
+      errorDetail: data.errorDetail.present
+          ? data.errorDetail.value
+          : this.errorDetail,
+      inputTokens: data.inputTokens.present
+          ? data.inputTokens.value
+          : this.inputTokens,
+      outputTokens: data.outputTokens.present
+          ? data.outputTokens.value
+          : this.outputTokens,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GenerationRow(')
+          ..write('id: $id, ')
+          ..write('subjectId: $subjectId, ')
+          ..write('files: $files, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('draft: $draft, ')
+          ..write('reviewJson: $reviewJson, ')
+          ..write('cardsJson: $cardsJson, ')
+          ..write('courseId: $courseId, ')
+          ..write('errorKind: $errorKind, ')
+          ..write('errorDetail: $errorDetail, ')
+          ..write('inputTokens: $inputTokens, ')
+          ..write('outputTokens: $outputTokens')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    subjectId,
+    files,
+    createdAt,
+    draft,
+    reviewJson,
+    cardsJson,
+    courseId,
+    errorKind,
+    errorDetail,
+    inputTokens,
+    outputTokens,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is GenerationRow &&
+          other.id == this.id &&
+          other.subjectId == this.subjectId &&
+          other.files == this.files &&
+          other.createdAt == this.createdAt &&
+          other.draft == this.draft &&
+          other.reviewJson == this.reviewJson &&
+          other.cardsJson == this.cardsJson &&
+          other.courseId == this.courseId &&
+          other.errorKind == this.errorKind &&
+          other.errorDetail == this.errorDetail &&
+          other.inputTokens == this.inputTokens &&
+          other.outputTokens == this.outputTokens);
+}
+
+class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
+  final Value<int> id;
+  final Value<int> subjectId;
+  final Value<List<String>> files;
+  final Value<DateTime> createdAt;
+  final Value<String?> draft;
+  final Value<String?> reviewJson;
+  final Value<String?> cardsJson;
+  final Value<int?> courseId;
+  final Value<AiErrorKind?> errorKind;
+  final Value<String?> errorDetail;
+  final Value<int> inputTokens;
+  final Value<int> outputTokens;
+  const GenerationsCompanion({
+    this.id = const Value.absent(),
+    this.subjectId = const Value.absent(),
+    this.files = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.draft = const Value.absent(),
+    this.reviewJson = const Value.absent(),
+    this.cardsJson = const Value.absent(),
+    this.courseId = const Value.absent(),
+    this.errorKind = const Value.absent(),
+    this.errorDetail = const Value.absent(),
+    this.inputTokens = const Value.absent(),
+    this.outputTokens = const Value.absent(),
+  });
+  GenerationsCompanion.insert({
+    this.id = const Value.absent(),
+    required int subjectId,
+    required List<String> files,
+    required DateTime createdAt,
+    this.draft = const Value.absent(),
+    this.reviewJson = const Value.absent(),
+    this.cardsJson = const Value.absent(),
+    this.courseId = const Value.absent(),
+    this.errorKind = const Value.absent(),
+    this.errorDetail = const Value.absent(),
+    this.inputTokens = const Value.absent(),
+    this.outputTokens = const Value.absent(),
+  }) : subjectId = Value(subjectId),
+       files = Value(files),
+       createdAt = Value(createdAt);
+  static Insertable<GenerationRow> custom({
+    Expression<int>? id,
+    Expression<int>? subjectId,
+    Expression<String>? files,
+    Expression<DateTime>? createdAt,
+    Expression<String>? draft,
+    Expression<String>? reviewJson,
+    Expression<String>? cardsJson,
+    Expression<int>? courseId,
+    Expression<String>? errorKind,
+    Expression<String>? errorDetail,
+    Expression<int>? inputTokens,
+    Expression<int>? outputTokens,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (subjectId != null) 'subject_id': subjectId,
+      if (files != null) 'files': files,
+      if (createdAt != null) 'created_at': createdAt,
+      if (draft != null) 'draft': draft,
+      if (reviewJson != null) 'review_json': reviewJson,
+      if (cardsJson != null) 'cards_json': cardsJson,
+      if (courseId != null) 'course_id': courseId,
+      if (errorKind != null) 'error_kind': errorKind,
+      if (errorDetail != null) 'error_detail': errorDetail,
+      if (inputTokens != null) 'input_tokens': inputTokens,
+      if (outputTokens != null) 'output_tokens': outputTokens,
+    });
+  }
+
+  GenerationsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? subjectId,
+    Value<List<String>>? files,
+    Value<DateTime>? createdAt,
+    Value<String?>? draft,
+    Value<String?>? reviewJson,
+    Value<String?>? cardsJson,
+    Value<int?>? courseId,
+    Value<AiErrorKind?>? errorKind,
+    Value<String?>? errorDetail,
+    Value<int>? inputTokens,
+    Value<int>? outputTokens,
+  }) {
+    return GenerationsCompanion(
+      id: id ?? this.id,
+      subjectId: subjectId ?? this.subjectId,
+      files: files ?? this.files,
+      createdAt: createdAt ?? this.createdAt,
+      draft: draft ?? this.draft,
+      reviewJson: reviewJson ?? this.reviewJson,
+      cardsJson: cardsJson ?? this.cardsJson,
+      courseId: courseId ?? this.courseId,
+      errorKind: errorKind ?? this.errorKind,
+      errorDetail: errorDetail ?? this.errorDetail,
+      inputTokens: inputTokens ?? this.inputTokens,
+      outputTokens: outputTokens ?? this.outputTokens,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (subjectId.present) {
+      map['subject_id'] = Variable<int>(subjectId.value);
+    }
+    if (files.present) {
+      map['files'] = Variable<String>(
+        $GenerationsTable.$converterfiles.toSql(files.value),
+      );
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (draft.present) {
+      map['draft'] = Variable<String>(draft.value);
+    }
+    if (reviewJson.present) {
+      map['review_json'] = Variable<String>(reviewJson.value);
+    }
+    if (cardsJson.present) {
+      map['cards_json'] = Variable<String>(cardsJson.value);
+    }
+    if (courseId.present) {
+      map['course_id'] = Variable<int>(courseId.value);
+    }
+    if (errorKind.present) {
+      map['error_kind'] = Variable<String>(
+        $GenerationsTable.$convertererrorKindn.toSql(errorKind.value),
+      );
+    }
+    if (errorDetail.present) {
+      map['error_detail'] = Variable<String>(errorDetail.value);
+    }
+    if (inputTokens.present) {
+      map['input_tokens'] = Variable<int>(inputTokens.value);
+    }
+    if (outputTokens.present) {
+      map['output_tokens'] = Variable<int>(outputTokens.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GenerationsCompanion(')
+          ..write('id: $id, ')
+          ..write('subjectId: $subjectId, ')
+          ..write('files: $files, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('draft: $draft, ')
+          ..write('reviewJson: $reviewJson, ')
+          ..write('cardsJson: $cardsJson, ')
+          ..write('courseId: $courseId, ')
+          ..write('errorKind: $errorKind, ')
+          ..write('errorDetail: $errorDetail, ')
+          ..write('inputTokens: $inputTokens, ')
+          ..write('outputTokens: $outputTokens')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1703,6 +2446,27 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CoursesTable courses = $CoursesTable(this);
   late final $CardsTable cards = $CardsTable(this);
   late final $ReviewsTable reviews = $ReviewsTable(this);
+  late final $GenerationsTable generations = $GenerationsTable(this);
+  late final Index coursesSubjectId = Index(
+    'courses_subject_id',
+    'CREATE INDEX courses_subject_id ON courses (subject_id)',
+  );
+  late final Index cardsCourseId = Index(
+    'cards_course_id',
+    'CREATE INDEX cards_course_id ON cards (course_id)',
+  );
+  late final Index reviewsCardId = Index(
+    'reviews_card_id',
+    'CREATE INDEX reviews_card_id ON reviews (card_id)',
+  );
+  late final Index generationsSubjectId = Index(
+    'generations_subject_id',
+    'CREATE INDEX generations_subject_id ON generations (subject_id)',
+  );
+  late final Index generationsCourseId = Index(
+    'generations_course_id',
+    'CREATE INDEX generations_course_id ON generations (course_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1712,6 +2476,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     courses,
     cards,
     reviews,
+    generations,
+    coursesSubjectId,
+    cardsCourseId,
+    reviewsCardId,
+    generationsSubjectId,
+    generationsCourseId,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -1735,6 +2505,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('reviews', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'subjects',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('generations', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'courses',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('generations', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -1769,6 +2553,24 @@ final class $$SubjectsTableReferences
     ).filter((f) => f.subjectId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_coursesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$GenerationsTable, List<GenerationRow>>
+  _generationsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.generations,
+    aliasName: 'subjects__id__generations__subject_id',
+  );
+
+  $$GenerationsTableProcessedTableManager get generationsRefs {
+    final manager = $$GenerationsTableTableManager(
+      $_db,
+      $_db.generations,
+    ).filter((f) => f.subjectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_generationsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -1810,6 +2612,31 @@ class $$SubjectsTableFilterComposer
           }) => $$CoursesTableFilterComposer(
             $db: $db,
             $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> generationsRefs(
+    Expression<bool> Function($$GenerationsTableFilterComposer f) f,
+  ) {
+    final $$GenerationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.generations,
+      getReferencedColumn: (t) => t.subjectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$GenerationsTableFilterComposer(
+            $db: $db,
+            $table: $db.generations,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -1879,6 +2706,31 @@ class $$SubjectsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> generationsRefs<T extends Object>(
+    Expression<T> Function($$GenerationsTableAnnotationComposer a) f,
+  ) {
+    final $$GenerationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.generations,
+      getReferencedColumn: (t) => t.subjectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$GenerationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.generations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SubjectsTableTableManager
@@ -1894,7 +2746,7 @@ class $$SubjectsTableTableManager
           $$SubjectsTableUpdateCompanionBuilder,
           (SubjectRow, $$SubjectsTableReferences),
           SubjectRow,
-          PrefetchHooks Function({bool coursesRefs})
+          PrefetchHooks Function({bool coursesRefs, bool generationsRefs})
         > {
   $$SubjectsTableTableManager(_$AppDatabase db, $SubjectsTable table)
     : super(
@@ -1923,33 +2775,61 @@ class $$SubjectsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({coursesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (coursesRefs) db.courses],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (coursesRefs)
-                    await $_getPrefetchedDataByColumns<
-                      SubjectRow,
-                      $SubjectsTable,
-                      CourseRow,
-                      $CoursesTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$SubjectsTableReferences
-                          ._coursesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$SubjectsTableReferences(db, table, p0).coursesRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'subject_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({coursesRefs = false, generationsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (coursesRefs) db.courses,
+                    if (generationsRefs) db.generations,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (coursesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SubjectRow,
+                          $SubjectsTable,
+                          CourseRow,
+                          $CoursesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SubjectsTableReferences
+                              ._coursesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SubjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).coursesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'subject_id',
+                          typedResults: items,
+                        ),
+                      if (generationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SubjectRow,
+                          $SubjectsTable,
+                          GenerationRow,
+                          $GenerationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SubjectsTableReferences
+                              ._generationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SubjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).generationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'subject_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -1966,7 +2846,7 @@ typedef $$SubjectsTableProcessedTableManager =
       $$SubjectsTableUpdateCompanionBuilder,
       (SubjectRow, $$SubjectsTableReferences),
       SubjectRow,
-      PrefetchHooks Function({bool coursesRefs})
+      PrefetchHooks Function({bool coursesRefs, bool generationsRefs})
     >;
 typedef $$CoursesTableCreateCompanionBuilder = CoursesCompanion Function({
   Value<int> id,
@@ -2018,6 +2898,24 @@ final class $$CoursesTableReferences
     ).filter((f) => f.courseId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_cardsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$GenerationsTable, List<GenerationRow>>
+  _generationsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.generations,
+    aliasName: 'courses__id__generations__course_id',
+  );
+
+  $$GenerationsTableProcessedTableManager get generationsRefs {
+    final manager = $$GenerationsTableTableManager(
+      $_db,
+      $_db.generations,
+    ).filter((f) => f.courseId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_generationsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -2092,6 +2990,31 @@ class $$CoursesTableFilterComposer
           }) => $$CardsTableFilterComposer(
             $db: $db,
             $table: $db.cards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> generationsRefs(
+    Expression<bool> Function($$GenerationsTableFilterComposer f) f,
+  ) {
+    final $$GenerationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.generations,
+      getReferencedColumn: (t) => t.courseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$GenerationsTableFilterComposer(
+            $db: $db,
+            $table: $db.generations,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2223,6 +3146,31 @@ class $$CoursesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> generationsRefs<T extends Object>(
+    Expression<T> Function($$GenerationsTableAnnotationComposer a) f,
+  ) {
+    final $$GenerationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.generations,
+      getReferencedColumn: (t) => t.courseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$GenerationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.generations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CoursesTableTableManager
@@ -2238,7 +3186,11 @@ class $$CoursesTableTableManager
           $$CoursesTableUpdateCompanionBuilder,
           (CourseRow, $$CoursesTableReferences),
           CourseRow,
-          PrefetchHooks Function({bool subjectId, bool cardsRefs})
+          PrefetchHooks Function({
+            bool subjectId,
+            bool cardsRefs,
+            bool generationsRefs,
+          })
         > {
   $$CoursesTableTableManager(_$AppDatabase db, $CoursesTable table)
     : super(
@@ -2287,63 +3239,90 @@ class $$CoursesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({subjectId = false, cardsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (cardsRefs) db.cards],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (subjectId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.subjectId,
-                        referencedTable: $$CoursesTableReferences
-                            ._subjectIdTable(db),
-                        referencedColumn: $$CoursesTableReferences
-                            ._subjectIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                subjectId = false,
+                cardsRefs = false,
+                generationsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (cardsRefs) db.cards,
+                    if (generationsRefs) db.generations,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (subjectId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.subjectId,
+                            referencedTable: $$CoursesTableReferences
+                                ._subjectIdTable(db),
+                            referencedColumn: $$CoursesTableReferences
+                                ._subjectIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (cardsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CourseRow,
+                          $CoursesTable,
+                          CardRow,
+                          $CardsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CoursesTableReferences
+                              ._cardsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CoursesTableReferences(db, table, p0).cardsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'course_id',
+                          typedResults: items,
+                        ),
+                      if (generationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CourseRow,
+                          $CoursesTable,
+                          GenerationRow,
+                          $GenerationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CoursesTableReferences
+                              ._generationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CoursesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).generationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'course_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (cardsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      CourseRow,
-                      $CoursesTable,
-                      CardRow,
-                      $CardsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CoursesTableReferences._cardsRefsTable(
-                        db,
-                      ),
-                      managerFromTypedResult: (p0) =>
-                          $$CoursesTableReferences(db, table, p0).cardsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'course_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -2360,7 +3339,11 @@ typedef $$CoursesTableProcessedTableManager =
       $$CoursesTableUpdateCompanionBuilder,
       (CourseRow, $$CoursesTableReferences),
       CourseRow,
-      PrefetchHooks Function({bool subjectId, bool cardsRefs})
+      PrefetchHooks Function({
+        bool subjectId,
+        bool cardsRefs,
+        bool generationsRefs,
+      })
     >;
 typedef $$CardsTableCreateCompanionBuilder = CardsCompanion Function({
   Value<int> id,
@@ -3230,6 +4213,542 @@ typedef $$ReviewsTableProcessedTableManager =
       ReviewRow,
       PrefetchHooks Function({bool cardId})
     >;
+typedef $$GenerationsTableCreateCompanionBuilder =
+    GenerationsCompanion Function({
+      Value<int> id,
+      required int subjectId,
+      required List<String> files,
+      required DateTime createdAt,
+      Value<String?> draft,
+      Value<String?> reviewJson,
+      Value<String?> cardsJson,
+      Value<int?> courseId,
+      Value<AiErrorKind?> errorKind,
+      Value<String?> errorDetail,
+      Value<int> inputTokens,
+      Value<int> outputTokens,
+    });
+typedef $$GenerationsTableUpdateCompanionBuilder =
+    GenerationsCompanion Function({
+      Value<int> id,
+      Value<int> subjectId,
+      Value<List<String>> files,
+      Value<DateTime> createdAt,
+      Value<String?> draft,
+      Value<String?> reviewJson,
+      Value<String?> cardsJson,
+      Value<int?> courseId,
+      Value<AiErrorKind?> errorKind,
+      Value<String?> errorDetail,
+      Value<int> inputTokens,
+      Value<int> outputTokens,
+    });
+
+final class $$GenerationsTableReferences
+    extends BaseReferences<_$AppDatabase, $GenerationsTable, GenerationRow> {
+  $$GenerationsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $SubjectsTable _subjectIdTable(_$AppDatabase db) =>
+      db.subjects.createAlias('generations__subject_id__subjects__id');
+
+  $$SubjectsTableProcessedTableManager get subjectId {
+    final $_column = $_itemColumn<int>('subject_id')!;
+
+    final manager = $$SubjectsTableTableManager(
+      $_db,
+      $_db.subjects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_subjectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CoursesTable _courseIdTable(_$AppDatabase db) =>
+      db.courses.createAlias('generations__course_id__courses__id');
+
+  $$CoursesTableProcessedTableManager? get courseId {
+    final $_column = $_itemColumn<int>('course_id');
+    if ($_column == null) return null;
+    final manager = $$CoursesTableTableManager(
+      $_db,
+      $_db.courses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_courseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$GenerationsTableFilterComposer
+    extends Composer<_$AppDatabase, $GenerationsTable> {
+  $$GenerationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<String>, List<String>, String>
+  get files => $composableBuilder(
+    column: $table.files,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get draft => $composableBuilder(
+    column: $table.draft,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewJson => $composableBuilder(
+    column: $table.reviewJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardsJson => $composableBuilder(
+    column: $table.cardsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<AiErrorKind?, AiErrorKind, String>
+  get errorKind => $composableBuilder(
+    column: $table.errorKind,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get errorDetail => $composableBuilder(
+    column: $table.errorDetail,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inputTokens => $composableBuilder(
+    column: $table.inputTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get outputTokens => $composableBuilder(
+    column: $table.outputTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SubjectsTableFilterComposer get subjectId {
+    final $$SubjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subjectId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableFilterComposer get courseId {
+    final $$CoursesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableFilterComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$GenerationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $GenerationsTable> {
+  $$GenerationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get files => $composableBuilder(
+    column: $table.files,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get draft => $composableBuilder(
+    column: $table.draft,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reviewJson => $composableBuilder(
+    column: $table.reviewJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cardsJson => $composableBuilder(
+    column: $table.cardsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorKind => $composableBuilder(
+    column: $table.errorKind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorDetail => $composableBuilder(
+    column: $table.errorDetail,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get inputTokens => $composableBuilder(
+    column: $table.inputTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get outputTokens => $composableBuilder(
+    column: $table.outputTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SubjectsTableOrderingComposer get subjectId {
+    final $$SubjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subjectId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableOrderingComposer get courseId {
+    final $$CoursesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableOrderingComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$GenerationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $GenerationsTable> {
+  $$GenerationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<String>, String> get files =>
+      $composableBuilder(column: $table.files, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get draft =>
+      $composableBuilder(column: $table.draft, builder: (column) => column);
+
+  GeneratedColumn<String> get reviewJson => $composableBuilder(
+    column: $table.reviewJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cardsJson =>
+      $composableBuilder(column: $table.cardsJson, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AiErrorKind?, String> get errorKind =>
+      $composableBuilder(column: $table.errorKind, builder: (column) => column);
+
+  GeneratedColumn<String> get errorDetail => $composableBuilder(
+    column: $table.errorDetail,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get inputTokens => $composableBuilder(
+    column: $table.inputTokens,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get outputTokens => $composableBuilder(
+    column: $table.outputTokens,
+    builder: (column) => column,
+  );
+
+  $$SubjectsTableAnnotationComposer get subjectId {
+    final $$SubjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subjectId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableAnnotationComposer get courseId {
+    final $$CoursesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$GenerationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $GenerationsTable,
+          GenerationRow,
+          $$GenerationsTableFilterComposer,
+          $$GenerationsTableOrderingComposer,
+          $$GenerationsTableAnnotationComposer,
+          $$GenerationsTableCreateCompanionBuilder,
+          $$GenerationsTableUpdateCompanionBuilder,
+          (GenerationRow, $$GenerationsTableReferences),
+          GenerationRow,
+          PrefetchHooks Function({bool subjectId, bool courseId})
+        > {
+  $$GenerationsTableTableManager(_$AppDatabase db, $GenerationsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$GenerationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$GenerationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$GenerationsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> subjectId = const Value.absent(),
+                Value<List<String>> files = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<String?> draft = const Value.absent(),
+                Value<String?> reviewJson = const Value.absent(),
+                Value<String?> cardsJson = const Value.absent(),
+                Value<int?> courseId = const Value.absent(),
+                Value<AiErrorKind?> errorKind = const Value.absent(),
+                Value<String?> errorDetail = const Value.absent(),
+                Value<int> inputTokens = const Value.absent(),
+                Value<int> outputTokens = const Value.absent(),
+              }) => GenerationsCompanion(
+                id: id,
+                subjectId: subjectId,
+                files: files,
+                createdAt: createdAt,
+                draft: draft,
+                reviewJson: reviewJson,
+                cardsJson: cardsJson,
+                courseId: courseId,
+                errorKind: errorKind,
+                errorDetail: errorDetail,
+                inputTokens: inputTokens,
+                outputTokens: outputTokens,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int subjectId,
+                required List<String> files,
+                required DateTime createdAt,
+                Value<String?> draft = const Value.absent(),
+                Value<String?> reviewJson = const Value.absent(),
+                Value<String?> cardsJson = const Value.absent(),
+                Value<int?> courseId = const Value.absent(),
+                Value<AiErrorKind?> errorKind = const Value.absent(),
+                Value<String?> errorDetail = const Value.absent(),
+                Value<int> inputTokens = const Value.absent(),
+                Value<int> outputTokens = const Value.absent(),
+              }) => GenerationsCompanion.insert(
+                id: id,
+                subjectId: subjectId,
+                files: files,
+                createdAt: createdAt,
+                draft: draft,
+                reviewJson: reviewJson,
+                cardsJson: cardsJson,
+                courseId: courseId,
+                errorKind: errorKind,
+                errorDetail: errorDetail,
+                inputTokens: inputTokens,
+                outputTokens: outputTokens,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$GenerationsTable, GenerationRow>(table),
+                  $$GenerationsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({subjectId = false, courseId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (subjectId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.subjectId,
+                        referencedTable: $$GenerationsTableReferences
+                            ._subjectIdTable(db),
+                        referencedColumn: $$GenerationsTableReferences
+                            ._subjectIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (courseId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.courseId,
+                        referencedTable: $$GenerationsTableReferences
+                            ._courseIdTable(db),
+                        referencedColumn: $$GenerationsTableReferences
+                            ._courseIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$GenerationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $GenerationsTable,
+      GenerationRow,
+      $$GenerationsTableFilterComposer,
+      $$GenerationsTableOrderingComposer,
+      $$GenerationsTableAnnotationComposer,
+      $$GenerationsTableCreateCompanionBuilder,
+      $$GenerationsTableUpdateCompanionBuilder,
+      (GenerationRow, $$GenerationsTableReferences),
+      GenerationRow,
+      PrefetchHooks Function({bool subjectId, bool courseId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3242,4 +4761,6 @@ class $AppDatabaseManager {
       $$CardsTableTableManager(_db, _db.cards);
   $$ReviewsTableTableManager get reviews =>
       $$ReviewsTableTableManager(_db, _db.reviews);
+  $$GenerationsTableTableManager get generations =>
+      $$GenerationsTableTableManager(_db, _db.generations);
 }

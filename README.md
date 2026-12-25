@@ -15,6 +15,19 @@ flutter analyze                    # static analysis
 dart run build_runner build        # regenerate the Drift .g.dart files
 ```
 
+## Changing the database tables
+
+1. Change `tables.dart`, increase `schemaVersion` and add the migration in `app_database.dart`.
+2. Regenerate the code, save the new structure and update the migration tests:
+
+```sh
+dart run build_runner build
+dart run drift_dev schema dump lib/data/services/database/app_database.dart drift_schemas/
+dart run drift_dev schema generate drift_schemas/ test/generated_migrations/
+```
+
+Never change the files of older versions in `drift_schemas/`: they describe the databases already on phones.
+
 ## Updating the app without losing its data
 
 The courses and the review history are only on the phone, and uninstalling the app deletes them. `flutter install` always uninstalls the app first, and `flutter run` does so when the installation fails (full storage, different signing key...). To update an app that holds real data:

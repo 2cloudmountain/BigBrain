@@ -1,0 +1,283 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/generation_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/ai/fake_ai_service.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/data/services/files/generation_files.dart';
+import 'package:big_brain/domain/models/ai_exception.dart';
+import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/generation.dart';
+import 'package:big_brain/domain/use_cases/course_generator.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<String> readAsset(String path) => File(path).readAsString();
+
+void main() {
+  // The "restart" tests open the same file with a second AppDatabase, after
+  // closing the first one.
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  late Directory folder;
+  late AppDatabase db;
+  late GenerationRepository generations;
+  late CourseGenerator generator;
+  late int subjectId;
+
+  /// The requests received by the AI since the beginning of the test.
+  late List<AiRequest> requests;
+
+  /// Replaces the answer of the fake AI if it does not return null.
+  late FutureOr<String?> Function(AiRequest request) answer;
+
+  List<AiTask> tasks() => [for (final request in requests) request.task];
+
+  /// Opens the app: everything is new, except the files on the disk.
+  void open() {
+    db = AppDatabase(NativeDatabase(File('${folder.path}/db.sqlite')));
+    generations = GenerationRepository(
+      db: db,
+      files: GenerationFiles(() async => folder),
+      courses: CourseRepository(db),
+      cards: CardRepository(db),
+    );
+    const fake = FakeAiService(loadAsset: readAsset, delay: Duration.zero);
+    generator = CourseGenerator(
+      generations: generations,
+      loadPrompt: readAsset,
+      ask: (request) async {
+        requests.add(request);
+        final text = await answer(request) ?? (await fake.ask(request)).text;
+        return AiResponse(
+          text: text,
+          model: 'test',
+          inputTokens: 100,
+          outputTokens: 10,
+        );
+      },
+    );
+  }
+
+  setUp(() async {
+    folder = Directory.systemTemp.createTempSync('course_generator');
+    requests = [];
+    answer = (_) => null;
+    open();
+    subjectId = await SubjectRepository(db).addSubject('Algèbre');
+  });
+
+  tearDown(() async {
+    await db.close();
+    folder.deleteSync(recursive: true);
+  });
+
+  /// Saves a generation of two photos, without starting it.
+  Future<int> add() => generations.addGeneration(
+    subjectId: subjectId,
+    files: [
+      AiFile(AiFileType.jpeg, Uint8List.fromList([1])),
+      AiFile(AiFileType.jpeg, Uint8List.fromList([2])),
+    ],
+  );
+
+  Future<Generation> read(int id) async =>
+      (await generations.getGeneration(id))!;
+
+  Future<int> count(String table) async =>
+      (await db.customSelect('SELECT COUNT(*) AS n FROM $table').getSingle())
+          .read<int>('n');
+
+  /// The generation is done, with exactly one course and all its cards.
+  Future<void> expectDone(int id) async {
+    final generation = await read(id);
+    expect(generation.nextStep, GenerationStep.done);
+    expect(generation.error, isNull);
+    expect(await count('courses'), 1);
+    expect(await count('cards'), greaterThanOrEqualTo(10));
+  }
+
+  test('complete generation', () async {
+    final id = await generator.start(
+      subjectId: subjectId,
+      files: [
+        AiFile(AiFileType.jpeg, Uint8List.fromList([1])),
+        AiFile(AiFileType.jpeg, Uint8List.fromList([2])),
+      ],
+    );
+    await generator.run(id); // Already running: waits for the same work.
+
+    await expectDone(id);
+    expect(tasks(), AiTask.values);
+    expect(requests.first.files.map((f) => f.bytes.single), [1, 2]);
+    expect(
+      requests.first.instructions,
+      await readAsset('assets/prompts/course.md'),
+    );
+    final generation = await read(id);
+    expect((generation.inputTokens, generation.outputTokens), (300, 30));
+    final course = await CourseRepository(db).getCourse(generation.courseId!);
+    expect(course.subjectId, subjectId);
+    // The review found nothing: the course is the draft, unchanged.
+    expect(course.content, generation.draft);
+    expect('# ${course.title}', course.content.split('\n').first);
+  });
+
+  test('the corrections are applied before the cards', () async {
+    answer = (request) => switch (request.task) {
+      AiTask.course => '# Calcul\n\nDonc 1 + 1 = 3.',
+      AiTask.review =>
+        '```json\n{"fixes": [{"find": "= 3", "replace": "= 2"}]}\n```',
+      AiTask.cards => null,
+    };
+    final id = await add();
+    await generator.run(id);
+
+    await expectDone(id);
+    expect(requests[1].text, contains('= 3'));
+    expect(requests[2].text, contains('= 2'));
+    final course = await CourseRepository(db)
+        .getCourse((await read(id)).courseId!);
+    expect(course.title, 'Calcul');
+    expect(course.content, '# Calcul\n\nDonc 1 + 1 = 2.');
+  });
+
+  for (final failing in AiTask.values) {
+    final before = AiTask.values.take(failing.index).toList();
+    final after = AiTask.values.skip(failing.index).toList();
+
+    test('error at "${failing.name}", then retry', () async {
+      answer = (request) => request.task == failing
+          ? throw const AiException(AiErrorKind.network, 'cut')
+          : null;
+      final id = await add();
+      await generator.run(id);
+
+      final stopped = await read(id);
+      expect(stopped.error!.kind, AiErrorKind.network);
+      expect(stopped.nextStep.name, failing.name);
+      expect(await count('courses'), 0);
+      // An error waits for the user, even after a restart.
+      await generator.resumeInterrupted();
+      expect(tasks(), [...before, failing]);
+
+      requests.clear();
+      answer = (_) => null;
+      await generator.retry(id);
+      expect(tasks(), after);
+      await expectDone(id);
+    });
+
+    test('app closed during "${failing.name}", then opened again', () async {
+      // The answer never comes: the first generator stays stuck, like an app
+      // killed by Android.
+      final reached = Completer<void>();
+      answer = (request) {
+        if (request.task != failing) return null;
+        reached.complete();
+        return Completer<String?>().future;
+      };
+      final id = await add();
+      unawaited(generator.run(id));
+      await reached.future;
+      await db.close();
+
+      requests.clear();
+      answer = (_) => null;
+      open();
+      await generations.deleteUnusedFiles();
+      await generator.resumeInterrupted();
+      expect(tasks(), after);
+      await expectDone(id);
+    });
+  }
+
+  test('failure while saving the course: nothing half-made', () async {
+    await db.customStatement(
+      'CREATE TRIGGER full BEFORE INSERT ON cards '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    final id = await add();
+    await generator.run(id);
+    expect((await read(id)).nextStep, GenerationStep.save);
+    expect((await read(id)).error!.kind, AiErrorKind.unexpected);
+    expect(await count('courses'), 0);
+
+    await db.customStatement('DROP TRIGGER full');
+    requests.clear();
+    await generator.retry(id);
+    expect(requests, isEmpty); // Everything was already paid for.
+    await expectDone(id);
+
+    // Running a finished generation again changes nothing.
+    await generator.run(id);
+    await expectDone(id);
+  });
+
+  test('an unusable answer is not saved, but its tokens are', () async {
+    answer = (request) =>
+        request.task == AiTask.cards ? 'Voici les fiches :' : null;
+    final id = await add();
+    await generator.run(id);
+
+    final generation = await read(id);
+    expect(generation.error!.kind, AiErrorKind.badAnswer);
+    expect(generation.cardsJson, isNull);
+    expect(generation.inputTokens, 300);
+  });
+
+  test('missing photos: a clear error, without calling the AI', () async {
+    final id = await add();
+    Directory('${folder.path}/generations').deleteSync(recursive: true);
+    await generator.run(id);
+    expect((await read(id)).error!.kind, AiErrorKind.missingFiles);
+    expect(requests, isEmpty);
+  });
+
+  test('subject deleted during a call: it stops quietly', () async {
+    answer = (_) async {
+      await SubjectRepository(db).deleteSubject(subjectId);
+      return null;
+    };
+    final id = await add();
+    await generator.run(id);
+    expect(tasks(), [AiTask.course]);
+    expect(await generations.getGeneration(id), isNull);
+    expect(await count('courses'), 0);
+  });
+
+  test('deleting the course does not start the generation again', () async {
+    final id = await add();
+    await generator.run(id);
+    await CourseRepository(db).deleteCourse((await read(id)).courseId!);
+    expect(await generations.getGeneration(id), isNull);
+    expect(await generations.getInterruptedIds(), isEmpty);
+  });
+
+  test('two calls to run do the work only once', () async {
+    final id = await add();
+    await Future.wait([generator.run(id), generator.run(id)]);
+    expect(tasks(), AiTask.values);
+    await expectDone(id);
+  });
+
+  test('watchGeneration follows the steps', () async {
+    final id = await add();
+    final steps = expectLater(
+      generations.watchGeneration(id).map((g) => g?.nextStep).distinct(),
+      emitsThrough(GenerationStep.done),
+    );
+    final unfinished = expectLater(
+      generations.watchUnfinished().map((list) => list.length).distinct(),
+      emitsInOrder([1, 0]),
+    );
+    await generator.run(id);
+    await steps;
+    await unfinished;
+  });
+}
