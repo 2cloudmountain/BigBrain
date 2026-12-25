@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/subject.dart';
+import 'create_subject.dart';
 
 /// ViewModel of the subjects screen.
 ///
@@ -65,35 +66,23 @@ class SubjectsViewModel extends ChangeNotifier {
   /// No notifyListeners here: the repository changes the database, the
   /// Stream sees it and calls _onSubjects with the new list.
   Future<String?> addSubject(String name) async {
-    final cleanName = name.trim();
-    final problem = _checkName(cleanName);
-    if (problem != null) return problem;
-    try {
-      await _repository.addSubject(cleanName);
-      return null;
-    } on SubjectNameTakenException {
-      return _nameTakenMessage(cleanName);
-    } catch (error) {
-      // Any other problem of the database: a message instead of a crash.
-      debugPrint('SubjectsViewModel.addSubject: $error');
-      return _saveFailedMessage;
-    }
+    return (await createSubject(_repository, name)).error;
   }
 
   /// Renames a subject. Returns null if it worked, otherwise the message to
   /// show to the user. Same as addSubject: the Stream brings the new list.
   Future<String?> renameSubject(Subject subject, String newName) async {
     final cleanName = newName.trim();
-    final problem = _checkName(cleanName);
+    final problem = checkSubjectName(cleanName);
     if (problem != null) return problem;
     try {
       await _repository.renameSubject(subject.id, cleanName);
       return null;
     } on SubjectNameTakenException {
-      return _nameTakenMessage(cleanName);
+      return subjectNameTakenMessage(cleanName);
     } catch (error) {
       debugPrint('SubjectsViewModel.renameSubject: $error');
-      return _saveFailedMessage;
+      return subjectSaveFailedMessage;
     }
   }
 
@@ -109,17 +98,6 @@ class SubjectsViewModel extends ChangeNotifier {
       return 'Impossible de supprimer la matière.';
     }
   }
-
-  /// Returns a message if the name cannot be used, null if it is fine.
-  String? _checkName(String cleanName) {
-    if (cleanName.isEmpty) return 'Le nom ne peut pas être vide.';
-    return null;
-  }
-
-  String _nameTakenMessage(String name) =>
-      'Une matière s’appelle déjà « $name ».';
-
-  static const _saveFailedMessage = 'Impossible d’enregistrer la matière.';
 
   /// Called when the screen disappears for good. Cancels the subscription:
   /// otherwise the Stream would keep calling _onSubjects on a ViewModel that

@@ -4,6 +4,16 @@ import 'package:big_brain/domain/generation/ai_answers.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('withTitle changes only the title line', () {
+    expect(
+      withTitle('# Ancien\n\nTexte\n# Autre', 'Neuf'),
+      '# Neuf\n\nTexte\n# Autre',
+    );
+    expect(withTitle('# Ancien', 'Neuf'), '# Neuf');
+    // No title at the top: the text stays as it is.
+    expect(withTitle('Texte\n# Autre', 'Neuf'), 'Texte\n# Autre');
+  });
+
   test('withoutFence removes only the lines around the whole answer', () {
     expect(withoutFence(' {"a": 1}\n'), '{"a": 1}');
     expect(withoutFence('```json\n{"a": 1}\n```'), '{"a": 1}');

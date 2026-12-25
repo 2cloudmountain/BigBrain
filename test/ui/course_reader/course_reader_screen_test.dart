@@ -17,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/test_app.dart';
+
 class _DelayedCourseRepository extends CourseRepository {
   _DelayedCourseRepository(super.db);
 
@@ -66,6 +68,7 @@ void main() {
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
             Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            ...generationProviders(db),
           ],
           child: const BigBrainApp(),
         ),

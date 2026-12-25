@@ -15,6 +15,8 @@ import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 
+import '../../helpers/test_app.dart';
+
 void main() {
   testWidgets(
     'Cards tab opens Browse screen, swipes, flips, and shuffle resets to page 1',
@@ -57,6 +59,7 @@ void main() {
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
             Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            ...generationProviders(db),
           ],
           child: const BigBrainApp(),
         ),
@@ -133,6 +136,7 @@ void main() {
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          ...generationProviders(db),
         ],
         child: const BigBrainApp(),
       ),
@@ -183,6 +187,7 @@ void main() {
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          ...generationProviders(db),
         ],
         child: const BigBrainApp(),
       ),
@@ -268,6 +273,7 @@ void main() {
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
             Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            ...generationProviders(db),
           ],
           child: const BigBrainApp(),
         ),
@@ -355,6 +361,7 @@ void main() {
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          ...generationProviders(db),
         ],
         child: const BigBrainApp(),
       ),
@@ -419,6 +426,7 @@ void main() {
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          ...generationProviders(db),
         ],
         child: const BigBrainApp(),
       ),

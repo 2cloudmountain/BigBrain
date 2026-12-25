@@ -1,0 +1,72 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:big_brain/data/services/ai/fake_ai_service.dart';
+import 'package:big_brain/data/services/files/generation_files.dart';
+import 'package:big_brain/data/services/files/page_picker.dart';
+import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
+
+// In a widget test the time is simulated: reading a real file with a Future
+// would never end. Everything here is immediate.
+
+Future<String> readAsset(String path) async => File(path).readAsStringSync();
+
+/// Gives the example course and its cards.
+const exampleAi = FakeAiService(loadAsset: readAsset, delay: Duration.zero);
+
+/// GenerationFiles without a disk.
+class MemoryFiles implements GenerationFiles {
+  final saved = <String, AiFile>{};
+
+  @override
+  Future<List<String>> save(List<AiFile> files) async => [
+    for (final file in files)
+      () {
+        final path = 'g/${saved.length + 1}.${file.type.name}';
+        saved[path] = file;
+        return path;
+      }(),
+  ];
+
+  @override
+  Future<List<AiFile>> read(List<String> paths) async => [
+    for (final path in paths) saved[path]!,
+  ];
+
+  @override
+  Future<void> deleteAllExcept(Iterable<String> used) async {
+    final kept = used.toSet();
+    saved.removeWhere((path, _) => !kept.contains(path));
+  }
+}
+
+/// Plays the role of the camera, the gallery and the file picker.
+class FakePagePicker implements PagePicker {
+  List<XFile> photos = [];
+  List<XFile> lostPhotos = [];
+  XFile? pdf;
+
+  @override
+  Future<XFile?> takePhoto() async => photos.firstOrNull;
+
+  @override
+  Future<List<XFile>> choosePhotos() async => photos;
+
+  @override
+  Future<List<XFile>> recoverPhotos() async => lostPhotos;
+
+  @override
+  Future<XFile?> choosePdf() async => pdf;
+}
+
+/// A valid image of one pixel. The bytes after its end are ignored by the
+/// decoders: [mark] makes each photo recognizable.
+XFile testPhoto(int mark) =>
+    XFile.fromData(Uint8List.fromList([..._onePixel, mark]));
+
+final _onePixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA'
+  'WjR9awAAAABJRU5ErkJggg==',
+);

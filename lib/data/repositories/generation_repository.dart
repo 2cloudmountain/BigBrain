@@ -125,6 +125,11 @@ class GenerationRepository {
     await _update(id, GenerationsCompanion(courseId: Value(courseId)));
   });
 
+  /// Gives up a generation. If it is running, CourseGenerator stops by itself
+  /// after the current call. Its photos are deleted at the next launch.
+  Future<void> deleteGeneration(int id) =>
+      (_db.delete(_db.generations)..where((g) => g.id.equals(id))).go();
+
   /// Deletes the photos whose generation no longer exists (subject or course
   /// deleted). Only at launch: later, it could delete the photos of a
   /// generation being created.

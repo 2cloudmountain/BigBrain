@@ -2,12 +2,16 @@ import 'package:big_brain/app.dart';
 import 'package:big_brain/data/repositories/ai_repository.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/generation_repository.dart';
+import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/use_cases/course_generator.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -16,13 +20,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'test_ai.dart';
+import 'test_files.dart';
 
 /// The whole app on an in-memory database, for the widget tests.
 class TestApp {
-  TestApp({AiRepository? ai}) : ai = ai ?? testAiRepository() {
+  /// [ask] answers instead of the fake AI, which gives the example course.
+  TestApp({
+    AiRepository? ai,
+    Future<AiResponse> Function(AiRequest request)? ask,
+  }) : ai = ai ?? testAiRepository() {
     subjects = SubjectRepository(db);
     courses = CourseRepository(db);
     cards = CardRepository(db);
+    generations = GenerationRepository(
+      db: db,
+      files: files,
+      courses: courses,
+      cards: cards,
+    );
+    generator = CourseGenerator(
+      generations: generations,
+      ask: ask ?? exampleAi.ask,
+      loadPrompt: readAsset,
+    );
   }
 
   // closeStreamsSynchronously: otherwise db.close() would never end, because
@@ -37,6 +57,10 @@ class TestApp {
   late final CourseRepository courses;
   late final CardRepository cards;
   final AiRepository ai;
+  late final GenerationRepository generations;
+  late final CourseGenerator generator;
+  final files = MemoryFiles();
+  final picker = FakePagePicker();
 
   /// Adds a course with [count] cards: "Question 1" / "Réponse 1"...
   Future<int> addCourse(int subjectId, String title, {int count = 0}) async {
@@ -69,6 +93,12 @@ class TestApp {
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
           Provider<AiRepository>.value(value: ai),
+          Provider<GenerationRepository>.value(value: generations),
+          Provider<CourseGenerator>.value(value: generator),
+          Provider<PageRepository>.value(
+            // Shrinking needs a real thread: tested apart.
+            value: PageRepository(picker, shrink: (bytes) async => bytes),
+          ),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
         ],
         child: const BigBrainApp(),
@@ -82,6 +112,28 @@ class TestApp {
     await tester.pumpWidget(const SizedBox());
     await db.close();
   }
+}
+
+/// What the screens that make new courses need, for the tests that do not use
+/// TestApp. Without them, the Courses tab cannot be shown.
+List<Provider> generationProviders(AppDatabase db) {
+  final generations = GenerationRepository(
+    db: db,
+    files: MemoryFiles(),
+    courses: CourseRepository(db),
+    cards: CardRepository(db),
+  );
+  return [
+    Provider<GenerationRepository>.value(value: generations),
+    Provider<CourseGenerator>.value(
+      value: CourseGenerator(
+        generations: generations,
+        ask: exampleAi.ask,
+        loadPrompt: readAsset,
+      ),
+    ),
+    Provider<PageRepository>.value(value: PageRepository(FakePagePicker())),
+  ];
 }
 
 /// A text drawn by MathMarkdown (find.text does not see it).

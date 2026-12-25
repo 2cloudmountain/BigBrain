@@ -18,6 +18,8 @@ import 'package:big_brain/ui/core/flash_card.dart';
 import 'package:big_brain/ui/core/theme.dart';
 import 'package:big_brain/ui/review/review_session_screen.dart';
 
+import '../../helpers/test_app.dart';
+
 void main() {
   testWidgets(
     'session screen flips card, shows two-line grade buttons with intervals, '
@@ -180,6 +182,7 @@ void main() {
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
             Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            ...generationProviders(db),
           ],
           child: const BigBrainApp(),
         ),
@@ -337,6 +340,7 @@ void main() {
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          ...generationProviders(db),
         ],
         child: const BigBrainApp(),
       ),

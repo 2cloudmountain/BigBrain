@@ -22,6 +22,14 @@ String courseTitle(String course) {
   return title.isEmpty ? 'Cours sans titre' : title;
 }
 
+/// The course with [title] as its first line, if it had a title there.
+String withTitle(String course, String title) {
+  final text = course.trimLeft();
+  if (!text.startsWith('# ')) return course;
+  final end = text.indexOf('\n');
+  return '# $title${end == -1 ? '' : text.substring(end)}';
+}
+
 /// Applies the corrections {"fixes": [{"find": ..., "replace": ...}]}.
 ///
 /// A correction is ignored if its place in the course is not certain ("find"

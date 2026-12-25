@@ -1,3 +1,6 @@
+import 'package:drift/drift.dart';
+
+import '../../domain/generation/ai_answers.dart';
 import '../../domain/models/course.dart';
 import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
@@ -46,6 +49,17 @@ class CourseRepository {
           ),
         );
   }
+
+  /// Changes the title of a course, also at the top of its text.
+  Future<void> renameCourse(int id, String title) => _db.transaction(() async {
+    final course = await getCourse(id);
+    await (_db.update(_db.courses)..where((c) => c.id.equals(id))).write(
+      CoursesCompanion(
+        title: Value(title),
+        content: Value(withTitle(course.content, title)),
+      ),
+    );
+  });
 
   /// Deletes a course. Its cards and reviews are deleted too (cascade).
   Future<void> deleteCourse(int id) async {

@@ -13,6 +13,7 @@ import 'data/repositories/ai_repository.dart';
 import 'data/repositories/card_repository.dart';
 import 'data/repositories/course_repository.dart';
 import 'data/repositories/generation_repository.dart';
+import 'data/repositories/page_repository.dart';
 import 'data/repositories/subject_repository.dart';
 import 'data/sample_data_seeder.dart';
 import 'data/services/ai/ai_settings_storage.dart';
@@ -20,6 +21,7 @@ import 'data/services/ai/claude_api_service.dart';
 import 'data/services/ai/fake_ai_service.dart';
 import 'data/services/database/app_database.dart';
 import 'data/services/files/generation_files.dart';
+import 'data/services/files/page_picker.dart';
 import 'domain/scheduling/scheduler.dart';
 import 'domain/scheduling/sm2_scheduler.dart';
 import 'domain/use_cases/course_generator.dart';
@@ -110,6 +112,11 @@ Future<void> main() async {
         Provider<CourseRepository>.value(value: courses),
         Provider<CardRepository>.value(value: cards),
         Provider<AiRepository>.value(value: ai),
+        Provider<GenerationRepository>.value(value: generations),
+        Provider<CourseGenerator>.value(value: generator),
+        Provider<PageRepository>.value(
+          value: const PageRepository(PagePicker()),
+        ),
         Provider<Scheduler>.value(value: const Sm2Scheduler()),
       ],
       child: const BigBrainApp(),

@@ -6,6 +6,7 @@ import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
 import '../core/snack_bars.dart';
+import '../generation/unfinished_generations.dart';
 import 'subject_name_dialog.dart';
 import 'subjects_view_model.dart';
 
@@ -94,8 +95,11 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       // Space at the bottom so that the last subject is not hidden behind
       // the "Nouveau cours" button.
       padding: const EdgeInsets.only(bottom: 88),
-      itemCount: subjects.length,
-      itemBuilder: (context, index) => _buildSubjectTile(subjects[index]),
+      // The first item is the courses being written (often nothing).
+      itemCount: subjects.length + 1,
+      itemBuilder: (context, index) => index == 0
+          ? UnfinishedGenerations(subjects: subjects)
+          : _buildSubjectTile(subjects[index - 1]),
     );
   }
 

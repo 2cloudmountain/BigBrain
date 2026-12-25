@@ -7,6 +7,7 @@ import '../ui/core/not_found_screen.dart';
 import '../ui/core/shell_screen.dart';
 import '../ui/course_reader/course_reader_screen.dart';
 import '../ui/courses/courses_screen.dart';
+import '../ui/generation/generation_screen.dart';
 import '../ui/new_course/new_course_screen.dart';
 import '../ui/review/review_session_screen.dart';
 import '../ui/settings/settings_screen.dart';
@@ -19,6 +20,9 @@ abstract final class Routes {
   static const settings = '/settings';
   static const newCourse = '/new-course';
   static const review = '/review';
+
+  /// Progress of one generation, e.g. /generations/3.
+  static String generation(int id) => '/generations/$id';
 
   /// Courses of one subject, e.g. /courses/subjects/3.
   static String subjectCourses(int subjectId) => '$courses/subjects/$subjectId';
@@ -166,6 +170,14 @@ final GoRouter router = GoRouter(
     GoRoute(
       path: Routes.newCourse,
       builder: (context, state) => const NewCourseScreen(),
+    ),
+    GoRoute(
+      path: '/generations/:generationId',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['generationId']!);
+        if (id == null) return const NotFoundScreen();
+        return GenerationScreen(key: ValueKey(id), generationId: id);
+      },
     ),
     GoRoute(
       path: Routes.review,

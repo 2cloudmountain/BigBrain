@@ -14,6 +14,8 @@ import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 
+import 'helpers/test_app.dart';
+
 import 'helpers/test_ai.dart';
 
 /// Shows the whole app, as main.dart does, but with an empty database in
@@ -36,6 +38,7 @@ Future<AppDatabase> pumpApp(WidgetTester tester) async {
         Provider<CardRepository>.value(value: CardRepository(db)),
         Provider<AiRepository>.value(value: testAiRepository()),
         Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        ...generationProviders(db),
       ],
       child: const BigBrainApp(),
     ),
