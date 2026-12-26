@@ -9,9 +9,10 @@ import '../core/design/status_line.dart';
 import '../core/design/tab_scroll_scaffold.dart';
 import '../core/snack_bars.dart';
 import 'api_key_dialog.dart';
+import 'backup_rows.dart';
 import 'settings_view_model.dart';
 
-/// Settings tab: the Claude API key, and the AI used (debug mode).
+/// Settings tab: the Claude API key, the AI used (debug mode) and the backups.
 ///
 /// Follows template A ("Onglet") in DESIGN.md: split giant word ("Ré|glages")
 /// on [AppColors.page], followed by a continuous [AppColors.paper] zone of
@@ -143,8 +144,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final result = _viewModel.testResult;
     // The key must not change while it is being tested.
     final canEdit = !_viewModel.isTesting;
-    final hasTestRow = _viewModel.hasKey;
-    final hasAiRow = _viewModel.canChooseProvider;
 
     return [
       ReadingRow(
@@ -156,7 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         enabled: canEdit,
         onTap: _editKey,
         backgroundColor: colors.paper,
-        showBottomHairline: hasTestRow || hasAiRow,
+        showBottomHairline: true,
         trailing: _viewModel.hasKey
             ? IconButton(
                 onPressed: canEdit ? _deleteKey : null,
@@ -165,14 +164,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               )
             : null,
       ),
-      if (hasTestRow)
+      if (_viewModel.hasKey)
         if (_viewModel.isTesting)
           StatusLine(
             label: 'Tester la clé',
             subtitle: 'Test en cours...',
             kind: StatusKind.inProgress,
             backgroundColor: colors.paper,
-            showBottomHairline: hasAiRow,
+            showBottomHairline: true,
           )
         else
           ReadingRow(
@@ -189,9 +188,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             enabled: canEdit,
             onTap: _viewModel.testKey,
             backgroundColor: colors.paper,
-            showBottomHairline: hasAiRow,
+            showBottomHairline: true,
           ),
-      if (hasAiRow)
+      if (_viewModel.canChooseProvider)
         ReadingRow(
           leading: const Icon(Icons.science_outlined),
           title: 'Utiliser la vraie IA',
@@ -201,7 +200,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () => _chooseAi(!_viewModel.usesRealAi),
           backgroundColor: colors.paper,
           trailing: Switch(value: _viewModel.usesRealAi, onChanged: _chooseAi),
+          showBottomHairline: true,
         ),
+      const BackupRows(),
     ];
   }
 

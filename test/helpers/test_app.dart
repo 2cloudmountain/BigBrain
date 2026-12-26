@@ -1,5 +1,6 @@
 import 'package:big_brain/app.dart';
 import 'package:big_brain/data/repositories/ai_repository.dart';
+import 'package:big_brain/data/repositories/backup_repository.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/generation_repository.dart';
@@ -61,6 +62,7 @@ class TestApp {
   late final CourseGenerator generator;
   final files = MemoryFiles();
   final picker = FakePagePicker();
+  final backupFiles = FakeBackupFiles();
 
   /// Adds a course with [count] cards: "Question 1" / "Réponse 1"...
   Future<int> addCourse(int subjectId, String title, {int count = 0}) async {
@@ -99,6 +101,9 @@ class TestApp {
             // Shrinking needs a real thread: tested apart.
             value: PageRepository(picker, shrink: (bytes) async => bytes),
           ),
+          Provider<BackupRepository>.value(
+            value: BackupRepository(db, backupFiles),
+          ),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
         ],
         child: const BigBrainApp(),
@@ -114,7 +119,7 @@ class TestApp {
   }
 }
 
-/// What the screens that make new courses need, for the tests that do not use
+/// What the new course and settings screens need, for the tests that do not use
 /// TestApp. Without them, the Courses tab cannot be shown.
 List<Provider> generationProviders(AppDatabase db) {
   final generations = GenerationRepository(
@@ -133,6 +138,9 @@ List<Provider> generationProviders(AppDatabase db) {
       ),
     ),
     Provider<PageRepository>.value(value: PageRepository(FakePagePicker())),
+    Provider<BackupRepository>.value(
+      value: BackupRepository(db, FakeBackupFiles()),
+    ),
   ];
 }
 

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:big_brain/data/services/ai/fake_ai_service.dart';
+import 'package:big_brain/data/services/backup/backup_files.dart';
 import 'package:big_brain/data/services/files/generation_files.dart';
 import 'package:big_brain/data/services/files/page_picker.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
@@ -59,6 +60,36 @@ class FakePagePicker implements PagePicker {
 
   @override
   Future<XFile?> choosePdf() async => pdf;
+}
+
+/// Keeps the last shared and saved backups, and gives [toChoose] to the import.
+class FakeBackupFiles implements BackupFiles {
+  String? sharedName;
+  List<int>? shared;
+  String? savedName;
+  List<int>? saved;
+  List<int>? toChoose;
+
+  /// The user closes the window that asks for a folder.
+  bool givesUpSaving = false;
+
+  @override
+  Future<bool> save(String name, List<int> bytes) async {
+    if (givesUpSaving) return false;
+    savedName = name;
+    saved = bytes;
+    return true;
+  }
+
+  @override
+  Future<void> share(String name, List<int> bytes) async {
+    sharedName = name;
+    shared = bytes;
+  }
+
+  @override
+  Future<XFile?> choose() async =>
+      toChoose == null ? null : XFile.fromData(Uint8List.fromList(toChoose!));
 }
 
 /// A valid image of one pixel. The bytes after its end are ignored by the

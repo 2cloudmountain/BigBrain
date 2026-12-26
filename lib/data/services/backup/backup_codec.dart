@@ -1,0 +1,269 @@
+import 'dart:convert';
+
+import '../../../domain/models/card_flag.dart';
+import '../../../domain/models/card_type.dart';
+import '../../../domain/models/review_grade.dart';
+import '../database/app_database.dart';
+
+/// The content of a backup: every row the user would miss.
+///
+/// The generations are not in it: they are working data, tied to photos that
+/// stay on the phone. Neither is the API key, which must never leave it.
+class Backup {
+  const Backup({
+    required this.exportedAt,
+    required this.subjects,
+    required this.courses,
+    required this.cards,
+    required this.reviews,
+  });
+
+  /// In UTC.
+  final DateTime exportedAt;
+
+  final List<SubjectRow> subjects;
+  final List<CourseRow> courses;
+  final List<CardRow> cards;
+  final List<ReviewRow> reviews;
+}
+
+enum BackupProblem {
+  /// Another kind of file, or a file cut in the middle.
+  unreadable,
+
+  /// Made by a more recent version of the app.
+  tooRecent,
+
+  /// A backup, but with missing or contradictory data.
+  damaged,
+}
+
+class BackupException implements Exception {
+  const BackupException(this.problem, [this.detail]);
+
+  final BackupProblem problem;
+
+  /// Where the problem is. Never quotes the content of the file.
+  final String? detail;
+
+  @override
+  String toString() =>
+      'BackupException(${problem.name}${detail == null ? '' : ', $detail'})';
+}
+
+/// Version of the file format, independent from the version of the database.
+/// To increase when an older app could no longer read the file; [decodeBackup]
+/// must then still read the older formats.
+const backupFormat = 1;
+
+const _appName = 'big_brain';
+
+/// Writes [backup] as JSON. The keys are written by hand, not generated from
+/// the tables: renaming a column must not make the old files unreadable.
+List<int> encodeBackup(Backup backup) => utf8.encode(
+  jsonEncode({
+    'app': _appName,
+    'format': backupFormat,
+    'exportedAt': backup.exportedAt.toUtc().toIso8601String(),
+    'subjects': [
+      for (final s in backup.subjects) {'id': s.id, 'name': s.name},
+    ],
+    'courses': [
+      for (final c in backup.courses)
+        {
+          'id': c.id,
+          'subjectId': c.subjectId,
+          'title': c.title,
+          'content': c.content,
+          'createdAt': c.createdAt.toUtc().toIso8601String(),
+        },
+    ],
+    'cards': [
+      for (final c in backup.cards)
+        {
+          'id': c.id,
+          'courseId': c.courseId,
+          'type': c.type.name,
+          'context': c.context,
+          'front': c.front,
+          'back': c.back,
+          'flag': c.flag.name,
+          'suspended': c.suspended,
+          'repetitions': c.repetitions,
+          'intervalDays': c.intervalDays,
+          'easeFactor': c.easeFactor,
+          'dueAt': c.dueAt.toUtc().toIso8601String(),
+        },
+    ],
+    'reviews': [
+      for (final r in backup.reviews)
+        {
+          'id': r.id,
+          'cardId': r.cardId,
+          'reviewedAt': r.reviewedAt.toUtc().toIso8601String(),
+          'grade': r.grade,
+          'intervalBeforeDays': r.intervalBeforeDays,
+          'intervalAfterDays': r.intervalAfterDays,
+        },
+    ],
+  }),
+);
+
+/// Reads a file made by [encodeBackup] and checks everything in it, so that
+/// nothing can go wrong once the current data has been deleted.
+/// Throws a BackupException if anything is wrong.
+Backup decodeBackup(List<int> bytes) {
+  final Object? json;
+  try {
+    json = jsonDecode(utf8.decode(bytes));
+  } on FormatException {
+    throw const BackupException(BackupProblem.unreadable);
+  }
+  if (json is! Map<String, Object?> || json['app'] != _appName) {
+    throw const BackupException(BackupProblem.unreadable);
+  }
+  final format = json['format'];
+  if (format is int && format > backupFormat) {
+    throw const BackupException(BackupProblem.tooRecent);
+  }
+  if (format != backupFormat) throw _damaged('format');
+
+  final subjects = _readList(json, 'subjects', (s) {
+    final name = s.text('name');
+    if (name.trim().isEmpty) throw _damaged('empty subject name');
+    return SubjectRow(id: s.id('id'), name: name);
+  });
+  final courses = _readList(
+    json,
+    'courses',
+    (c) => CourseRow(
+      id: c.id('id'),
+      subjectId: c.id('subjectId'),
+      title: c.text('title'),
+      content: c.text('content'),
+      createdAt: c.date('createdAt'),
+    ),
+  );
+  final cards = _readList(
+    json,
+    'cards',
+    (c) => CardRow(
+      id: c.id('id'),
+      courseId: c.id('courseId'),
+      type: c.oneOf('type', CardType.values),
+      context: c.text('context'),
+      front: c.text('front'),
+      back: c.text('back'),
+      flag: c.oneOf('flag', CardFlag.values),
+      suspended: c.value<bool>('suspended'),
+      repetitions: c.count('repetitions'),
+      intervalDays: c.count('intervalDays'),
+      easeFactor: c.factor('easeFactor'),
+      dueAt: c.date('dueAt'),
+    ),
+  );
+  final reviews = _readList(json, 'reviews', (r) {
+    final grade = r.value<int>('grade');
+    if (!ReviewGrade.values.any((g) => g.quality == grade)) {
+      throw _damaged('grade');
+    }
+    return ReviewRow(
+      id: r.id('id'),
+      cardId: r.id('cardId'),
+      reviewedAt: r.date('reviewedAt'),
+      grade: grade,
+      intervalBeforeDays: r.count('intervalBeforeDays'),
+      intervalAfterDays: r.count('intervalAfterDays'),
+    );
+  });
+
+  _checkUnique('subject names', subjects.map((s) => s.name));
+  final subjectIds = _checkUnique('subject ids', subjects.map((s) => s.id));
+  final courseIds = _checkUnique('course ids', courses.map((c) => c.id));
+  final cardIds = _checkUnique('card ids', cards.map((c) => c.id));
+  _checkUnique('review ids', reviews.map((r) => r.id));
+  _checkParents('courses', courses.map((c) => c.subjectId), subjectIds);
+  _checkParents('cards', cards.map((c) => c.courseId), courseIds);
+  _checkParents('reviews', reviews.map((r) => r.cardId), cardIds);
+
+  return Backup(
+    exportedAt: _Fields(json, 'file').date('exportedAt'),
+    subjects: subjects,
+    courses: courses,
+    cards: cards,
+    reviews: reviews,
+  );
+}
+
+BackupException _damaged(String detail) =>
+    BackupException(BackupProblem.damaged, detail);
+
+List<T> _readList<T>(
+  Map<String, Object?> json,
+  String key,
+  T Function(_Fields fields) read,
+) {
+  final list = json[key];
+  if (list is! List) throw _damaged(key);
+  return [
+    for (final item in list)
+      if (item is Map<String, Object?>)
+        read(_Fields(item, key))
+      else
+        throw _damaged(key),
+  ];
+}
+
+Set<T> _checkUnique<T>(String what, Iterable<T> values) {
+  final seen = <T>{};
+  for (final value in values) {
+    if (!seen.add(value)) throw _damaged('duplicate $what');
+  }
+  return seen;
+}
+
+void _checkParents(String what, Iterable<int> used, Set<int> existing) {
+  if (!existing.containsAll(used)) throw _damaged('$what without a parent');
+}
+
+/// The fields of one JSON object, each read with its type checked.
+class _Fields {
+  const _Fields(this._json, this._where);
+
+  final Map<String, Object?> _json;
+  final String _where;
+
+  T value<T>(String key) {
+    final value = _json[key];
+    if (value is! T) throw _damaged('$_where.$key');
+    return value;
+  }
+
+  String text(String key) => value<String>(key);
+
+  int id(String key) => _atLeast(1, key);
+
+  int count(String key) => _atLeast(0, key);
+
+  int _atLeast(int minimum, String key) {
+    final number = value<int>(key);
+    if (number < minimum) throw _damaged('$_where.$key');
+    return number;
+  }
+
+  double factor(String key) {
+    final number = value<num>(key).toDouble();
+    // 1e999 is valid JSON, and read as infinity.
+    if (!number.isFinite || number <= 0) throw _damaged('$_where.$key');
+    return number;
+  }
+
+  DateTime date(String key) {
+    final date = DateTime.tryParse(text(key));
+    if (date == null || !date.isUtc) throw _damaged('$_where.$key');
+    return date;
+  }
+
+  T oneOf<T extends Enum>(String key, List<T> values) =>
+      values.asNameMap()[text(key)] ?? (throw _damaged('$_where.$key'));
+}

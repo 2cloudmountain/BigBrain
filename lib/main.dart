@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import 'app.dart';
 import 'data/repositories/ai_repository.dart';
+import 'data/repositories/backup_repository.dart';
 import 'data/repositories/card_repository.dart';
 import 'data/repositories/course_repository.dart';
 import 'data/repositories/generation_repository.dart';
@@ -19,6 +20,7 @@ import 'data/sample_data_seeder.dart';
 import 'data/services/ai/ai_settings_storage.dart';
 import 'data/services/ai/claude_api_service.dart';
 import 'data/services/ai/fake_ai_service.dart';
+import 'data/services/backup/backup_files.dart';
 import 'data/services/database/app_database.dart';
 import 'data/services/files/generation_files.dart';
 import 'data/services/files/page_picker.dart';
@@ -116,6 +118,12 @@ Future<void> main() async {
         Provider<CourseGenerator>.value(value: generator),
         Provider<PageRepository>.value(
           value: const PageRepository(PagePicker()),
+        ),
+        Provider<BackupRepository>.value(
+          value: BackupRepository(
+            database,
+            const BackupFiles(getTemporaryDirectory),
+          ),
         ),
         Provider<Scheduler>.value(value: const Sm2Scheduler()),
       ],

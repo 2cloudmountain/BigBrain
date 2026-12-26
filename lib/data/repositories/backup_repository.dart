@@ -1,0 +1,113 @@
+import 'package:drift/drift.dart' show TableInfo;
+
+import '../services/backup/backup_codec.dart';
+import '../services/backup/backup_files.dart';
+import '../services/database/app_database.dart';
+
+export '../services/backup/backup_codec.dart'
+    show Backup, BackupException, BackupProblem;
+
+/// Thrown when a course is being prepared: importing would destroy it.
+class CourseInPreparationException implements Exception {
+  const CourseInPreparationException();
+}
+
+/// Where the user wants to put a backup.
+enum BackupDestination { phone, otherApp }
+
+/// Copies all the user's data to a file, and puts it back.
+class BackupRepository {
+  BackupRepository(this._db, this._files, {this._now = DateTime.now});
+
+  final AppDatabase _db;
+  final BackupFiles _files;
+  final DateTime Function() _now;
+
+  /// Far more than years of courses. Beyond, it is another kind of file, which
+  /// could fill the memory of the phone.
+  static const maxMegabytes = 100;
+
+  /// Makes a backup of all the data, and lets the user save it in a folder of
+  /// the phone or share it with another app.
+  ///
+  /// Returns true if the file is saved in a folder. After a share, nobody
+  /// knows what the other app did: false.
+  Future<bool> export(BackupDestination destination) async {
+    final now = _now();
+    // A transaction: the four lists describe the same moment.
+    final backup = await _db.transaction(
+      () async => Backup(
+        exportedAt: now.toUtc(),
+        subjects: await _db.select(_db.subjects).get(),
+        courses: await _db.select(_db.courses).get(),
+        cards: await _db.select(_db.cards).get(),
+        reviews: await _db.select(_db.reviews).get(),
+      ),
+    );
+    // The local date: the one the user sees on the phone.
+    final date = now.toLocal().toIso8601String().substring(0, 10);
+    final name = 'bigbrain-sauvegarde-$date.json';
+    final bytes = encodeBackup(backup);
+    switch (destination) {
+      case BackupDestination.phone:
+        return _files.save(name, bytes);
+      case BackupDestination.otherApp:
+        await _files.share(name, bytes);
+        return false;
+    }
+  }
+
+  /// Lets the user choose a file, and checks it. Changes nothing in the app.
+  /// null if the user chose nothing.
+  ///
+  /// Throws a BackupException if the file cannot be used, and a
+  /// CourseInPreparationException.
+  Future<Backup?> choose() async {
+    await _checkNothingInPreparation();
+    final file = await _files.choose();
+    if (file == null) return null;
+    // Checked before reading, to not fill the memory.
+    if (await file.length() > maxMegabytes * 1024 * 1024) {
+      throw const BackupException(BackupProblem.unreadable, 'too large');
+    }
+    return decodeBackup(await file.readAsBytes());
+  }
+
+  /// Replaces all the data of the app by [backup].
+  ///
+  /// In one transaction: if anything fails, everything stays as it was.
+  /// Throws a CourseInPreparationException.
+  Future<void> restore(Backup backup) => _db.transaction(() async {
+    // Checked again: one may have been started since the choice of the file.
+    await _checkNothingInPreparation();
+    // Deleting the subjects would be enough (cascade), but Drift only updates
+    // the screens that show the tables named here.
+    for (final table in <TableInfo>[
+      _db.reviews,
+      _db.cards,
+      _db.generations,
+      _db.courses,
+      _db.subjects,
+    ]) {
+      await _db.delete(table).go();
+    }
+    // The ids are kept: the links between the rows stay right, and each
+    // subject keeps its color.
+    await _db.batch((batch) {
+      batch
+        ..insertAll(_db.subjects, backup.subjects)
+        ..insertAll(_db.courses, backup.courses)
+        ..insertAll(_db.cards, backup.cards)
+        ..insertAll(_db.reviews, backup.reviews);
+    });
+  });
+
+  Future<void> _checkNothingInPreparation() async {
+    final unfinished =
+        await (_db.select(_db.generations)
+              ..where((g) => g.courseId.isNull())
+              ..limit(1))
+            .get();
+    if (unfinished.isNotEmpty) throw const CourseInPreparationException();
+  }
+}

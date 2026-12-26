@@ -181,6 +181,8 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Boîte de dialogue** : fond `paper`, angles droits, marge 24, titre en 26 graisse 500. Bouton de confirmation : rectangle `action`. Annuler : texte seul. Une suppression n'est pas rouge : c'est le titre qui prévient.
 
+**Boîte de choix** : boîte de dialogue où l'on choisit une action parmi deux ou trois. Titre, puis une ligne de lecture par choix (icône, nom, explication), collées aux bords et séparées par un filet, puis Annuler en texte seul en bas à droite. Marge de 20 pour aligner le titre sur les lignes. Toucher une ligne suffit : pas de bouton de confirmation.
+
 **Message temporaire** : rectangle `action` pleine largeur, texte `onAction` 16, action en `coral` (en mode sombre : `onAction`, graisse 600), au-dessus des blocs du bas.
 
 **Interrupteur** : piste `ink` et bouton `paper` quand il est actif ; piste `ink` à 25 % sinon.
