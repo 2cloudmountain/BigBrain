@@ -46,6 +46,10 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
       context.read<PageRepository>(),
       context.read<CourseGenerator>(),
     );
+    // After the first frame: a message cannot be shown before.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _run(_viewModel.recoverPhotos);
+    });
   }
 
   @override
@@ -228,6 +232,13 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
   Widget _buildHeader({required bool includeColoredHeader}) {
     final colors = AppColors.of(context);
     final canEdit = !_viewModel.isSending;
+    final hintText = _viewModel.subjectHint;
+    final hint = hintText == null
+        ? null
+        : Text(
+            hintText,
+            style: AppText.heading.copyWith(color: colors.inkSoft),
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,6 +276,9 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
                         key: ValueKey(_viewModel.subjectId),
                         initialValue: _viewModel.subjectId,
                         isExpanded: true,
+                        // Without any subject, the field is disabled.
+                        hint: hint,
+                        disabledHint: hint,
                         itemHeight: null,
                         dropdownColor: colors.paper,
                         borderRadius: BorderRadius.zero,
@@ -376,7 +390,9 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
     final toPrepare = _viewModel.toPrepare;
     if (toPrepare > 0) {
       return StatusLine(
-        label: 'Préparation des photos ($toPrepare restantes)...',
+        label:
+            'Préparation des photos ($toPrepare '
+            '${toPrepare == 1 ? 'restante' : 'restantes'})...',
       );
     }
     final count = _viewModel.files.length;
@@ -394,9 +410,7 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
           child: Text(
-            isEmpty
-                ? 'Ajoutez les photos du cours, ou un seul PDF.'
-                : 'Faites glisser les poignées pour mettre les pages dans l’ordre.',
+            isEmpty ? 'Ajoutez les photos du cours, ou un seul PDF.' : 'Faites glisser les poignées pour mettre les pages dans l’ordre.',
             style: isEmpty
                 ? AppText.heading.copyWith(color: colors.ink)
                 : AppText.small.copyWith(color: colors.inkSoft),
@@ -416,10 +430,7 @@ class _Hairline extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: color,
-      child: const SizedBox(
-        height: AppSizes.hairline,
-        width: double.infinity,
-      ),
+      child: const SizedBox(height: AppSizes.hairline, width: double.infinity),
     );
   }
 }

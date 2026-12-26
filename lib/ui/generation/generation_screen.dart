@@ -15,6 +15,7 @@ import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/colored_header.dart';
+import '../core/design/flat_icon_button.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/step_line.dart';
@@ -28,7 +29,8 @@ import 'usage_text.dart';
 /// Follows template C ("Formulaire ou tâche") in DESIGN.md:
 /// - While loading, no colored header is drawn because the subject id is not
 ///   known yet (prevents color flashing).
-/// - Missing generation: template F ([PosterMessage]) with a back button.
+/// - Missing or unreadable generation: template F ([PosterMessage]) with a back
+///   button.
 /// - Compact (< 1000 dp): colored header for the generation's subject, reading
 ///   area on [AppColors.paper] with steps ([StepLine]) and details ordered
 ///   from most useful to least useful, and primary action block anchored at
@@ -149,11 +151,13 @@ class _GenerationScreenState extends State<GenerationScreen> {
                   body: const Center(child: StatusRing()),
                 );
               }
-              if (generation == null) {
+              if (_viewModel.hasError || generation == null) {
                 return _buildPendingShell(
                   context,
-                  body: const PosterMessage(
-                    message: 'Cet envoi n’existe plus.',
+                  body: PosterMessage(
+                    message: _viewModel.hasError
+                        ? 'Impossible de lire ce cours.'
+                        : 'Cet envoi n’existe plus.',
                     artIndices: _errorFriezeIndices,
                     includeTopInset: false,
                   ),
@@ -247,9 +251,9 @@ class _GenerationScreenState extends State<GenerationScreen> {
   }
 
   Widget _buildGiveUpButton() {
-    return IconButton(
+    return FlatIconButton(
       onPressed: _giveUp,
-      icon: const Icon(Icons.delete_outline, color: AppColors.onFlat),
+      icon: Icons.delete_outline,
       tooltip: 'Abandonner ce cours',
     );
   }

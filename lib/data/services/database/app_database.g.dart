@@ -2489,6 +2489,573 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
   }
 }
 
+class $AiExpensesTable extends AiExpenses
+    with TableInfo<$AiExpensesTable, AiExpenseRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AiExpensesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _spentAtMeta = const VerificationMeta(
+    'spentAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> spentAt = GeneratedColumn<DateTime>(
+    'spent_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _modelMeta = const VerificationMeta('model');
+  @override
+  late final GeneratedColumn<String> model = GeneratedColumn<String>(
+    'model',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _inputTokensMeta = const VerificationMeta(
+    'inputTokens',
+  );
+  @override
+  late final GeneratedColumn<int> inputTokens = GeneratedColumn<int>(
+    'input_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outputTokensMeta = const VerificationMeta(
+    'outputTokens',
+  );
+  @override
+  late final GeneratedColumn<int> outputTokens = GeneratedColumn<int>(
+    'output_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    spentAt,
+    model,
+    inputTokens,
+    outputTokens,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'ai_expenses';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AiExpenseRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('spent_at')) {
+      context.handle(
+        _spentAtMeta,
+        spentAt.isAcceptableOrUnknown(data['spent_at']!, _spentAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_spentAtMeta);
+    }
+    if (data.containsKey('model')) {
+      context.handle(
+        _modelMeta,
+        model.isAcceptableOrUnknown(data['model']!, _modelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_modelMeta);
+    }
+    if (data.containsKey('input_tokens')) {
+      context.handle(
+        _inputTokensMeta,
+        inputTokens.isAcceptableOrUnknown(
+          data['input_tokens']!,
+          _inputTokensMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inputTokensMeta);
+    }
+    if (data.containsKey('output_tokens')) {
+      context.handle(
+        _outputTokensMeta,
+        outputTokens.isAcceptableOrUnknown(
+          data['output_tokens']!,
+          _outputTokensMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outputTokensMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AiExpenseRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AiExpenseRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      spentAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}spent_at'],
+      )!,
+      model: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model'],
+      )!,
+      inputTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}input_tokens'],
+      )!,
+      outputTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}output_tokens'],
+      )!,
+    );
+  }
+
+  @override
+  $AiExpensesTable createAlias(String alias) {
+    return $AiExpensesTable(attachedDatabase, alias);
+  }
+}
+
+class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
+  final int id;
+
+  /// When the answer arrived (UTC).
+  final DateTime spentAt;
+
+  /// The price is not saved: it is computed from the model and the tokens.
+  final String model;
+  final int inputTokens;
+  final int outputTokens;
+  const AiExpenseRow({
+    required this.id,
+    required this.spentAt,
+    required this.model,
+    required this.inputTokens,
+    required this.outputTokens,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['spent_at'] = Variable<DateTime>(spentAt);
+    map['model'] = Variable<String>(model);
+    map['input_tokens'] = Variable<int>(inputTokens);
+    map['output_tokens'] = Variable<int>(outputTokens);
+    return map;
+  }
+
+  AiExpensesCompanion toCompanion(bool nullToAbsent) {
+    return AiExpensesCompanion(
+      id: Value(id),
+      spentAt: Value(spentAt),
+      model: Value(model),
+      inputTokens: Value(inputTokens),
+      outputTokens: Value(outputTokens),
+    );
+  }
+
+  factory AiExpenseRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AiExpenseRow(
+      id: serializer.fromJson<int>(json['id']),
+      spentAt: serializer.fromJson<DateTime>(json['spentAt']),
+      model: serializer.fromJson<String>(json['model']),
+      inputTokens: serializer.fromJson<int>(json['inputTokens']),
+      outputTokens: serializer.fromJson<int>(json['outputTokens']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'spentAt': serializer.toJson<DateTime>(spentAt),
+      'model': serializer.toJson<String>(model),
+      'inputTokens': serializer.toJson<int>(inputTokens),
+      'outputTokens': serializer.toJson<int>(outputTokens),
+    };
+  }
+
+  AiExpenseRow copyWith({
+    int? id,
+    DateTime? spentAt,
+    String? model,
+    int? inputTokens,
+    int? outputTokens,
+  }) => AiExpenseRow(
+    id: id ?? this.id,
+    spentAt: spentAt ?? this.spentAt,
+    model: model ?? this.model,
+    inputTokens: inputTokens ?? this.inputTokens,
+    outputTokens: outputTokens ?? this.outputTokens,
+  );
+  AiExpenseRow copyWithCompanion(AiExpensesCompanion data) {
+    return AiExpenseRow(
+      id: data.id.present ? data.id.value : this.id,
+      spentAt: data.spentAt.present ? data.spentAt.value : this.spentAt,
+      model: data.model.present ? data.model.value : this.model,
+      inputTokens: data.inputTokens.present
+          ? data.inputTokens.value
+          : this.inputTokens,
+      outputTokens: data.outputTokens.present
+          ? data.outputTokens.value
+          : this.outputTokens,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiExpenseRow(')
+          ..write('id: $id, ')
+          ..write('spentAt: $spentAt, ')
+          ..write('model: $model, ')
+          ..write('inputTokens: $inputTokens, ')
+          ..write('outputTokens: $outputTokens')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, spentAt, model, inputTokens, outputTokens);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AiExpenseRow &&
+          other.id == this.id &&
+          other.spentAt == this.spentAt &&
+          other.model == this.model &&
+          other.inputTokens == this.inputTokens &&
+          other.outputTokens == this.outputTokens);
+}
+
+class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
+  final Value<int> id;
+  final Value<DateTime> spentAt;
+  final Value<String> model;
+  final Value<int> inputTokens;
+  final Value<int> outputTokens;
+  const AiExpensesCompanion({
+    this.id = const Value.absent(),
+    this.spentAt = const Value.absent(),
+    this.model = const Value.absent(),
+    this.inputTokens = const Value.absent(),
+    this.outputTokens = const Value.absent(),
+  });
+  AiExpensesCompanion.insert({
+    this.id = const Value.absent(),
+    required DateTime spentAt,
+    required String model,
+    required int inputTokens,
+    required int outputTokens,
+  }) : spentAt = Value(spentAt),
+       model = Value(model),
+       inputTokens = Value(inputTokens),
+       outputTokens = Value(outputTokens);
+  static Insertable<AiExpenseRow> custom({
+    Expression<int>? id,
+    Expression<DateTime>? spentAt,
+    Expression<String>? model,
+    Expression<int>? inputTokens,
+    Expression<int>? outputTokens,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (spentAt != null) 'spent_at': spentAt,
+      if (model != null) 'model': model,
+      if (inputTokens != null) 'input_tokens': inputTokens,
+      if (outputTokens != null) 'output_tokens': outputTokens,
+    });
+  }
+
+  AiExpensesCompanion copyWith({
+    Value<int>? id,
+    Value<DateTime>? spentAt,
+    Value<String>? model,
+    Value<int>? inputTokens,
+    Value<int>? outputTokens,
+  }) {
+    return AiExpensesCompanion(
+      id: id ?? this.id,
+      spentAt: spentAt ?? this.spentAt,
+      model: model ?? this.model,
+      inputTokens: inputTokens ?? this.inputTokens,
+      outputTokens: outputTokens ?? this.outputTokens,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (spentAt.present) {
+      map['spent_at'] = Variable<DateTime>(spentAt.value);
+    }
+    if (model.present) {
+      map['model'] = Variable<String>(model.value);
+    }
+    if (inputTokens.present) {
+      map['input_tokens'] = Variable<int>(inputTokens.value);
+    }
+    if (outputTokens.present) {
+      map['output_tokens'] = Variable<int>(outputTokens.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiExpensesCompanion(')
+          ..write('id: $id, ')
+          ..write('spentAt: $spentAt, ')
+          ..write('model: $model, ')
+          ..write('inputTokens: $inputTokens, ')
+          ..write('outputTokens: $outputTokens')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SettingsTable extends Settings
+    with TableInfo<$SettingsTable, SettingsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _newCardsPerDayMeta = const VerificationMeta(
+    'newCardsPerDay',
+  );
+  @override
+  late final GeneratedColumn<int> newCardsPerDay = GeneratedColumn<int>(
+    'new_cards_per_day',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, newCardsPerDay];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SettingsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('new_cards_per_day')) {
+      context.handle(
+        _newCardsPerDayMeta,
+        newCardsPerDay.isAcceptableOrUnknown(
+          data['new_cards_per_day']!,
+          _newCardsPerDayMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_newCardsPerDayMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SettingsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SettingsRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      newCardsPerDay: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}new_cards_per_day'],
+      )!,
+    );
+  }
+
+  @override
+  $SettingsTable createAlias(String alias) {
+    return $SettingsTable(attachedDatabase, alias);
+  }
+}
+
+class SettingsRow extends DataClass implements Insertable<SettingsRow> {
+  final int id;
+
+  /// Maximum number of new cards per day.
+  final int newCardsPerDay;
+  const SettingsRow({required this.id, required this.newCardsPerDay});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['new_cards_per_day'] = Variable<int>(newCardsPerDay);
+    return map;
+  }
+
+  SettingsCompanion toCompanion(bool nullToAbsent) {
+    return SettingsCompanion(
+      id: Value(id),
+      newCardsPerDay: Value(newCardsPerDay),
+    );
+  }
+
+  factory SettingsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SettingsRow(
+      id: serializer.fromJson<int>(json['id']),
+      newCardsPerDay: serializer.fromJson<int>(json['newCardsPerDay']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'newCardsPerDay': serializer.toJson<int>(newCardsPerDay),
+    };
+  }
+
+  SettingsRow copyWith({int? id, int? newCardsPerDay}) => SettingsRow(
+    id: id ?? this.id,
+    newCardsPerDay: newCardsPerDay ?? this.newCardsPerDay,
+  );
+  SettingsRow copyWithCompanion(SettingsCompanion data) {
+    return SettingsRow(
+      id: data.id.present ? data.id.value : this.id,
+      newCardsPerDay: data.newCardsPerDay.present
+          ? data.newCardsPerDay.value
+          : this.newCardsPerDay,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SettingsRow(')
+          ..write('id: $id, ')
+          ..write('newCardsPerDay: $newCardsPerDay')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, newCardsPerDay);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SettingsRow &&
+          other.id == this.id &&
+          other.newCardsPerDay == this.newCardsPerDay);
+}
+
+class SettingsCompanion extends UpdateCompanion<SettingsRow> {
+  final Value<int> id;
+  final Value<int> newCardsPerDay;
+  const SettingsCompanion({
+    this.id = const Value.absent(),
+    this.newCardsPerDay = const Value.absent(),
+  });
+  SettingsCompanion.insert({
+    this.id = const Value.absent(),
+    required int newCardsPerDay,
+  }) : newCardsPerDay = Value(newCardsPerDay);
+  static Insertable<SettingsRow> custom({
+    Expression<int>? id,
+    Expression<int>? newCardsPerDay,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (newCardsPerDay != null) 'new_cards_per_day': newCardsPerDay,
+    });
+  }
+
+  SettingsCompanion copyWith({Value<int>? id, Value<int>? newCardsPerDay}) {
+    return SettingsCompanion(
+      id: id ?? this.id,
+      newCardsPerDay: newCardsPerDay ?? this.newCardsPerDay,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (newCardsPerDay.present) {
+      map['new_cards_per_day'] = Variable<int>(newCardsPerDay.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SettingsCompanion(')
+          ..write('id: $id, ')
+          ..write('newCardsPerDay: $newCardsPerDay')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2497,6 +3064,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CardsTable cards = $CardsTable(this);
   late final $ReviewsTable reviews = $ReviewsTable(this);
   late final $GenerationsTable generations = $GenerationsTable(this);
+  late final $AiExpensesTable aiExpenses = $AiExpensesTable(this);
+  late final $SettingsTable settings = $SettingsTable(this);
   late final Index coursesSubjectId = Index(
     'courses_subject_id',
     'CREATE INDEX courses_subject_id ON courses (subject_id)',
@@ -2527,6 +3096,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     cards,
     reviews,
     generations,
+    aiExpenses,
+    settings,
     coursesSubjectId,
     cardsCourseId,
     reviewsCardId,
@@ -4819,6 +5390,350 @@ typedef $$GenerationsTableProcessedTableManager =
       GenerationRow,
       PrefetchHooks Function({bool subjectId, bool courseId})
     >;
+typedef $$AiExpensesTableCreateCompanionBuilder = AiExpensesCompanion Function({
+  Value<int> id,
+  required DateTime spentAt,
+  required String model,
+  required int inputTokens,
+  required int outputTokens,
+});
+typedef $$AiExpensesTableUpdateCompanionBuilder = AiExpensesCompanion Function({
+  Value<int> id,
+  Value<DateTime> spentAt,
+  Value<String> model,
+  Value<int> inputTokens,
+  Value<int> outputTokens,
+});
+
+class $$AiExpensesTableFilterComposer
+    extends Composer<_$AppDatabase, $AiExpensesTable> {
+  $$AiExpensesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get spentAt => $composableBuilder(
+    column: $table.spentAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get model => $composableBuilder(
+    column: $table.model,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inputTokens => $composableBuilder(
+    column: $table.inputTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get outputTokens => $composableBuilder(
+    column: $table.outputTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AiExpensesTableOrderingComposer
+    extends Composer<_$AppDatabase, $AiExpensesTable> {
+  $$AiExpensesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get spentAt => $composableBuilder(
+    column: $table.spentAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get model => $composableBuilder(
+    column: $table.model,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get inputTokens => $composableBuilder(
+    column: $table.inputTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get outputTokens => $composableBuilder(
+    column: $table.outputTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AiExpensesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AiExpensesTable> {
+  $$AiExpensesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get spentAt =>
+      $composableBuilder(column: $table.spentAt, builder: (column) => column);
+
+  GeneratedColumn<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => column);
+
+  GeneratedColumn<int> get inputTokens => $composableBuilder(
+    column: $table.inputTokens,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get outputTokens => $composableBuilder(
+    column: $table.outputTokens,
+    builder: (column) => column,
+  );
+}
+
+class $$AiExpensesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AiExpensesTable,
+          AiExpenseRow,
+          $$AiExpensesTableFilterComposer,
+          $$AiExpensesTableOrderingComposer,
+          $$AiExpensesTableAnnotationComposer,
+          $$AiExpensesTableCreateCompanionBuilder,
+          $$AiExpensesTableUpdateCompanionBuilder,
+          (
+            AiExpenseRow,
+            BaseReferences<_$AppDatabase, $AiExpensesTable, AiExpenseRow>,
+          ),
+          AiExpenseRow,
+          PrefetchHooks Function()
+        > {
+  $$AiExpensesTableTableManager(_$AppDatabase db, $AiExpensesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AiExpensesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AiExpensesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AiExpensesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<DateTime> spentAt = const Value.absent(),
+                Value<String> model = const Value.absent(),
+                Value<int> inputTokens = const Value.absent(),
+                Value<int> outputTokens = const Value.absent(),
+              }) => AiExpensesCompanion(
+                id: id,
+                spentAt: spentAt,
+                model: model,
+                inputTokens: inputTokens,
+                outputTokens: outputTokens,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required DateTime spentAt,
+                required String model,
+                required int inputTokens,
+                required int outputTokens,
+              }) => AiExpensesCompanion.insert(
+                id: id,
+                spentAt: spentAt,
+                model: model,
+                inputTokens: inputTokens,
+                outputTokens: outputTokens,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AiExpensesTable, AiExpenseRow>(table),
+                  BaseReferences<_$AppDatabase, $AiExpensesTable, AiExpenseRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AiExpensesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AiExpensesTable,
+      AiExpenseRow,
+      $$AiExpensesTableFilterComposer,
+      $$AiExpensesTableOrderingComposer,
+      $$AiExpensesTableAnnotationComposer,
+      $$AiExpensesTableCreateCompanionBuilder,
+      $$AiExpensesTableUpdateCompanionBuilder,
+      (
+        AiExpenseRow,
+        BaseReferences<_$AppDatabase, $AiExpensesTable, AiExpenseRow>,
+      ),
+      AiExpenseRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SettingsTableCreateCompanionBuilder = SettingsCompanion Function({
+  Value<int> id,
+  required int newCardsPerDay,
+});
+typedef $$SettingsTableUpdateCompanionBuilder = SettingsCompanion Function({
+  Value<int> id,
+  Value<int> newCardsPerDay,
+});
+
+class $$SettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $SettingsTable> {
+  $$SettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get newCardsPerDay => $composableBuilder(
+    column: $table.newCardsPerDay,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SettingsTable> {
+  $$SettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get newCardsPerDay => $composableBuilder(
+    column: $table.newCardsPerDay,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SettingsTable> {
+  $$SettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get newCardsPerDay => $composableBuilder(
+    column: $table.newCardsPerDay,
+    builder: (column) => column,
+  );
+}
+
+class $$SettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SettingsTable,
+          SettingsRow,
+          $$SettingsTableFilterComposer,
+          $$SettingsTableOrderingComposer,
+          $$SettingsTableAnnotationComposer,
+          $$SettingsTableCreateCompanionBuilder,
+          $$SettingsTableUpdateCompanionBuilder,
+          (
+            SettingsRow,
+            BaseReferences<_$AppDatabase, $SettingsTable, SettingsRow>,
+          ),
+          SettingsRow,
+          PrefetchHooks Function()
+        > {
+  $$SettingsTableTableManager(_$AppDatabase db, $SettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<int> newCardsPerDay = const Value.absent(),
+          }) => SettingsCompanion(id: id, newCardsPerDay: newCardsPerDay),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int newCardsPerDay,
+              }) => SettingsCompanion.insert(
+                id: id,
+                newCardsPerDay: newCardsPerDay,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SettingsTable, SettingsRow>(table),
+                  BaseReferences<_$AppDatabase, $SettingsTable, SettingsRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SettingsTable,
+      SettingsRow,
+      $$SettingsTableFilterComposer,
+      $$SettingsTableOrderingComposer,
+      $$SettingsTableAnnotationComposer,
+      $$SettingsTableCreateCompanionBuilder,
+      $$SettingsTableUpdateCompanionBuilder,
+      (SettingsRow, BaseReferences<_$AppDatabase, $SettingsTable, SettingsRow>),
+      SettingsRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4833,4 +5748,8 @@ class $AppDatabaseManager {
       $$ReviewsTableTableManager(_db, _db.reviews);
   $$GenerationsTableTableManager get generations =>
       $$GenerationsTableTableManager(_db, _db.generations);
+  $$AiExpensesTableTableManager get aiExpenses =>
+      $$AiExpensesTableTableManager(_db, _db.aiExpenses);
+  $$SettingsTableTableManager get settings =>
+      $$SettingsTableTableManager(_db, _db.settings);
 }

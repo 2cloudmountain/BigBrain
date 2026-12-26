@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card.dart';
@@ -193,12 +194,14 @@ void main() {
     required DateTime Function() clock,
     int newCardsPerDay = 20,
   }) async {
+    final settings = SettingsRepository(db);
+    await settings.setNewCardsPerDay(newCardsPerDay);
     final vm = ReviewSessionViewModel(
       repository ?? cards,
       scheduler,
+      settings,
       subjectId: subjectId,
       clock: clock,
-      newCardsPerDay: newCardsPerDay,
     );
     if (vm.state == ReviewSessionState.loading) {
       await changeUntil(vm, () => vm.state != ReviewSessionState.loading);
@@ -572,7 +575,12 @@ void main() {
 
     // Disposing right after construction (while _load is still running) must
     // not throw.
-    final early = ReviewSessionViewModel(cards, scheduler, clock: () => now);
+    final early = ReviewSessionViewModel(
+      cards,
+      scheduler,
+      SettingsRepository(db),
+      clock: () => now,
+    );
     early.dispose();
     await pumpEventQueue();
   });

@@ -13,7 +13,17 @@ import 'tables.dart';
 part 'app_database.g.dart';
 
 /// The local SQLite database of the app.
-@DriftDatabase(tables: [Subjects, Courses, Cards, Reviews, Generations])
+@DriftDatabase(
+  tables: [
+    Subjects,
+    Courses,
+    Cards,
+    Reviews,
+    Generations,
+    AiExpenses,
+    Settings,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   /// In the app: AppDatabase() opens the file on the phone.
   /// In tests: AppDatabase(NativeDatabase.memory()) uses a database in RAM,
@@ -24,7 +34,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,6 +54,22 @@ class AppDatabase extends _$AppDatabase {
       } else if (from < 3) {
         // "else": createTable above already creates the current columns.
         await m.addColumn(generations, generations.calls);
+      }
+      if (from < 4) {
+        await m.createTable(settings);
+        await m.createTable(aiExpenses);
+        // Copies the calls still known. json_each gives one row per element
+        // of the list. Their exact date was not saved: the date of the
+        // generation is close enough.
+        await customStatement(r'''
+          INSERT INTO ai_expenses (spent_at, model, input_tokens, output_tokens)
+          SELECT g.created_at,
+              json_extract(c.value, '$.model'),
+              json_extract(c.value, '$.inputTokens'),
+              json_extract(c.value, '$.outputTokens')
+          FROM generations g, json_each(g.calls) c
+          ORDER BY g.id, c.key
+        ''');
       }
       // Drift also writes the version, but after the transaction: stopped just
       // between the two, the app would try to create the same table again.

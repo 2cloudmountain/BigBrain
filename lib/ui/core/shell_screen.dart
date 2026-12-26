@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/repositories/card_repository.dart';
-import '../../domain/scheduling/review_day.dart';
+import '../../data/repositories/settings_repository.dart';
 import 'design/app_colors.dart';
 import 'design/app_sizes.dart';
 import 'design/app_text.dart';
@@ -19,7 +19,6 @@ class ShellScreen extends StatefulWidget {
     super.key,
     required this.navigationShell,
     this.clock = DateTime.now,
-    this.newCardsPerDay = defaultNewCardsPerDay,
   });
 
   /// Provided by go_router: holds the 3 tabs and knows which one is shown.
@@ -27,9 +26,6 @@ class ShellScreen extends StatefulWidget {
 
   /// Clock used to compute today's review count (overridden in tests).
   final DateTime Function() clock;
-
-  /// Daily cap on newly introduced cards (defaults to [defaultNewCardsPerDay]).
-  final int newCardsPerDay;
 
   @override
   State<ShellScreen> createState() => _ShellScreenState();
@@ -44,8 +40,8 @@ class _ShellScreenState extends State<ShellScreen> {
     super.initState();
     _viewModel = ShellViewModel(
       context.read<CardRepository>(),
+      context.read<SettingsRepository>(),
       clock: widget.clock,
-      newCardsPerDay: widget.newCardsPerDay,
     );
     // Day bounds go stale after midnight while the app sits in the background:
     // re-check whenever the app comes back to the foreground.

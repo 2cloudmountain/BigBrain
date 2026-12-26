@@ -92,6 +92,7 @@ class _BackupRowsState extends State<BackupRows> {
                 label: 'Importer une sauvegarde',
                 subtitle: 'Import en cours...',
                 backgroundColor: colors.paper,
+                showBottomHairline: true,
               )
             else
               ReadingRow(
@@ -103,6 +104,7 @@ class _BackupRowsState extends State<BackupRows> {
                 enabled: task == null,
                 onTap: _import,
                 backgroundColor: colors.paper,
+                showBottomHairline: true,
               ),
           ],
         );

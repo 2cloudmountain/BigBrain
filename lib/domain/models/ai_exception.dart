@@ -44,6 +44,9 @@ enum AiErrorKind {
   /// The photos or the PDF to send are no longer on the phone.
   missingFiles,
 
+  /// The AI did its work, but the course could not be saved on the phone.
+  notSaved,
+
   /// Anything else.
   unexpected,
 }

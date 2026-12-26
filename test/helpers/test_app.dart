@@ -5,6 +5,7 @@ import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/generation_repository.dart';
 import 'package:big_brain/data/repositories/page_repository.dart';
+import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
@@ -33,6 +34,7 @@ class TestApp {
     subjects = SubjectRepository(db);
     courses = CourseRepository(db);
     cards = CardRepository(db);
+    settings = SettingsRepository(db);
     generations = GenerationRepository(
       db: db,
       files: files,
@@ -57,6 +59,7 @@ class TestApp {
   late final SubjectRepository subjects;
   late final CourseRepository courses;
   late final CardRepository cards;
+  late final SettingsRepository settings;
   final AiRepository ai;
   late final GenerationRepository generations;
   late final CourseGenerator generator;
@@ -96,6 +99,7 @@ class TestApp {
           Provider<CardRepository>.value(value: cards),
           Provider<AiRepository>.value(value: ai),
           Provider<GenerationRepository>.value(value: generations),
+          Provider<SettingsRepository>.value(value: settings),
           Provider<CourseGenerator>.value(value: generator),
           Provider<PageRepository>.value(
             // Shrinking needs a real thread: tested apart.
@@ -129,6 +133,7 @@ List<Provider> generationProviders(AppDatabase db) {
     cards: CardRepository(db),
   );
   return [
+    Provider<SettingsRepository>.value(value: SettingsRepository(db)),
     Provider<GenerationRepository>.value(value: generations),
     Provider<CourseGenerator>.value(
       value: CourseGenerator(

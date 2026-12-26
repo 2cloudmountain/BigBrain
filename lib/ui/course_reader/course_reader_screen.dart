@@ -10,6 +10,7 @@ import '../core/design/app_sizes.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/collapsed_bar.dart';
 import '../core/design/colored_header.dart';
+import '../core/design/flat_icon_button.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/markdown/math_markdown.dart';
@@ -38,7 +39,6 @@ class CourseReaderScreen extends StatefulWidget {
 
 class _CourseReaderScreenState extends State<CourseReaderScreen> {
   static const List<int> _errorFriezeIndices = [0, 1];
-  static const double _minHeightForPinnedBar = 420;
   static const double _collapseHysteresis = 12;
 
   late final CourseReaderViewModel _viewModel;
@@ -134,7 +134,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
                       context,
                       course,
                       allowPinnedBar:
-                          constraints.maxHeight >= _minHeightForPinnedBar,
+                          constraints.maxHeight >= AppSizes.lowWindowHeight,
                     );
             },
           ),
@@ -312,13 +312,18 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
   }
 
   Widget _buildCardsButton(Course? course, {required bool onFlat}) {
-    return IconButton(
-      // Disabled until the course is loaded (or if loading failed).
-      onPressed: course == null
-          ? null
-          : () => context.go(Routes.courseCards(course.subjectId, course.id)),
-      icon: Icon(Icons.style_outlined, color: onFlat ? AppColors.onFlat : null),
-      tooltip: 'Fiches de ce cours',
-    );
+    const icon = Icons.style_outlined;
+    const tooltip = 'Fiches de ce cours';
+    // Disabled until the course is loaded (or if loading failed).
+    final onPressed = course == null
+        ? null
+        : () => context.go(Routes.courseCards(course.subjectId, course.id));
+    return onFlat
+        ? FlatIconButton(icon: icon, tooltip: tooltip, onPressed: onPressed)
+        : IconButton(
+            icon: const Icon(icon),
+            tooltip: tooltip,
+            onPressed: onPressed,
+          );
   }
 }

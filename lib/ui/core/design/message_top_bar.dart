@@ -23,7 +23,7 @@ class MessageTopBar extends StatelessWidget {
         .clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: AppSizes.collapsedBarHeight),
+      constraints: const BoxConstraints(minHeight: AppSizes.headerTopBarHeight),
       child: Row(
         children: [
           if (canPop) const BackButton(),

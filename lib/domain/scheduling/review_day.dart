@@ -1,5 +1,5 @@
-/// Default maximum number of new cards introduced per local calendar day.
-/// Will become a user setting in a later step.
+/// Maximum number of new cards introduced per local calendar day, until the
+/// user chooses another one in the settings.
 const int defaultNewCardsPerDay = 20;
 
 /// Start (inclusive) and end (exclusive) of one local calendar day, in UTC.

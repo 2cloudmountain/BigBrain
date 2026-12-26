@@ -17,9 +17,12 @@ class NewCourseViewModel extends ChangeNotifier {
   NewCourseViewModel(this._subjectRepository, this._pages, this._generator) {
     _subscription = _subjectRepository.watchSubjects().listen(
       _onSubjects,
-      onError: (Object error) => debugPrint('NewCourseViewModel: $error'),
+      onError: (Object error) {
+        debugPrint('NewCourseViewModel: $error');
+        _hasSubjectsError = true;
+        notifyListeners();
+      },
     );
-    unawaited(_addPhotos(_pages.recoverPhotos));
   }
 
   final SubjectRepository _subjectRepository;
@@ -27,7 +30,8 @@ class NewCourseViewModel extends ChangeNotifier {
   final CourseGenerator _generator;
   late final StreamSubscription<List<Subject>> _subscription;
 
-  List<Subject> _subjects = const [];
+  List<Subject>? _subjects;
+  bool _hasSubjectsError = false;
   int? _subjectId;
   List<AiFile> _files = const [];
   String? _pdfName;
@@ -36,12 +40,20 @@ class NewCourseViewModel extends ChangeNotifier {
   bool _isSending = false;
   bool _isDisposed = false;
 
-  List<Subject> get subjects => _subjects;
+  List<Subject> get subjects => _subjects ?? const [];
+
+  /// What to do when no subject is chosen, null while they are being read.
+  String? get subjectHint => switch (_subjects) {
+    _ when _hasSubjectsError => 'Impossible de lire les matières.',
+    null => null,
+    [] => 'Créez d’abord une matière.',
+    _ => 'Choisissez une matière.',
+  };
 
   /// The chosen subject. null if there is none, or while a subject just
   /// created is not in [subjects] yet.
   int? get subjectId =>
-      _subjects.any((subject) => subject.id == _subjectId) ? _subjectId : null;
+      subjects.any((subject) => subject.id == _subjectId) ? _subjectId : null;
 
   /// The photos in order, or a single PDF.
   List<AiFile> get files => _files;
@@ -63,6 +75,7 @@ class NewCourseViewModel extends ChangeNotifier {
 
   void _onSubjects(List<Subject> subjects) {
     _subjects = subjects;
+    _hasSubjectsError = false;
     // Only one possible choice: no need to ask.
     if (subjects.length == 1) _subjectId ??= subjects.single.id;
     notifyListeners();
@@ -79,6 +92,9 @@ class NewCourseViewModel extends ChangeNotifier {
     if (id != null && !_isDisposed) selectSubject(id);
     return error;
   }
+
+  /// To call once, when the screen opens: see PagePicker.recoverPhotos.
+  Future<String?> recoverPhotos() => _addPhotos(_pages.recoverPhotos);
 
   Future<String?> takePhoto() => _addPhotos(_pages.takePhoto);
 

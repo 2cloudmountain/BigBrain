@@ -219,7 +219,7 @@ void main() {
     final id = await add();
     await generator.run(id);
     expect((await read(id)).nextStep, GenerationStep.save);
-    expect((await read(id)).error!.kind, AiErrorKind.unexpected);
+    expect((await read(id)).error!.kind, AiErrorKind.notSaved);
     expect(await count('courses'), 0);
 
     await db.customStatement('DROP TRIGGER full');
@@ -244,6 +244,7 @@ void main() {
     expect(generation.cardsJson, isNull);
     expect(generation.inputTokens, 300);
     expect(generation.calls, hasLength(3));
+    expect(await count('ai_expenses'), 3);
   });
 
   test('an answer cut by the AI is counted, then the retry too', () async {
@@ -284,6 +285,8 @@ void main() {
     expect(tasks(), [AiTask.course]);
     expect(await generations.getGeneration(id), isNull);
     expect(await count('courses'), 0);
+    // The answer was billed all the same.
+    expect(await count('ai_expenses'), 1);
   });
 
   test('deleting the course does not start the generation again', () async {
@@ -292,6 +295,38 @@ void main() {
     await CourseRepository(db).deleteCourse((await read(id)).courseId!);
     expect(await generations.getGeneration(id), isNull);
     expect(await generations.getInterruptedIds(), isEmpty);
+    // The money stays spent.
+    final expenses = await generations.watchExpenses().first;
+    expect([
+      for (final e in expenses) (e.model, e.inputTokens, e.outputTokens),
+    ], List.filled(3, ('test', 100, 10)));
+  });
+
+  test('double tap on retry: a new error is kept, not paid twice', () async {
+    answer = (_) => throw const AiException(AiErrorKind.network);
+    final id = await add();
+    await generator.run(id);
+    requests.clear();
+
+    final wait = Completer<void>();
+    answer = (_) async {
+      await wait.future;
+      throw const AiException(AiErrorKind.overloaded);
+    };
+    final first = generator.retry(id);
+    while (requests.isEmpty) {
+      await pumpEventQueue();
+    }
+    final second = generator.retry(id);
+    wait.complete();
+    await Future.wait([first, second]);
+    expect(requests, hasLength(1));
+    expect((await read(id)).error!.kind, AiErrorKind.overloaded);
+
+    // A real new attempt still works.
+    answer = (_) => null;
+    await generator.retry(id);
+    await expectDone(id);
   });
 
   test('two calls to run do the work only once', () async {

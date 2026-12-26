@@ -124,6 +124,20 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('without any subject, the field says what to do', (tester) async {
+    final app = TestApp();
+    await app.open(tester, Routes.newCourse);
+    expect(find.text('Créez d’abord une matière.'), findsOneWidget);
+    await app.close(tester);
+
+    final other = TestApp();
+    await other.subjects.addSubject('Algèbre');
+    await other.subjects.addSubject('Analyse');
+    await other.open(tester, Routes.newCourse);
+    expect(find.text('Choisissez une matière.'), findsOneWidget);
+    await other.close(tester);
+  });
+
   testWidgets('a subject created here is selected', (tester) async {
     final app = TestApp();
     await app.subjects.addSubject('Algèbre');
@@ -238,7 +252,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Préparation des photos (2 restantes)...'), findsOneWidget);
+    expect(
+      find.text('Préparation des photos (2 restantes)...'),
+      findsOneWidget,
+    );
     expect(find.byType(StatusRing), findsOneWidget);
     expect(canSend(tester), isFalse);
 

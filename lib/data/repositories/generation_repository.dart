@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/ai_call.dart';
 import '../../domain/models/ai_exception.dart';
+import '../../domain/models/ai_expense.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/models/card_draft.dart';
 import '../../domain/models/generation.dart';
@@ -72,7 +73,7 @@ class GenerationRepository {
       AiTask.review => GenerationsCompanion(reviewJson: Value(text)),
       AiTask.cards => GenerationsCompanion(cardsJson: Value(text)),
     };
-    return _update(generation.id, _withUsage(result, generation, call));
+    return _saveCall(generation, result, call);
   }
 
   /// [call]: the answer, if there was one but it was unusable. It was billed
@@ -81,17 +82,31 @@ class GenerationRepository {
     Generation generation,
     AiException error, [
     AiCall? call,
-  ]) => _update(
-    generation.id,
-    _withUsage(
-      GenerationsCompanion(
-        errorKind: Value(error.kind),
-        errorDetail: Value(error.detail),
-      ),
-      generation,
-      call,
+  ]) => _saveCall(
+    generation,
+    GenerationsCompanion(
+      errorKind: Value(error.kind),
+      errorDetail: Value(error.detail),
     ),
+    call,
   );
+
+  /// Everything the AI was asked since the first course, deleted ones
+  /// included. Emits again after each call.
+  Stream<List<AiExpense>> watchExpenses() => _db
+      .select(_db.aiExpenses)
+      .watch()
+      .map(
+        (rows) => [
+          for (final row in rows)
+            AiExpense(
+              spentAt: row.spentAt,
+              model: row.model,
+              inputTokens: row.inputTokens,
+              outputTokens: row.outputTokens,
+            ),
+        ],
+      );
 
   Future<void> clearError(int id) => _update(
     id,
@@ -146,6 +161,28 @@ class GenerationRepository {
   Future<void> _update(int id, GenerationsCompanion changes) => (_db.update(
     _db.generations,
   )..where((g) => g.id.equals(id))).write(changes);
+
+  /// Saves [changes] and what [call] used, together. The expense is saved even
+  /// if the generation was deleted during the call: it was billed.
+  Future<void> _saveCall(
+    Generation generation,
+    GenerationsCompanion changes,
+    AiCall? call,
+  ) => _db.transaction(() async {
+    if (call != null) {
+      await _db
+          .into(_db.aiExpenses)
+          .insert(
+            AiExpensesCompanion.insert(
+              spentAt: DateTime.now().toUtc(),
+              model: call.model,
+              inputTokens: call.inputTokens,
+              outputTokens: call.outputTokens,
+            ),
+          );
+    }
+    await _update(generation.id, _withUsage(changes, generation, call));
+  });
 
   static GenerationsCompanion _withUsage(
     GenerationsCompanion changes,

@@ -1,11 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'app_sizes.dart';
-import 'app_text.dart';
 import 'art_panel.dart';
+import 'word_fit.dart';
 
 /// Full-width subject band for phone and tablet lists (DESIGN.md section 7).
 ///
@@ -46,45 +44,55 @@ class SubjectBand extends StatelessWidget {
           }
           return Colors.transparent;
         }),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: minHeight),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSizes.pageMargin,
-                        AppSizes.spaceM,
-                        AppSizes.spaceS,
-                        AppSizes.spaceM,
-                      ),
-                      child: Text(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.band.copyWith(color: AppColors.onFlat),
+        child: LayoutBuilder(
+          builder: (context, constraints) => ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSizes.pageMargin,
+                          AppSizes.spaceM,
+                          AppSizes.spaceS,
+                          AppSizes.spaceM,
+                        ),
+                        child: Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: fitSubjectName(
+                            context,
+                            name,
+                            constraints.maxWidth -
+                                AppSizes.pageMargin -
+                                AppSizes.spaceS -
+                                AppSizes.minTouchTarget -
+                                minHeight,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Center(
-                  child: IconTheme.merge(
-                    data: const IconThemeData(
-                      color: AppColors.onFlat,
-                      size: AppSizes.iconSize,
+                  Center(
+                    child: IconTheme.merge(
+                      data: const IconThemeData(
+                        color: AppColors.onFlat,
+                        size: AppSizes.iconSize,
+                      ),
+                      child: trailing,
                     ),
-                    child: trailing,
                   ),
-                ),
-                SizedBox(
-                  width: minHeight,
-                  child: ArtPanel(index: artIndex),
-                ),
-              ],
+                  SizedBox(
+                    width: minHeight,
+                    child: ArtPanel(index: artIndex),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -129,7 +137,7 @@ class SubjectPoster extends StatelessWidget {
       width,
     );
     final availableTextWidth = width - AppSizes.spaceM * 2;
-    final nameStyle = _fitNameStyle(context, availableTextWidth);
+    final nameStyle = fitSubjectName(context, name, availableTextWidth);
 
     return Material(
       color: flatColor,
@@ -198,36 +206,5 @@ class SubjectPoster extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  TextStyle _fitNameStyle(BuildContext context, double maxWidth) {
-    final base = AppText.band.copyWith(color: AppColors.onFlat);
-    if (maxWidth <= 0) return base;
-
-    final textScaler = MediaQuery.textScalerOf(context);
-    final textDirection = Directionality.of(context);
-    final baseSize = base.fontSize!;
-    var maxWordWidth = 0.0;
-
-    for (final word in name.split(RegExp(r'\s+'))) {
-      if (word.isEmpty) continue;
-      final painter = TextPainter(
-        text: TextSpan(text: word, style: base),
-        maxLines: 1,
-        textDirection: textDirection,
-        textScaler: textScaler,
-      )..layout();
-      maxWordWidth = math.max(maxWordWidth, painter.width);
-    }
-
-    if (maxWordWidth <= maxWidth) return base;
-
-    // Shrink only enough to keep the longest word unbroken, while never going
-    // below 17 dp (DESIGN.md section 2 minimum on blue flat).
-    final scaledSize = (baseSize * (maxWidth / maxWordWidth) * 0.98).clamp(
-      AppSizes.minBlueFlatTextSize,
-      baseSize,
-    );
-    return base.copyWith(fontSize: scaledSize);
   }
 }

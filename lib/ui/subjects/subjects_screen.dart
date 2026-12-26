@@ -250,48 +250,41 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     // When height is comfortable (>= 560 dp), fit the vertical posters into the
     // exact remaining height below GiantWord + UnfinishedGenerations so names
     // at the bottom are never clipped by the bottom of the window.
-    if (constraints.maxHeight >= AppSizes.wideMinHeightForFixedLayout) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildWideHeader(),
-          UnfinishedGenerations(subjects: subjects),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, bottomConstraints) => _buildWideBottomRow(
-                subjects: subjects,
-                bandColors: bandColors,
-                availableHeight: bottomConstraints.maxHeight,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
+    final fitsHeight =
+        constraints.maxHeight >= AppSizes.wideMinHeightForFixedLayout;
 
-    return SingleChildScrollView(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: constraints.maxHeight),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildWideHeader(),
-                UnfinishedGenerations(subjects: subjects),
-              ],
-            ),
-            const SizedBox(height: AppSizes.spaceS),
-            _buildWideBottomRow(
-              subjects: subjects,
-              bandColors: bandColors,
-              availableHeight: AppSizes.widePosterHeights.reduce(math.max),
-            ),
-          ],
+    // Scrolls only if the posters do not fit (low window, unfinished
+    // generations, very large text).
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: _buildWideHeader()),
+        SliverToBoxAdapter(child: UnfinishedGenerations(subjects: subjects)),
+        SliverLayoutBuilder(
+          builder: (context, sliver) {
+            final remaining = math.max(
+              0.0,
+              sliver.viewportMainAxisExtent - sliver.precedingScrollExtent,
+            );
+            return SliverToBoxAdapter(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: remaining),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: fitsHeight ? AppSizes.spaceNone : AppSizes.spaceS,
+                  ),
+                  child: _buildWideBottomRow(
+                    subjects: subjects,
+                    bandColors: bandColors,
+                    availableHeight: fitsHeight
+                        ? remaining
+                        : AppSizes.widePosterHeights.reduce(math.max),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
-      ),
+      ],
     );
   }
 

@@ -1,6 +1,10 @@
+import 'dart:io';
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
@@ -277,7 +281,9 @@ void main() {
           find.byType(Scrollable).first,
         );
         final initialMaxExtent = scrollable.position.maxScrollExtent;
-        final giantBottomAtStart = tester.getBottomLeft(find.byType(GiantWord)).dy;
+        final giantBottomAtStart = tester
+            .getBottomLeft(find.byType(GiantWord))
+            .dy;
 
         var transitions = 0;
         var wasCollapsed = false;
@@ -291,8 +297,10 @@ void main() {
           // Scroll range must never jump when toggling the bar/action block.
           expect(scrollable.position.maxScrollExtent, initialMaxExtent);
 
-          final isCollapsed =
-              find.byType(CompactActionSquare).evaluate().isNotEmpty;
+          final isCollapsed = find
+              .byType(CompactActionSquare)
+              .evaluate()
+              .isNotEmpty;
           if (isCollapsed != wasCollapsed) {
             transitions++;
             wasCollapsed = isCollapsed;
@@ -300,7 +308,10 @@ void main() {
 
           if (isCollapsed) {
             // Never show both the collapsed bar and any visible part of GiantWord.
-            expect(scrollable.position.pixels, greaterThanOrEqualTo(giantBottomAtStart - 12));
+            expect(
+              scrollable.position.pixels,
+              greaterThanOrEqualTo(giantBottomAtStart - 12),
+            );
             expect(find.byType(PrimaryActionBlock), findsNothing);
           } else {
             expect(find.byType(PrimaryActionBlock), findsOneWidget);
@@ -436,6 +447,59 @@ void main() {
       await app.close(tester);
     },
   );
+
+  testWidgets('200 %: the words of a subject are not cut', (tester) async {
+    await _useOutfit(tester);
+    _setLargeText(tester, const Size(360, 640));
+    final app = TestApp();
+    const name = 'Structures algébriques';
+    await app.subjects.addSubject(name);
+    await app.open(tester, Routes.courses);
+    final text = tester.renderObject<RenderParagraph>(find.text(name));
+    expect(text.didExceedMaxLines, isFalse);
+    // Two lines: one per word.
+    final lines = {
+      for (var i = 0; i < name.length; i++)
+        text.getOffsetForCaret(TextPosition(offset: i), Rect.zero).dy.round(),
+    };
+    expect(lines, hasLength(2));
+    await app.close(tester);
+  });
+
+  for (final height in [500.0, 600.0, 680.0, 800.0]) {
+    testWidgets('200 %, wide, unfinished courses: scrolls ($height)', (
+      tester,
+    ) async {
+      await _useOutfit(tester);
+      _setLargeText(tester, Size(1280, height));
+      final app = TestApp();
+      final id = await app.subjects.addSubject('Structures algébriques');
+      for (var i = 0; i < 2; i++) {
+        await app.db
+            .into(app.db.generations)
+            .insert(
+              GenerationsCompanion.insert(
+                subjectId: id,
+                files: const [],
+                createdAt: DateTime.utc(2026),
+                errorKind: const Value(AiErrorKind.network),
+              ),
+            );
+      }
+      await app.open(tester, Routes.courses);
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('Nouveau cours'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nouveau cours'));
+      await tester.pumpAndSettle();
+      expect(find.text('Envoyer'), findsOneWidget);
+      await app.close(tester);
+    });
+  }
 }
 
 class _FakeSubjectRepository implements SubjectRepository {
@@ -449,3 +513,21 @@ class _FakeSubjectRepository implements SubjectRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+void _setLargeText(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.textScaleFactorTestValue = 2;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+/// The real font: the one of the tests has much wider letters.
+Future<void> _useOutfit(WidgetTester tester) => tester.runAsync(() async {
+  final font = FontLoader('Outfit');
+  for (final weight in [400, 500, 600]) {
+    final bytes = File('assets/fonts/Outfit-$weight.ttf').readAsBytesSync();
+    font.addFont(Future.value(ByteData.sublistView(bytes)));
+  }
+  await font.load();
+});

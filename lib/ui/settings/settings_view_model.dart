@@ -1,19 +1,51 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/ai_repository.dart';
+import '../../data/repositories/generation_repository.dart';
+import '../../data/repositories/settings_repository.dart';
+import '../../domain/generation/ai_cost.dart';
 import '../../domain/models/ai_exception.dart';
+import '../../domain/models/ai_expense.dart';
 import '../../domain/models/ai_provider.dart';
+import '../../domain/scheduling/review_day.dart';
 import '../core/ai_error_message.dart';
 
-/// ViewModel of the settings screen: the Claude key and the AI used.
+/// ViewModel of the settings screen: the Claude key, the AI used, the money
+/// spent and the number of new cards per day.
 ///
 /// It never holds the key itself, only its last characters.
 class SettingsViewModel extends ChangeNotifier {
-  SettingsViewModel(this._repository) {
+  SettingsViewModel(
+    this._repository,
+    this._settings,
+    GenerationRepository generations, {
+    this._now = DateTime.now,
+  }) {
+    _expensesSubscription = generations.watchExpenses().listen(
+      (expenses) {
+        _expenses = expenses;
+        _hasExpensesError = false;
+        _notify();
+      },
+      onError: (Object error) {
+        _log('watchExpenses', error);
+        _hasExpensesError = true;
+        _notify();
+      },
+    );
     _load();
   }
 
   final AiRepository _repository;
+  final SettingsRepository _settings;
+  final DateTime Function() _now;
+
+  late final StreamSubscription<List<AiExpense>> _expensesSubscription;
+  List<AiExpense>? _expenses;
+  bool _hasExpensesError = false;
+  int _newCardsPerDay = defaultNewCardsPerDay;
 
   bool _isLoading = true;
   bool _isTesting = false;
@@ -45,8 +77,22 @@ class SettingsViewModel extends ChangeNotifier {
 
   bool get usesRealAi => _provider != AiProvider.fake;
 
+  /// Maximum number of new cards per day.
+  int get newCardsPerDay => _newCardsPerDay;
+
+  /// Money spent this month and in total, null until it has been read.
+  /// Computed at each call: the month can change while the app is open.
+  ({Spending month, Spending total})? get spending {
+    final expenses = _expenses;
+    return expenses == null ? null : spendingOf(expenses, _now());
+  }
+
+  /// True if the money spent could not be read.
+  bool get hasExpensesError => _hasExpensesError;
+
   Future<void> _load() async {
     try {
+      _newCardsPerDay = await _settings.getNewCardsPerDay();
       _keyEnding = await _repository.getClaudeKeyEnding();
       _provider = await _repository.getProvider();
     } catch (error) {
@@ -99,6 +145,8 @@ class SettingsViewModel extends ChangeNotifier {
       await _repository.testClaudeKey();
       _testResult = (isValid: true, message: 'Clé valide');
     } on AiException catch (error) {
+      // Its detail never contains the key.
+      debugPrint('SettingsViewModel.testKey: $error');
       _testResult = (isValid: false, message: aiErrorMessage(error));
     } catch (error) {
       _log('testKey', error);
@@ -123,6 +171,19 @@ class SettingsViewModel extends ChangeNotifier {
     return null;
   }
 
+  /// Returns null if it worked, otherwise the message to show.
+  Future<String?> setNewCardsPerDay(int value) async {
+    try {
+      await _settings.setNewCardsPerDay(value);
+    } catch (error) {
+      _log('setNewCardsPerDay', error);
+      return 'Impossible d’enregistrer ce nombre.';
+    }
+    _newCardsPerDay = value;
+    _notify();
+    return null;
+  }
+
   /// Writes only the type of the error: its text could quote the key.
   void _log(String method, Object error) =>
       debugPrint('SettingsViewModel.$method: ${error.runtimeType}');
@@ -135,6 +196,7 @@ class SettingsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _expensesSubscription.cancel();
     super.dispose();
   }
 }

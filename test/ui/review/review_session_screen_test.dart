@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'package:big_brain/app.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
@@ -62,6 +63,7 @@ void main() {
         MultiProvider(
           providers: [
             Provider<CardRepository>.value(value: cards),
+            Provider<SettingsRepository>.value(value: SettingsRepository(db)),
             Provider<Scheduler>.value(value: const Sm2Scheduler()),
           ],
           child: MaterialApp(
@@ -276,6 +278,7 @@ void main() {
       MultiProvider(
         providers: [
           Provider<CardRepository>.value(value: cards),
+          Provider<SettingsRepository>.value(value: SettingsRepository(db)),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
         ],
         child: MaterialApp(

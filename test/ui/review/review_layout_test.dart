@@ -1,4 +1,5 @@
 import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/domain/models/card.dart' as model;
 import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
@@ -106,6 +107,7 @@ void main() {
       MultiProvider(
         providers: [
           Provider<CardRepository>.value(value: _BrokenCards(app.db)),
+          Provider<SettingsRepository>.value(value: SettingsRepository(app.db)),
           Provider<Scheduler>.value(value: const Sm2Scheduler()),
         ],
         child: MaterialApp(

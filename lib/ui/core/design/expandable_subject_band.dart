@@ -1,11 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
 import 'art_panel.dart';
+import 'word_fit.dart';
 
 /// A single choice shown inside an unfolded [ExpandableSubjectBand]
 /// (DESIGN.md section 7, "Bande dépliée").
@@ -119,8 +118,9 @@ class _ExpandableSubjectBandState extends State<ExpandableSubjectBand> {
                                   widget.name,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: _fitNameStyle(
+                                  style: fitSubjectName(
                                     context,
+                                    widget.name,
                                     availableTextWidth,
                                   ),
                                 ),
@@ -177,35 +177,6 @@ class _ExpandableSubjectBandState extends State<ExpandableSubjectBand> {
         ],
       ),
     );
-  }
-
-  TextStyle _fitNameStyle(BuildContext context, double maxWidth) {
-    final base = AppText.band.copyWith(color: AppColors.onFlat);
-    if (maxWidth <= 0) return base;
-
-    final textScaler = MediaQuery.textScalerOf(context);
-    final textDirection = Directionality.of(context);
-    final baseSize = base.fontSize!;
-    var maxWordWidth = 0.0;
-
-    for (final word in widget.name.split(RegExp(r'\s+'))) {
-      if (word.isEmpty) continue;
-      final painter = TextPainter(
-        text: TextSpan(text: word, style: base),
-        maxLines: 1,
-        textDirection: textDirection,
-        textScaler: textScaler,
-      )..layout();
-      maxWordWidth = math.max(maxWordWidth, painter.width);
-    }
-
-    if (maxWordWidth <= maxWidth) return base;
-
-    final scaledSize = (baseSize * (maxWidth / maxWordWidth) * 0.98).clamp(
-      AppSizes.minBlueFlatTextSize,
-      baseSize,
-    );
-    return base.copyWith(fontSize: scaledSize);
   }
 }
 

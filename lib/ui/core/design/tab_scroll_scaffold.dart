@@ -59,7 +59,6 @@ class TabScrollScaffold extends StatefulWidget {
 }
 
 class _TabScrollScaffoldState extends State<TabScrollScaffold> {
-  static const double _minHeightForPinnedBar = 420;
   static const double _collapseHysteresis = 12;
 
   final ScrollController _scrollController = ScrollController();
@@ -195,7 +194,8 @@ class _TabScrollScaffoldState extends State<TabScrollScaffold> {
 
         final hasBottomAction =
             widget.bottomActionLabel != null && widget.bottomActionIcon != null;
-        final allowPinnedBar = constraints.maxHeight >= _minHeightForPinnedBar;
+        final allowPinnedBar =
+            constraints.maxHeight >= AppSizes.lowWindowHeight;
         final bottomReserve = hasBottomAction
             ? _estimateActionBlockHeight(
                 context,

@@ -111,7 +111,6 @@ class GiantWord extends StatelessWidget {
     required this.rightPart,
     this.artIndices = const [0, 1, 2],
     this.baseStyle = AppText.giant,
-    this.horizontalMargin = AppSizes.pageMargin,
     this.topPadding = AppSizes.giantWordTop,
     this.bottomPadding = AppSizes.giantWordBottom,
   });
@@ -120,7 +119,6 @@ class GiantWord extends StatelessWidget {
   final String rightPart;
   final List<int> artIndices;
   final TextStyle baseStyle;
-  final double horizontalMargin;
   final double topPadding;
   final double bottomPadding;
 
@@ -139,9 +137,9 @@ class GiantWord extends StatelessWidget {
       child: ExcludeSemantics(
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            horizontalMargin,
+            AppSizes.pageMargin,
             topPadding,
-            horizontalMargin,
+            AppSizes.pageMargin,
             bottomPadding,
           ),
           child: LayoutBuilder(

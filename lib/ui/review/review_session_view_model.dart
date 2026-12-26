@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/card_repository.dart';
+import '../../data/repositories/settings_repository.dart';
 import '../../domain/models/card.dart' as model;
 import '../../domain/models/review_grade.dart';
 import '../../domain/scheduling/review_day.dart';
@@ -43,7 +44,7 @@ typedef _LastAnswer = ({
 /// ViewModel of a spaced repetition review session.
 ///
 /// Loads due cards (due before the end of the local calendar day) followed by
-/// new cards up to the daily limit ([newCardsPerDay]), keeps the queue in
+/// new cards up to the daily limit of the settings, keeps the queue in
 /// memory, and saves each answer through [CardRepository.saveReview].
 class ReviewSessionViewModel extends ChangeNotifier {
   /// Starts loading the session queue right away.
@@ -52,29 +53,25 @@ class ReviewSessionViewModel extends ChangeNotifier {
   ///   only that subject's cards.
   /// - [clock]: returns the current instant (defaults to [DateTime.now],
   ///   overridden in tests to control time).
-  /// - [newCardsPerDay]: maximum number of new cards introduced per local day
-  ///   (fixed at 20 for now; will become a user setting in a later step).
   ReviewSessionViewModel(
     this._cardRepository,
-    this._scheduler, {
+    this._scheduler,
+    this._settings, {
     this.subjectId,
     this.clock = DateTime.now,
-    this.newCardsPerDay = defaultNewCardsPerDay,
   }) {
     _load();
   }
 
   final CardRepository _cardRepository;
   final Scheduler _scheduler;
+  final SettingsRepository _settings;
 
   /// Optional subject filter, or null for all subjects.
   final int? subjectId;
 
   /// Clock used to compute "today" and timestamps (defaults to [DateTime.now]).
   final DateTime Function() clock;
-
-  /// Daily cap on newly introduced cards (will become a setting later).
-  final int newCardsPerDay;
 
   final Queue<model.Card> _queue = Queue<model.Card>();
   final Set<int> _reviewedCardIds = <int>{};
@@ -453,6 +450,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
         subjectId: subjectId,
         before: today.end,
       );
+      final newCardsPerDay = await _settings.getNewCardsPerDay();
       final introducedToday = await _cardRepository
           .countNewCardsReviewedBetween(today.start, today.end);
       final remainingNew = math.max(0, newCardsPerDay - introducedToday);

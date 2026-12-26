@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:big_brain/data/repositories/backup_repository.dart';
+import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_type.dart';
@@ -174,6 +175,17 @@ void main() {
             courseId: Value(course),
           ),
         );
+    await db
+        .into(db.aiExpenses)
+        .insert(
+          AiExpensesCompanion.insert(
+            spentAt: DateTime.utc(2026),
+            model: 'test',
+            inputTokens: 1,
+            outputTokens: 1,
+          ),
+        );
+    await SettingsRepository(db).setNewCardsPerDay(7);
     final cardCounts = db.select(db.cards).watch().map((cards) => cards.length);
     final seen = expectLater(cardCounts, emitsInOrder([0, 2]));
     await pumpEventQueue();
@@ -181,6 +193,9 @@ void main() {
     await backups.restore((await backups.choose())!);
     expect(await contentOf(db), before);
     expect(await db.select(db.generations).get(), isEmpty);
+    // The money spent and the settings are not replaced.
+    expect(await db.select(db.aiExpenses).get(), hasLength(1));
+    expect(await SettingsRepository(db).getNewCardsPerDay(), 7);
     await seen;
   });
 

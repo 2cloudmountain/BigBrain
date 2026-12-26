@@ -141,15 +141,6 @@ abstract final class AppText {
     letterSpacing: 0,
   );
 
-  /// Snack bar action in dark mode (DESIGN.md section 7: 16, w600).
-  static const TextStyle snackBarAction = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 16,
-    height: 1.25,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0,
-  );
-
   /// Inactive navigation label (15 / 1.2, w400, 0).
   static const TextStyle label = TextStyle(
     fontFamily: fontFamily,

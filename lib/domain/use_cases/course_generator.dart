@@ -36,6 +36,9 @@ class CourseGenerator {
   /// The generations at work, so that none runs twice at the same time.
   final _running = <int, Future<void>>{};
 
+  /// The calls to [retry] that are not finished.
+  final _retrying = <int, Future<void>>{};
+
   /// Saves the [files] and starts the generation. Returns its id without
   /// waiting for the end: follow it with GenerationRepository.watchGeneration.
   Future<int> start({
@@ -52,7 +55,15 @@ class CourseGenerator {
   }
 
   /// Continues a generation stopped by an error.
-  Future<void> retry(int id) async {
+  ///
+  /// Called again before the end (double tap), it only waits for the first
+  /// call: otherwise it would erase a new error and make another paid call.
+  Future<void> retry(int id) => _retrying[id] ??= _retry(id).whenComplete(() {
+    // Braces needed: see run.
+    _retrying.remove(id);
+  });
+
+  Future<void> _retry(int id) async {
     await _running[id];
     await _generations.clearError(id);
     await run(id);
@@ -153,7 +164,10 @@ class CourseGenerator {
         cards: readCards(generation.cardsJson!).cards,
       );
     } catch (error) {
-      await _generations.saveError(generation, _toAiException(error));
+      await _generations.saveError(
+        generation,
+        AiException(AiErrorKind.notSaved, '${error.runtimeType}'),
+      );
     }
   }
 

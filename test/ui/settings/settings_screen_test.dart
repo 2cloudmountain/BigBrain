@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:big_brain/app_version.dart';
+import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/app_sizes.dart';
 import 'package:big_brain/ui/core/design/art_panel.dart';
@@ -107,6 +110,63 @@ void main() {
     await release.close(tester);
   });
 
+  testWidgets('new cards per day: refused if empty, then saved', (
+    tester,
+  ) async {
+    final app = TestApp();
+    await app.open(tester, Routes.settings);
+    expect(find.text('20 au maximum'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Nouvelles fiches par jour'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Nouvelles fiches par jour'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('entre 0 et 999'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '5');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.text('5 au maximum'), findsOneWidget);
+    expect(await app.settings.getNewCardsPerDay(), 5);
+    await app.close(tester);
+  });
+
+  testWidgets('money spent: updated while the screen is open', (tester) async {
+    final app = TestApp();
+    await app.open(tester, Routes.settings);
+    expect(find.textContaining('Ce mois-ci : 0,000\u00A0\$'), findsOneWidget);
+    Future<void> spend(DateTime date, int outputTokens) => app.db
+        .into(app.db.aiExpenses)
+        .insert(
+          AiExpensesCompanion.insert(
+            spentAt: date.toUtc(),
+            model: 'claude-sonnet-5-6',
+            inputTokens: 0,
+            outputTokens: outputTokens,
+          ),
+        );
+    await spend(DateTime.now(), 100000);
+    await spend(DateTime(2020), 200000);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Ce mois-ci : 1,000\u00A0\$\nTotal : 3,000\u00A0\$'),
+      findsOneWidget,
+    );
+    await app.close(tester);
+  });
+
+  test('the version shown is the one of pubspec.yaml', () {
+    expect(
+      File('pubspec.yaml').readAsStringSync(),
+      contains('\nversion: $appVersion+'),
+    );
+  });
+
   testWidgets('readable on a small phone with large text', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
@@ -129,6 +189,8 @@ void main() {
   test('a test that ends after the screen was closed', () async {
     final answer = Completer<http.Response>();
     var calls = 0;
+    final app = TestApp();
+    addTearDown(app.db.close);
     final viewModel = SettingsViewModel(
       testAiRepository(
         onSend: (_) {
@@ -137,6 +199,8 @@ void main() {
         },
         saved: {'claude_api_key': testKey},
       ),
+      app.settings,
+      app.generations,
     );
     final first = viewModel.testKey();
     await viewModel.testKey(); // Double tap: ignored.

@@ -163,6 +163,36 @@ class Generations extends Table {
       .withDefault(const Constant('[]'))();
 }
 
+/// What each answer of the AI used, to know the money spent.
+///
+/// Linked to nothing: the money stays spent when the course is deleted, or
+/// when a backup replaces everything else.
+@DataClassName('AiExpenseRow')
+class AiExpenses extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// When the answer arrived (UTC).
+  DateTimeColumn get spentAt => dateTime()();
+
+  /// The price is not saved: it is computed from the model and the tokens.
+  TextColumn get model => text()();
+  IntColumn get inputTokens => integer()();
+  IntColumn get outputTokens => integer()();
+}
+
+/// The settings of the app: a single row, with one column per setting. The API
+/// key is not here but in the encrypted storage (see AiSettingsStorage).
+@DataClassName('SettingsRow')
+class Settings extends Table {
+  IntColumn get id => integer()();
+
+  /// Maximum number of new cards per day.
+  IntColumn get newCardsPerDay => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Saves a list of texts in one column, as JSON: ["a", "b"].
 class StringListConverter extends TypeConverter<List<String>, String> {
   const StringListConverter();

@@ -1,5 +1,6 @@
 import 'package:big_brain/domain/generation/ai_cost.dart';
 import 'package:big_brain/domain/models/ai_call.dart';
+import 'package:big_brain/domain/models/ai_expense.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/ui/generation/usage_text.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,8 +31,35 @@ void main() {
     );
   });
 
+  test('spending of the month: in local time, and incomplete if unknown', () {
+    AiExpense expense(DateTime date, {String model = 'claude-sonnet-5-6'}) =>
+        AiExpense(
+          spentAt: date.toUtc(),
+          model: model,
+          inputTokens: 0,
+          outputTokens: 100000,
+        );
+    final now = DateTime(2026, 12, 26);
+    final expenses = [
+      expense(DateTime(2025, 12, 26)),
+      expense(DateTime(2026, 11, 30, 23, 59)),
+      expense(DateTime(2026, 12, 1)),
+      expense(DateTime(2026, 12, 25)),
+    ];
+    var spending = spendingOf(expenses, now);
+    expect(spending.month.dollars, closeTo(2, 1e-9));
+    expect(spending.total.dollars, closeTo(4, 1e-9));
+    expect(spending.total.isComplete, isTrue);
+
+    expenses.add(expense(DateTime(2026, 11, 2), model: 'new'));
+    spending = spendingOf(expenses, now);
+    expect(spending.month.isComplete, isTrue);
+    expect(spending.total.isComplete, isFalse);
+    expect(spending.total.dollars, closeTo(4, 1e-9));
+  });
+
   test('texts', () {
-    expect(costText(0.1404), '0,140 \$');
+    expect(costText(0.1404), '0,140\u00A0\$');
     expect(costText(null), 'coût inconnu');
     expect(durationText(const Duration(seconds: 45)), '45 s');
     expect(durationText(const Duration(minutes: 2, seconds: 5)), '2 min 05 s');

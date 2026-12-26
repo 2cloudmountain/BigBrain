@@ -3,17 +3,22 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/card_repository.dart';
+import '../../data/repositories/settings_repository.dart';
 import '../../domain/scheduling/review_day.dart';
 
 /// ViewModel of the bottom-bar shell: watches how many cards are ready to
 /// review today so the Fiches tab can display a live badge.
 class ShellViewModel extends ChangeNotifier {
   ShellViewModel(
-    this._cardRepository, {
+    this._cardRepository,
+    SettingsRepository settings, {
     this.clock = DateTime.now,
-    this.newCardsPerDay = defaultNewCardsPerDay,
   }) {
-    _subscribe(ReviewDay.of(clock()));
+    _currentDay = ReviewDay.of(clock());
+    _limitSubscription = settings.watchNewCardsPerDay().listen((limit) {
+      _newCardsPerDay = limit;
+      _subscribe();
+    }, onError: _onError);
   }
 
   final CardRepository _cardRepository;
@@ -21,9 +26,10 @@ class ShellViewModel extends ChangeNotifier {
   /// Clock used to compute today's local day bounds (overridden in tests).
   final DateTime Function() clock;
 
-  /// Daily cap on newly introduced cards.
-  final int newCardsPerDay;
+  /// Daily cap on newly introduced cards, null until it has been read.
+  int? _newCardsPerDay;
 
+  late final StreamSubscription<int> _limitSubscription;
   StreamSubscription<int>? _subscription;
   late ReviewDay _currentDay;
   int _reviewCount = 0;
@@ -38,17 +44,19 @@ class ShellViewModel extends ChangeNotifier {
     if (_isDisposed) return;
     final today = ReviewDay.of(clock());
     if (today == _currentDay) return;
-    _subscribe(today);
+    _currentDay = today;
+    _subscribe();
   }
 
-  void _subscribe(ReviewDay day) {
+  void _subscribe() {
+    final limit = _newCardsPerDay;
+    if (_isDisposed || limit == null) return;
     _subscription?.cancel();
-    _currentDay = day;
     _subscription = _cardRepository
         .watchReviewCount(
-          startOfToday: day.start,
-          endOfToday: day.end,
-          newCardsPerDay: newCardsPerDay,
+          startOfToday: _currentDay.start,
+          endOfToday: _currentDay.end,
+          newCardsPerDay: limit,
         )
         .listen(_onCount, onError: _onError);
   }
@@ -73,6 +81,7 @@ class ShellViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _limitSubscription.cancel();
     _subscription?.cancel();
     super.dispose();
   }

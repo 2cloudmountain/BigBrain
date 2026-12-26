@@ -15,6 +15,7 @@ import 'data/repositories/card_repository.dart';
 import 'data/repositories/course_repository.dart';
 import 'data/repositories/generation_repository.dart';
 import 'data/repositories/page_repository.dart';
+import 'data/repositories/settings_repository.dart';
 import 'data/repositories/subject_repository.dart';
 import 'data/sample_data_seeder.dart';
 import 'data/services/ai/ai_settings_storage.dart';
@@ -115,6 +116,7 @@ Future<void> main() async {
         Provider<CardRepository>.value(value: cards),
         Provider<AiRepository>.value(value: ai),
         Provider<GenerationRepository>.value(value: generations),
+        Provider<SettingsRepository>.value(value: SettingsRepository(database)),
         Provider<CourseGenerator>.value(value: generator),
         Provider<PageRepository>.value(
           value: const PageRepository(PagePicker()),

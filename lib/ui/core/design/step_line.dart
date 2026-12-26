@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
+import 'reading_row.dart';
 import 'status_line.dart';
 
 /// Visual state of a processing step (DESIGN.md section 7: "Étapes d'un
@@ -236,24 +237,7 @@ class _StepIndicator extends StatelessWidget {
     return switch (state) {
       StepLineState.running => const StatusRing(),
       StepLineState.failed => const StatusErrorBadge(),
-      StepLineState.done => ExcludeSemantics(
-        child: SizedBox.square(
-          dimension: AppSizes.statusIndicatorSize,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.ink,
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Icon(
-                Icons.check,
-                size: AppSizes.iconSize,
-                color: colors.onAction,
-              ),
-            ),
-          ),
-        ),
-      ),
+      StepLineState.done => const StatusDoneBadge(),
       StepLineState.waiting => ExcludeSemantics(
         child: SizedBox.square(
           dimension: AppSizes.statusIndicatorSize,

@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/repositories/card_repository.dart';
+import '../../data/repositories/settings_repository.dart';
 import '../../domain/models/review_grade.dart';
-import '../../domain/scheduling/review_day.dart';
 import '../../domain/scheduling/scheduler.dart';
 import '../../routing/router.dart';
 import '../core/card_options_menu.dart';
@@ -34,7 +34,6 @@ class ReviewSessionScreen extends StatefulWidget {
     super.key,
     this.subjectId,
     this.clock = DateTime.now,
-    this.newCardsPerDay = defaultNewCardsPerDay,
   });
 
   /// Subject to review, or null for all subjects.
@@ -42,9 +41,6 @@ class ReviewSessionScreen extends StatefulWidget {
 
   /// Clock passed to [ReviewSessionViewModel] (defaults to [DateTime.now]).
   final DateTime Function() clock;
-
-  /// Daily cap on newly introduced cards (defaults to 20).
-  final int newCardsPerDay;
 
   @override
   State<ReviewSessionScreen> createState() => _ReviewSessionScreenState();
@@ -64,9 +60,9 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     _viewModel = ReviewSessionViewModel(
       context.read<CardRepository>(),
       context.read<Scheduler>(),
+      context.read<SettingsRepository>(),
       subjectId: widget.subjectId,
       clock: widget.clock,
-      newCardsPerDay: widget.newCardsPerDay,
     );
   }
 

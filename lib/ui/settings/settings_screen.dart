@@ -1,18 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../app_version.dart';
 import '../../data/repositories/ai_repository.dart';
+import '../../data/repositories/generation_repository.dart';
+import '../../data/repositories/settings_repository.dart';
+import '../../domain/generation/ai_cost.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/design/tab_scroll_scaffold.dart';
 import '../core/snack_bars.dart';
+import '../generation/usage_text.dart';
 import 'api_key_dialog.dart';
 import 'backup_rows.dart';
+import 'new_cards_dialog.dart';
 import 'settings_view_model.dart';
 
-/// Settings tab: the Claude API key, the AI used (debug mode) and the backups.
+/// Settings tab: the Claude API key, the AI used (debug mode), the money spent,
+/// the new cards per day, the backups and the version of the app.
 ///
 /// Follows template A ("Onglet") in DESIGN.md: split giant word ("Ré|glages")
 /// on [AppColors.page], followed by a continuous [AppColors.paper] zone of
@@ -32,7 +39,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _viewModel = SettingsViewModel(context.read<AiRepository>());
+    _viewModel = SettingsViewModel(
+      context.read<AiRepository>(),
+      context.read<SettingsRepository>(),
+      context.read<GenerationRepository>(),
+    );
   }
 
   @override
@@ -73,6 +84,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final error = await _viewModel.deleteKey();
     if (error != null) showMessage(messenger, error);
   }
+
+  Future<void> _editNewCards() => showDialog<void>(
+    context: context,
+    builder: (context) => NewCardsDialog(
+      initialValue: _viewModel.newCardsPerDay,
+      onConfirm: _viewModel.setNewCardsPerDay,
+    ),
+  );
 
   Future<void> _chooseAi(bool useRealAi) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -202,8 +221,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: Switch(value: _viewModel.usesRealAi, onChanged: _chooseAi),
           showBottomHairline: true,
         ),
+      ReadingRow(
+        leading: const Icon(Icons.payments_outlined),
+        title: 'Dépenses IA',
+        subtitle: _spendingText(),
+        subtitleColor: _viewModel.hasExpensesError ? colors.error : null,
+        backgroundColor: colors.paper,
+        showBottomHairline: true,
+      ),
+      ReadingRow(
+        leading: const Icon(Icons.style_outlined),
+        title: 'Nouvelles fiches par jour',
+        subtitle: '${_viewModel.newCardsPerDay} au maximum',
+        onTap: _editNewCards,
+        backgroundColor: colors.paper,
+        showBottomHairline: true,
+      ),
       const BackupRows(),
+      ReadingRow(
+        leading: const Icon(Icons.info_outline),
+        title: 'Version de l’app',
+        subtitle: appVersion,
+        backgroundColor: colors.paper,
+      ),
     ];
+  }
+
+  String _spendingText() {
+    if (_viewModel.hasExpensesError) return 'Impossible de lire les dépenses.';
+    final spending = _viewModel.spending;
+    if (spending == null) return 'Calcul en cours...';
+    String amount(Spending spending) => spending.isComplete
+        ? costText(spending.dollars)
+        : 'au moins ${costText(spending.dollars)}';
+    return 'Ce mois-ci : ${amount(spending.month)}\n'
+        'Total : ${amount(spending.total)}\n'
+        'Estimation hors taxes, sans les tests de la clé.';
   }
 
   /// On wide windows (>= 1000 dp), keeps the list capped at 680 dp aligned on

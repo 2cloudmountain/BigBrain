@@ -171,7 +171,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600 (`ExpandableSubjectBand`).
 
-**Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes. Une icône au début est centrée dans une colonne de 40, comme les cercles d'état. Si la ligne ouvre un autre écran, elle finit par un chevron (`ReadingRow`).
+**Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes. Une icône au début est centrée dans une colonne de 40, comme les cercles d'état. Si la ligne ouvre un autre écran, elle finit par un chevron, ou par le menu « Options » si elle en a un (`ReadingRow`).
 
 **Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. Si un mot ne tient pas à côté du cercle (grande police), le cercle et la flèche passent au-dessus et le texte prend toute la largeur. C'est aussi l'indicateur de chargement de toute l'app.
 
@@ -183,7 +183,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Boîte de choix** : boîte de dialogue où l'on choisit une action parmi deux ou trois. Titre, puis une ligne de lecture par choix (icône, nom, explication), collées aux bords et séparées par un filet, puis Annuler en texte seul en bas à droite. Marge de 20 pour aligner le titre sur les lignes. Toucher une ligne suffit : pas de bouton de confirmation.
 
-**Message temporaire** : rectangle `action` pleine largeur, texte `onAction` 16, action en `coral` (en mode sombre : `onAction`, graisse 600), au-dessus des blocs du bas.
+**Message temporaire** : rectangle `action` pleine largeur, texte `onAction` 16, action en `strong` et en `coral` (en mode sombre : `onAction`, graisse 600), au-dessus des blocs du bas.
 
 **Interrupteur** : piste `ink` et bouton `paper` quand il est actif ; piste `ink` à 25 % sinon.
 
@@ -202,6 +202,10 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 **Étapes d'un traitement** : une ligne d'état par étape. Faite : disque `ink` avec une coche. En cours : anneau. À venir : cercle vide, trait 2, `ink` à 30 %. Échec : disque `ink` avec point d'exclamation, texte `error` (`StepLine`).
 
 **Onglet qui défile** : `TabScrollScaffold` gère le mot géant, la petite barre et le bloc d'action du bas. Tout nouvel onglet l'utilise.
+
+**En-tête et contenu** : `HeaderLayout` pose l'en-tête coloré au-dessus d'un contenu qui défile seul, comme une fiche (gabarits B et D). Dans une fenêtre basse, l'en-tête défile d'abord ; sur grand écran, il devient la colonne de gauche.
+
+**Note d'en-tête** : texte court en `strong`, `onFlat`, dans la ligne du haut de l'en-tête (« 3 restantes »). Une seule ligne, qui rétrécit si la place manque (`HeaderNote`).
 
 **Très grands titres** : si le mot le plus long ne tient pas, le titre rétrécit (`fitLongestWord`), il n'est jamais coupé au milieu d'un mot.
 

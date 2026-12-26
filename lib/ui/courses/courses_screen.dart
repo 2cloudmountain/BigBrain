@@ -14,7 +14,11 @@ import '../core/design/colored_header.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
+import '../core/snack_bars.dart';
 import 'courses_view_model.dart';
+
+/// Choices of the menu of a course.
+enum _CourseAction { delete }
 
 /// Courses of one subject (opened by tapping a subject).
 ///
@@ -181,12 +185,59 @@ class _CoursesScreenState extends State<CoursesScreen> {
   Widget _buildCourseRow(Course course) {
     return ReadingRow(
       title: course.title,
-      trailing: const Icon(Icons.chevron_right),
+      trailing: _buildOptionsMenu(course),
       backgroundColor: AppColors.of(context).paper,
       showBottomHairline: true,
       // go (not push), as for the subjects: the reader is a sub-route.
       onTap: () => context.go(Routes.courseReader(widget.subjectId, course.id)),
     );
+  }
+
+  Widget _buildOptionsMenu(Course course) {
+    return PopupMenuButton<_CourseAction>(
+      tooltip: 'Options',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (action) {
+        switch (action) {
+          case _CourseAction.delete:
+            _deleteCourse(course);
+        }
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: _CourseAction.delete, child: Text('Supprimer')),
+      ],
+    );
+  }
+
+  /// Asks for confirmation, then deletes.
+  Future<void> _deleteCourse(Course course) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        // The title contains the one of the course, which can be long.
+        scrollable: true,
+        title: Text('Supprimer «\u00A0${course.title}\u00A0»\u00A0?'),
+        content: const Text(
+          'Ses fiches et leur historique de révision seront supprimés aussi. '
+          'Cette action est définitive.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    // null when the dialog is closed by tapping outside it.
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await _viewModel.deleteCourse(course);
+    if (error != null) showMessage(messenger, error);
   }
 
   Widget _buildEmptyMessage(BuildContext context) {

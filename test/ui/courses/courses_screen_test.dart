@@ -58,6 +58,39 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('deletes a course only after confirmation', (tester) async {
+    // Small phone, very large text.
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = TestApp();
+    final subjectId = await app.subjects.addSubject('Analyse');
+    await app.addCourse(subjectId, 'Suites', count: 2);
+    await app.open(tester, Routes.subjectCourses(subjectId));
+
+    Future<void> chooseDelete() async {
+      await tester.tap(find.byTooltip('Options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+    }
+
+    await chooseDelete();
+    expect(find.textContaining('Cette action est définitive'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('Suites'), findsOneWidget);
+
+    await chooseDelete();
+    await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun cours dans cette matière.'), findsOneWidget);
+    expect(await app.db.select(app.db.cards).get(), isEmpty);
+    await app.close(tester);
+  });
+
   testWidgets('empty state keeps subject header and shows message on paper', (
     tester,
   ) async {

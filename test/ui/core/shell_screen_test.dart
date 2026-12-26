@@ -1,5 +1,6 @@
 import 'package:big_brain/app.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
@@ -183,8 +184,11 @@ void main() {
     addTearDown(testRouter.dispose);
 
     await tester.pumpWidget(
-      Provider<CardRepository>.value(
-        value: cards,
+      MultiProvider(
+        providers: [
+          Provider<CardRepository>.value(value: cards),
+          Provider<SettingsRepository>.value(value: SettingsRepository(db)),
+        ],
         child: MaterialApp.router(theme: lightTheme, routerConfig: testRouter),
       ),
     );

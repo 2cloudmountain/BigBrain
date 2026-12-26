@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
@@ -33,11 +34,19 @@ class _FailingReviewCountRepository extends CardRepository {
   }
 }
 
+/// The count is asked for once the daily limit has been read.
+Future<void> _waitForLimit(_FailingReviewCountRepository repo) async {
+  while (repo.receivedLimit == null) {
+    await pumpEventQueue();
+  }
+}
+
 void main() {
   late AppDatabase db;
   late SubjectRepository subjects;
   late CourseRepository courses;
   late CardRepository cards;
+  late SettingsRepository settings;
   late int courseId;
 
   setUp(() async {
@@ -45,6 +54,7 @@ void main() {
     subjects = SubjectRepository(db);
     courses = CourseRepository(db);
     cards = CardRepository(db);
+    settings = SettingsRepository(db);
 
     final subjectId = await subjects.addSubject('Algèbre');
     courseId = await courses.addCourse(
@@ -66,7 +76,7 @@ void main() {
       CardDraft(type: CardType.memorize, context: 'G', front: 'Q2', back: 'A2'),
     ]);
 
-    final vm = ShellViewModel(cards, clock: () => now);
+    final vm = ShellViewModel(cards, settings, clock: () => now);
     await changeUntil(vm, () => vm.reviewCount == 2);
 
     // Answering Q1 (due tomorrow) lowers the badge count to 1.
@@ -102,7 +112,7 @@ void main() {
     'hides badge without crashing when watchReviewCount emits an error',
     () async {
       final repo = _FailingReviewCountRepository(db);
-      final vm = ShellViewModel(repo);
+      final vm = ShellViewModel(repo, settings);
 
       repo.controller.add(4);
       await changeUntil(vm, () => vm.reviewCount == 4);
@@ -115,17 +125,29 @@ void main() {
     },
   );
 
-  test('uses the daily limit it was given', () {
-    final repo = _FailingReviewCountRepository(db);
-    final vm = ShellViewModel(repo, newCardsPerDay: 7);
-    expect(repo.receivedLimit, 7);
+  test('uses the daily limit of the settings, and follows it', () async {
+    await cards.addCards(courseId, [
+      for (var i = 0; i < 5; i++)
+        CardDraft(
+          type: CardType.memorize,
+          context: '',
+          front: 'Q$i',
+          back: 'A$i',
+        ),
+    ]);
+    await settings.setNewCardsPerDay(3);
+    final vm = ShellViewModel(cards, settings);
+    await changeUntil(vm, () => vm.reviewCount == 3);
+    await settings.setNewCardsPerDay(4);
+    await changeUntil(vm, () => vm.reviewCount == 4);
     vm.dispose();
   });
 
   test('stops listening to the count of the day before', () async {
     var now = DateTime(2026, 12, 21, 10);
     final repo = _FailingReviewCountRepository(db);
-    final vm = ShellViewModel(repo, clock: () => now);
+    final vm = ShellViewModel(repo, settings, clock: () => now);
+    await _waitForLimit(repo);
     expect(repo.controller.hasListener, isTrue);
 
     final yesterday = repo.controller;

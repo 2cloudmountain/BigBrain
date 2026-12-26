@@ -91,6 +91,20 @@ class CoursesViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Deletes a course, with its cards and their history (cascade).
+  /// The screen asks for confirmation BEFORE calling this method.
+  /// Returns null if it worked, otherwise the message to show. The Stream then
+  /// brings the list without this course.
+  Future<String?> deleteCourse(Course course) async {
+    try {
+      await _courseRepository.deleteCourse(course.id);
+      return null;
+    } catch (error) {
+      debugPrint('CoursesViewModel.deleteCourse: $error');
+      return 'Impossible de supprimer le cours.';
+    }
+  }
+
   /// Called when the screen disappears for good. Cancels the subscription,
   /// otherwise the Stream would keep calling _onCourses on a disposed
   /// ViewModel.

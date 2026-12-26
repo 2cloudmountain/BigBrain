@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/core/ai_error_message.dart';
 import 'package:big_brain/ui/core/design/action_block.dart';
 import 'package:big_brain/ui/core/design/app_sizes.dart';
 import 'package:big_brain/ui/core/design/art_panel.dart';
@@ -123,7 +124,10 @@ void main() {
     unawaited(app.generator.run(id));
     await app.open(tester, Routes.generation(id));
     // 2000 x 2 $ + 3000 x 10 $, per million.
-    expect(find.textContaining('0,034 \$', skipOffstage: false), findsWidgets);
+    expect(
+      find.textContaining('0,034\u00A0\$', skipOffstage: false),
+      findsWidgets,
+    );
     await tester.scrollUntilVisible(
       find.textContaining('Total'),
       200,
@@ -141,6 +145,31 @@ void main() {
     expect(find.byType(PosterMessage), findsOneWidget);
     expect(find.byType(ArtFrieze), findsOneWidget);
     await app.close(tester);
+  });
+
+  testWidgets('a course that cannot be read: an error, not an endless wait', (
+    tester,
+  ) async {
+    final app = TestApp();
+    final id = await addGeneration(app);
+    unawaited(app.generator.run(id));
+    await app.open(tester, Routes.settings);
+    await tester.pumpAndSettle();
+    await app.db.customStatement(
+      "UPDATE generations SET cards_json = 'broken'",
+    );
+    router.go(Routes.generation(id));
+    await tester.pumpAndSettle();
+    expect(find.text('Impossible de lire ce cours.'), findsOneWidget);
+    await app.close(tester);
+  });
+
+  test('an unexpected error shows no technical text', () {
+    final message = aiErrorMessage(
+      const AiException(AiErrorKind.unexpected, 'SqliteException'),
+    );
+    expect(message, isNot(contains('Sqlite')));
+    expect(message, contains('Réessayez'));
   });
 
   testWidgets('wide window uses 380 dp left header column with subject art', (

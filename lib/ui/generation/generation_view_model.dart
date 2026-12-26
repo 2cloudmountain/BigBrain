@@ -41,6 +41,7 @@ class GenerationViewModel extends ChangeNotifier {
 
   Generation? _generation;
   bool _isLoading = true;
+  bool _hasError = false;
   Course? _course;
   int _ignoredFixes = 0;
   int _cardCount = 0;
@@ -49,7 +50,10 @@ class GenerationViewModel extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
 
-  /// null if it was deleted (or could not be read).
+  /// True if the generation, or the course it created, could not be read.
+  bool get hasError => _hasError;
+
+  /// null if it was deleted (or could not be read: see [hasError]).
   Generation? get generation => _generation;
 
   /// The course created, null until the end.
@@ -87,6 +91,7 @@ class GenerationViewModel extends ChangeNotifier {
   Future<void> _onGeneration(Generation? generation) async {
     _generation = generation;
     _isLoading = false;
+    _hasError = false;
     notifyListeners();
     final courseId = generation?.courseId;
     if (generation == null || courseId == null || _course != null) return;
@@ -103,15 +108,19 @@ class GenerationViewModel extends ChangeNotifier {
       _course = course;
       notifyListeners();
     } catch (error) {
-      // Course deleted at the same moment: the Stream will say so.
       debugPrint('GenerationViewModel: $error');
+      // Course deleted at the same moment: the Stream says so, before or
+      // after this error.
+      if (_isDisposed || _generation == null) return;
+      _hasError = true;
+      notifyListeners();
     }
   }
 
   void _onError(Object error) {
     debugPrint('GenerationViewModel: $error');
-    _generation = null;
     _isLoading = false;
+    _hasError = true;
     notifyListeners();
   }
 

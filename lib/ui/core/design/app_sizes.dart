@@ -21,8 +21,6 @@ abstract final class AppSizes {
   static const double dialogPadding = 24;
 
   // Shape and borders (sections 4, 7, 8).
-  static const double radiusZero = 0;
-  static const double radiusPill = 999;
   static const double hairline = 1;
   static const double fieldUnderline = 2;
   static const double fieldUnderlineFocused = 4;

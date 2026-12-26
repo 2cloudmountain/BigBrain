@@ -25,8 +25,10 @@ String aiErrorMessage(AiException error) => switch (error.kind) {
     'L’IA a répondu dans un format illisible. Réessayez.',
   AiErrorKind.missingFiles =>
     'Les pages envoyées sont introuvables. Recommencez avec un nouvel envoi.',
-  // The detail helps to understand a case that was not planned.
+  AiErrorKind.notSaved =>
+    'Le cours n’a pas pu être enregistré sur le téléphone. '
+        'Vérifiez l’espace libre, puis réessayez.',
+  // The detail is technical and in English: it stays in the database.
   AiErrorKind.unexpected =>
-    'Réponse inattendue de l’IA'
-        '${error.detail == null ? '' : ' (${error.detail})'}.',
+    'Une erreur inattendue s’est produite. Réessayez plus tard.',
 };
