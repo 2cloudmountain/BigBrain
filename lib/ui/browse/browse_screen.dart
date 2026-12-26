@@ -6,6 +6,12 @@ import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/card.dart' as model;
 import '../core/card_options_menu.dart';
+import '../core/design/flat_icon_button.dart';
+import '../core/design/header_layout.dart';
+import '../core/design/header_note.dart';
+import '../core/design/message_top_bar.dart';
+import '../core/design/poster_message.dart';
+import '../core/design/status_line.dart';
 import '../core/flash_card.dart';
 import '../core/snack_bars.dart';
 import 'browse_view_model.dart';
@@ -32,8 +38,16 @@ class BrowseScreen extends StatefulWidget {
 }
 
 class _BrowseScreenState extends State<BrowseScreen> {
+  /// Art of a single course: this screen does not know its subject.
+  static const int _courseArtIndex = 2;
+
   late final BrowseViewModel _viewModel;
   final PageController _pageController = PageController();
+
+  /// Keeps the current page and the side of its card when the layout changes
+  /// (phone turned, window resized).
+  final GlobalKey _pagesKey = GlobalKey();
+
   int _currentPage = 0;
 
   /// Id of the card on screen, to find it again when the list changes.
@@ -132,77 +146,82 @@ class _BrowseScreenState extends State<BrowseScreen> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _viewModel,
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: Text(_viewModel.title ?? 'Fiches'),
-          actions: [
-            IconButton(
-              onPressed: _viewModel.cards.isEmpty ? null : _toggleShuffle,
-              icon: Icon(
-                _viewModel.isShuffled ? Icons.shuffle_on : Icons.shuffle,
-              ),
-              tooltip: _viewModel.isShuffled
-                  ? "Remettre dans l'ordre"
-                  : 'Mélanger',
-            ),
-          ],
-        ),
-        // In landscape, keeps the cards away from the navigation bar and the
-        // camera, which are on the sides.
-        body: SafeArea(top: false, bottom: false, child: _buildBody()),
-      ),
+      builder: (context, _) => _buildScreen(),
     );
   }
 
   /// One of the 4 states: loading, error, empty, cards PageView.
-  Widget _buildBody() {
-    if (_viewModel.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_viewModel.hasError) {
-      return const Center(child: Text('Impossible de lire les fiches.'));
-    }
+  Widget _buildScreen() {
+    final title = _viewModel.title ?? 'Fiches';
     final cards = _viewModel.cards;
-    if (cards.isEmpty) {
-      return const Center(child: Text("Aucune fiche pour l'instant."));
-    }
-    final page = _currentPage.clamp(0, cards.length - 1);
-    return Column(
-      children: [
-        Expanded(
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: cards.length,
-            onPageChanged: (index) => setState(() => _setPage(index)),
-            itemBuilder: (context, index) {
-              final card = cards[index];
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                // Keyed by card id so each card keeps its own state while
-                // swiping and resets cleanly when another card takes its slot.
-                child: FlashCard(
-                  key: ValueKey(card.id),
-                  card: card,
-                  menu: CardOptionsMenu(
-                    isSuspended: card.suspended,
-                    onToggleSuspended: () => _toggleSuspended(card),
-                    onDelete: () => _deleteCard(card),
-                  ),
-                ),
-              );
-            },
+    final shuffleIcon = _viewModel.isShuffled
+        ? Icons.shuffle_on
+        : Icons.shuffle;
+    final shuffleTooltip = _viewModel.isShuffled
+        ? "Remettre dans l'ordre"
+        : 'Mélanger';
+    final onShuffle = cards.isEmpty ? null : _toggleShuffle;
+
+    if (!_viewModel.isLoading && (_viewModel.hasError || cards.isEmpty)) {
+      return Scaffold(
+        body: PosterMessage(
+          shrinksInLowWindow: true,
+          message: _viewModel.hasError
+              ? 'Impossible de lire les fiches.'
+              : "Aucune fiche pour l'instant.",
+          artIndices: _viewModel.hasError ? const [0, 1] : const [2, 3],
+          topTrailing: MessageTopBar(
+            title: title,
+            actions: [
+              IconButton(
+                onPressed: onShuffle,
+                icon: Icon(shuffleIcon),
+                tooltip: shuffleTooltip,
+              ),
+            ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          child: Text(
-            '${page + 1} / ${cards.length}',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
+      );
+    }
+
+    final page = cards.isEmpty ? 0 : _currentPage.clamp(0, cards.length - 1);
+    return HeaderLayout(
+      title: title,
+      artIndex: widget.subjectId ?? _courseArtIndex,
+      actions: [
+        if (cards.isNotEmpty) HeaderNote('${page + 1} / ${cards.length}'),
+        FlatIconButton(
+          onPressed: onShuffle,
+          icon: shuffleIcon,
+          tooltip: shuffleTooltip,
         ),
       ],
+      child: _viewModel.isLoading
+          ? const Center(child: StatusRing())
+          : _buildPages(cards),
+    );
+  }
+
+  Widget _buildPages(List<model.Card> cards) {
+    return PageView.builder(
+      key: _pagesKey,
+      controller: _pageController,
+      itemCount: cards.length,
+      onPageChanged: (index) => setState(() => _setPage(index)),
+      itemBuilder: (context, index) {
+        final card = cards[index];
+        // Keyed by card id so each card keeps its own state while swiping and
+        // resets cleanly when another card takes its slot.
+        return FlashCard(
+          key: ValueKey(card.id),
+          card: card,
+          menu: CardOptionsMenu(
+            isSuspended: card.suspended,
+            onToggleSuspended: () => _toggleSuspended(card),
+            onDelete: () => _deleteCard(card),
+          ),
+        );
+      },
     );
   }
 }

@@ -87,6 +87,15 @@ abstract final class AppText {
     letterSpacing: 0,
   );
 
+  /// Question and answer of a card (21 / 1.55, w400, 0).
+  static const TextStyle reading = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 21,
+    height: 1.55,
+    fontWeight: FontWeight.w400,
+    letterSpacing: 0,
+  );
+
   /// Course text and explanations (17 / 1.5, w400, 0).
   static const TextStyle body = TextStyle(
     fontFamily: fontFamily,
@@ -100,6 +109,15 @@ abstract final class AppText {
   static const TextStyle strong = TextStyle(
     fontFamily: fontFamily,
     fontSize: 18,
+    height: 1.25,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0,
+  );
+
+  /// Name of a rating block (DESIGN.md section 7: 17, w600).
+  static const TextStyle gradeLabel = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 17,
     height: 1.25,
     fontWeight: FontWeight.w600,
     letterSpacing: 0,

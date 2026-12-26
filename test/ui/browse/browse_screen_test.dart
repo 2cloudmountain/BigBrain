@@ -14,6 +14,7 @@ import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/core/design/colored_header.dart';
 
 import '../../helpers/test_app.dart';
 
@@ -78,7 +79,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byType(AppBar),
+          of: find.byType(ColoredHeader),
           matching: find.text('Groupes'),
         ),
         findsOneWidget,
