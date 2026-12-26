@@ -11,30 +11,31 @@ void main() {
   Future<http.Response> server(http.Request _) async =>
       http.Response(claudeStream(['real']), 200);
 
-  test('the fake AI by default, the real one if chosen', () async {
+  test('the real AI by default, the fake one if chosen', () async {
     final ai = testAiRepository(
       onSend: server,
       saved: {'claude_api_key': testKey},
     );
-    expect(await ai.getProvider(), AiProvider.fake);
-    expect((await ai.ask(request)).model, 'fake');
-
-    await ai.setProvider(AiProvider.claude);
+    expect(await ai.getProvider(), AiProvider.claude);
     expect((await ai.ask(request)).text, 'real');
+
+    await ai.setProvider(AiProvider.fake);
+    expect((await ai.ask(request)).model, 'fake');
   });
 
   test('outside debug mode, a choice saved earlier is ignored', () async {
     final ai = testAiRepository(
-      saved: {'claude_api_key': testKey, 'ai_provider': 'claude'},
+      onSend: server,
+      saved: {'claude_api_key': testKey, 'ai_provider': 'fake'},
       canChooseProvider: false,
     );
-    expect(await ai.getProvider(), AiProvider.fake);
-    expect((await ai.ask(request)).model, 'fake');
+    expect(await ai.getProvider(), AiProvider.claude);
+    expect((await ai.ask(request)).text, 'real');
   });
 
   test('an unknown saved provider falls back to the default', () async {
     final ai = testAiRepository(saved: {'ai_provider': 'other'});
-    expect(await ai.getProvider(), AiProvider.fake);
+    expect(await ai.getProvider(), AiProvider.claude);
   });
 
   test('the key: saved without spaces around, shown by its end', () async {

@@ -92,10 +92,10 @@ void main() {
     final app = TestApp();
     await app.open(tester, Routes.settings);
     bool isOn() => tester.widget<Switch>(find.byType(Switch)).value;
-    expect(isOn(), isFalse);
+    expect(isOn(), isTrue);
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
-    expect(isOn(), isTrue);
+    expect(isOn(), isFalse);
     await app.close(tester);
 
     final release = TestApp(ai: testAiRepository(canChooseProvider: false));

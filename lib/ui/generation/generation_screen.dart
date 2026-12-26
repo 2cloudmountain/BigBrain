@@ -11,6 +11,7 @@ import '../core/ai_error_message.dart';
 import '../core/snack_bars.dart';
 import 'generation_step_label.dart';
 import 'generation_view_model.dart';
+import 'usage_text.dart';
 
 /// Progress of the writing of a course, then its title.
 class GenerationScreen extends StatefulWidget {
@@ -122,12 +123,22 @@ class _GenerationScreenState extends State<GenerationScreen> {
     }
     final error = generation.error;
     final course = _viewModel.course;
+    final total = _viewModel.totalUsage;
     final colors = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         for (final step in GenerationStep.values)
           if (step != GenerationStep.done) _buildStep(step),
+        if (total != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Total : ${durationText(total.duration)}, '
+              '${costText(total.cost)} (${generation.inputTokens} tokens lus, '
+              '${generation.outputTokens} écrits)',
+            ),
+          ),
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -166,6 +177,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
   Widget _buildStep(GenerationStep step) {
     final colors = Theme.of(context).colorScheme;
     final status = _viewModel.statusOf(step);
+    final usage = _viewModel.usageOf(step);
     return ListTile(
       leading: switch (status) {
         StepStatus.waiting => const Icon(Icons.radio_button_unchecked),
@@ -183,6 +195,12 @@ class _GenerationScreenState extends State<GenerationScreen> {
         StepStatus.done => 'Fait',
         StepStatus.failed => 'Arrêté par une erreur',
       }),
+      trailing: usage == null
+          ? null
+          : Text(
+              '${durationText(usage.duration)}\n${costText(usage.cost)}',
+              textAlign: TextAlign.end,
+            ),
     );
   }
 

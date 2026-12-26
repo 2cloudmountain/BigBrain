@@ -1839,6 +1839,16 @@ class $GenerationsTable extends Generations
     defaultValue: const Constant(0),
   );
   @override
+  late final GeneratedColumnWithTypeConverter<List<AiCall>, String> calls =
+      GeneratedColumn<String>(
+        'calls',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<AiCall>>($GenerationsTable.$convertercalls);
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     subjectId,
@@ -1852,6 +1862,7 @@ class $GenerationsTable extends Generations
     errorDetail,
     inputTokens,
     outputTokens,
+    calls,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1996,6 +2007,12 @@ class $GenerationsTable extends Generations
         DriftSqlType.int,
         data['${effectivePrefix}output_tokens'],
       )!,
+      calls: $GenerationsTable.$convertercalls.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}calls'],
+        )!,
+      ),
     );
   }
 
@@ -2010,6 +2027,8 @@ class $GenerationsTable extends Generations
       const EnumNameConverter<AiErrorKind>(AiErrorKind.values);
   static JsonTypeConverter2<AiErrorKind?, String?, String?>
   $convertererrorKindn = JsonTypeConverter2.asNullable($convertererrorKind);
+  static TypeConverter<List<AiCall>, String> $convertercalls =
+      const AiCallListConverter();
 }
 
 class GenerationRow extends DataClass implements Insertable<GenerationRow> {
@@ -2044,6 +2063,9 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
   /// Total of all the calls, failed answers included when they are known.
   final int inputTokens;
   final int outputTokens;
+
+  /// The detail of these calls: model, tokens and duration of each one.
+  final List<AiCall> calls;
   const GenerationRow({
     required this.id,
     required this.subjectId,
@@ -2057,6 +2079,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     this.errorDetail,
     required this.inputTokens,
     required this.outputTokens,
+    required this.calls,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2091,6 +2114,11 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     }
     map['input_tokens'] = Variable<int>(inputTokens);
     map['output_tokens'] = Variable<int>(outputTokens);
+    {
+      map['calls'] = Variable<String>(
+        $GenerationsTable.$convertercalls.toSql(calls),
+      );
+    }
     return map;
   }
 
@@ -2120,6 +2148,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
           : Value(errorDetail),
       inputTokens: Value(inputTokens),
       outputTokens: Value(outputTokens),
+      calls: Value(calls),
     );
   }
 
@@ -2143,6 +2172,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
       errorDetail: serializer.fromJson<String?>(json['errorDetail']),
       inputTokens: serializer.fromJson<int>(json['inputTokens']),
       outputTokens: serializer.fromJson<int>(json['outputTokens']),
+      calls: serializer.fromJson<List<AiCall>>(json['calls']),
     );
   }
   @override
@@ -2163,6 +2193,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
       'errorDetail': serializer.toJson<String?>(errorDetail),
       'inputTokens': serializer.toJson<int>(inputTokens),
       'outputTokens': serializer.toJson<int>(outputTokens),
+      'calls': serializer.toJson<List<AiCall>>(calls),
     };
   }
 
@@ -2179,6 +2210,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     Value<String?> errorDetail = const Value.absent(),
     int? inputTokens,
     int? outputTokens,
+    List<AiCall>? calls,
   }) => GenerationRow(
     id: id ?? this.id,
     subjectId: subjectId ?? this.subjectId,
@@ -2192,6 +2224,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     errorDetail: errorDetail.present ? errorDetail.value : this.errorDetail,
     inputTokens: inputTokens ?? this.inputTokens,
     outputTokens: outputTokens ?? this.outputTokens,
+    calls: calls ?? this.calls,
   );
   GenerationRow copyWithCompanion(GenerationsCompanion data) {
     return GenerationRow(
@@ -2215,6 +2248,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
       outputTokens: data.outputTokens.present
           ? data.outputTokens.value
           : this.outputTokens,
+      calls: data.calls.present ? data.calls.value : this.calls,
     );
   }
 
@@ -2232,7 +2266,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
           ..write('errorKind: $errorKind, ')
           ..write('errorDetail: $errorDetail, ')
           ..write('inputTokens: $inputTokens, ')
-          ..write('outputTokens: $outputTokens')
+          ..write('outputTokens: $outputTokens, ')
+          ..write('calls: $calls')
           ..write(')'))
         .toString();
   }
@@ -2251,6 +2286,7 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     errorDetail,
     inputTokens,
     outputTokens,
+    calls,
   );
   @override
   bool operator ==(Object other) =>
@@ -2267,7 +2303,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
           other.errorKind == this.errorKind &&
           other.errorDetail == this.errorDetail &&
           other.inputTokens == this.inputTokens &&
-          other.outputTokens == this.outputTokens);
+          other.outputTokens == this.outputTokens &&
+          other.calls == this.calls);
 }
 
 class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
@@ -2283,6 +2320,7 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
   final Value<String?> errorDetail;
   final Value<int> inputTokens;
   final Value<int> outputTokens;
+  final Value<List<AiCall>> calls;
   const GenerationsCompanion({
     this.id = const Value.absent(),
     this.subjectId = const Value.absent(),
@@ -2296,6 +2334,7 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     this.errorDetail = const Value.absent(),
     this.inputTokens = const Value.absent(),
     this.outputTokens = const Value.absent(),
+    this.calls = const Value.absent(),
   });
   GenerationsCompanion.insert({
     this.id = const Value.absent(),
@@ -2310,6 +2349,7 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     this.errorDetail = const Value.absent(),
     this.inputTokens = const Value.absent(),
     this.outputTokens = const Value.absent(),
+    this.calls = const Value.absent(),
   }) : subjectId = Value(subjectId),
        files = Value(files),
        createdAt = Value(createdAt);
@@ -2326,6 +2366,7 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     Expression<String>? errorDetail,
     Expression<int>? inputTokens,
     Expression<int>? outputTokens,
+    Expression<String>? calls,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2340,6 +2381,7 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
       if (errorDetail != null) 'error_detail': errorDetail,
       if (inputTokens != null) 'input_tokens': inputTokens,
       if (outputTokens != null) 'output_tokens': outputTokens,
+      if (calls != null) 'calls': calls,
     });
   }
 
@@ -2356,6 +2398,7 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     Value<String?>? errorDetail,
     Value<int>? inputTokens,
     Value<int>? outputTokens,
+    Value<List<AiCall>>? calls,
   }) {
     return GenerationsCompanion(
       id: id ?? this.id,
@@ -2370,6 +2413,7 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
       errorDetail: errorDetail ?? this.errorDetail,
       inputTokens: inputTokens ?? this.inputTokens,
       outputTokens: outputTokens ?? this.outputTokens,
+      calls: calls ?? this.calls,
     );
   }
 
@@ -2416,6 +2460,11 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     if (outputTokens.present) {
       map['output_tokens'] = Variable<int>(outputTokens.value);
     }
+    if (calls.present) {
+      map['calls'] = Variable<String>(
+        $GenerationsTable.$convertercalls.toSql(calls.value),
+      );
+    }
     return map;
   }
 
@@ -2433,7 +2482,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
           ..write('errorKind: $errorKind, ')
           ..write('errorDetail: $errorDetail, ')
           ..write('inputTokens: $inputTokens, ')
-          ..write('outputTokens: $outputTokens')
+          ..write('outputTokens: $outputTokens, ')
+          ..write('calls: $calls')
           ..write(')'))
         .toString();
   }
@@ -4227,6 +4277,7 @@ typedef $$GenerationsTableCreateCompanionBuilder =
       Value<String?> errorDetail,
       Value<int> inputTokens,
       Value<int> outputTokens,
+      Value<List<AiCall>> calls,
     });
 typedef $$GenerationsTableUpdateCompanionBuilder =
     GenerationsCompanion Function({
@@ -4242,6 +4293,7 @@ typedef $$GenerationsTableUpdateCompanionBuilder =
       Value<String?> errorDetail,
       Value<int> inputTokens,
       Value<int> outputTokens,
+      Value<List<AiCall>> calls,
     });
 
 final class $$GenerationsTableReferences
@@ -4342,6 +4394,12 @@ class $$GenerationsTableFilterComposer
   ColumnFilters<int> get outputTokens => $composableBuilder(
     column: $table.outputTokens,
     builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<AiCall>, List<AiCall>, String>
+  get calls => $composableBuilder(
+    column: $table.calls,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
   $$SubjectsTableFilterComposer get subjectId {
@@ -4450,6 +4508,11 @@ class $$GenerationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get calls => $composableBuilder(
+    column: $table.calls,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SubjectsTableOrderingComposer get subjectId {
     final $$SubjectsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4544,6 +4607,9 @@ class $$GenerationsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumnWithTypeConverter<List<AiCall>, String> get calls =>
+      $composableBuilder(column: $table.calls, builder: (column) => column);
+
   $$SubjectsTableAnnotationComposer get subjectId {
     final $$SubjectsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -4631,6 +4697,7 @@ class $$GenerationsTableTableManager
                 Value<String?> errorDetail = const Value.absent(),
                 Value<int> inputTokens = const Value.absent(),
                 Value<int> outputTokens = const Value.absent(),
+                Value<List<AiCall>> calls = const Value.absent(),
               }) => GenerationsCompanion(
                 id: id,
                 subjectId: subjectId,
@@ -4644,6 +4711,7 @@ class $$GenerationsTableTableManager
                 errorDetail: errorDetail,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
+                calls: calls,
               ),
           createCompanionCallback:
               ({
@@ -4659,6 +4727,7 @@ class $$GenerationsTableTableManager
                 Value<String?> errorDetail = const Value.absent(),
                 Value<int> inputTokens = const Value.absent(),
                 Value<int> outputTokens = const Value.absent(),
+                Value<List<AiCall>> calls = const Value.absent(),
               }) => GenerationsCompanion.insert(
                 id: id,
                 subjectId: subjectId,
@@ -4672,6 +4741,7 @@ class $$GenerationsTableTableManager
                 errorDetail: errorDetail,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
+                calls: calls,
               ),
           withReferenceMapper: (p0) => p0
               .map(

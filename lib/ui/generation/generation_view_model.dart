@@ -5,11 +5,16 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/generation_repository.dart';
 import '../../domain/generation/ai_answers.dart';
+import '../../domain/generation/ai_cost.dart';
+import '../../domain/models/ai_call.dart';
 import '../../domain/models/course.dart';
 import '../../domain/models/generation.dart';
 import '../../domain/use_cases/course_generator.dart';
 
 enum StepStatus { waiting, running, done, failed }
+
+/// Time and money spent. cost: in dollars, null if unknown.
+typedef Usage = ({Duration duration, double? cost});
 
 /// ViewModel of the progress screen of one generation.
 ///
@@ -65,6 +70,19 @@ class GenerationViewModel extends ChangeNotifier {
     if (step != next) return StepStatus.waiting;
     return generation.error == null ? StepStatus.running : StepStatus.failed;
   }
+
+  /// What [step] used, new attempts included. null if no answer was received.
+  Usage? usageOf(GenerationStep step) => _usage(
+    // The AI calls have the same names as their steps.
+    _generation!.calls.where((call) => call.task.name == step.name),
+  );
+
+  /// What the whole generation used until now.
+  Usage? get totalUsage => _usage(_generation!.calls);
+
+  static Usage? _usage(Iterable<AiCall> calls) => calls.isEmpty
+      ? null
+      : (duration: totalDuration(calls), cost: costInDollars(calls));
 
   Future<void> _onGeneration(Generation? generation) async {
     _generation = generation;

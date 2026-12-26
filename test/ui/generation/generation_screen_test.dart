@@ -96,6 +96,34 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('cost and duration, on a small phone with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = TestApp(
+      ask: (request) async => AiResponse(
+        text: (await exampleAi.ask(request)).text,
+        model: request.task == AiTask.cards ? 'other' : 'claude-sonnet-5-6',
+        inputTokens: 2000,
+        outputTokens: 3000,
+      ),
+    );
+    final id = await addGeneration(app);
+    // Not awaited: time only moves when the test pumps.
+    unawaited(app.generator.run(id));
+    await app.open(tester, Routes.generation(id));
+    // 2000 x 2 $ + 3000 x 10 $, per million.
+    expect(find.textContaining('0,034 \$', skipOffstage: false), findsWidgets);
+    await tester.scrollUntilVisible(find.textContaining('Total'), 200);
+    // The price of one model is unknown: no false total.
+    expect(find.textContaining('coût inconnu (6000'), findsOneWidget);
+    await app.close(tester);
+  });
+
   testWidgets('a generation that no longer exists', (tester) async {
     final app = TestApp();
     await app.open(tester, Routes.generation(99));

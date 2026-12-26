@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../data/repositories/generation_repository.dart';
 import '../generation/ai_answers.dart';
+import '../models/ai_call.dart';
 import '../models/ai_exception.dart';
 import '../models/ai_request.dart';
 import '../models/generation.dart';
@@ -17,6 +18,7 @@ class CourseGenerator {
     required this._generations,
     required this._ask,
     required this._loadPrompt,
+    this._now = DateTime.now,
   });
 
   final GenerationRepository _generations;
@@ -26,6 +28,10 @@ class CourseGenerator {
 
   /// Reads a file of assets/ (rootBundle.loadString in the app).
   final Future<String> Function(String path) _loadPrompt;
+
+  /// The clock, replaced in the tests. Not a Stopwatch: on Android it stops
+  /// while the phone sleeps, and a call can go on with the screen off.
+  final DateTime Function() _now;
 
   /// The generations at work, so that none runs twice at the same time.
   final _running = <int, Future<void>>{};
@@ -91,6 +97,8 @@ class CourseGenerator {
   /// Makes one AI call and saves its result, or the error.
   Future<void> _call(Generation generation, AiTask task) async {
     AiResponse? response;
+    final start = _now();
+    var duration = Duration.zero;
     try {
       response = await _ask(
         AiRequest(
@@ -106,6 +114,7 @@ class CourseGenerator {
               : const [],
         ),
       );
+      duration = _now().difference(start);
       final text = withoutFence(response.text);
       // Checked now: once saved, the answer would never be asked for again.
       switch (task) {
@@ -116,9 +125,21 @@ class CourseGenerator {
         case AiTask.cards:
           readCards(text);
       }
-      await _generations.saveAnswer(generation, task, text, response);
+      await _generations.saveAnswer(
+        generation,
+        text,
+        _toCall(task, response, duration),
+      );
     } catch (error) {
-      await _generations.saveError(generation, _toAiException(error), response);
+      if (response == null && error is AiException) {
+        response = error.response;
+        duration = _now().difference(start);
+      }
+      await _generations.saveError(
+        generation,
+        _toAiException(error),
+        response == null ? null : _toCall(task, response, duration),
+      );
     }
   }
 
@@ -135,6 +156,15 @@ class CourseGenerator {
       await _generations.saveError(generation, _toAiException(error));
     }
   }
+
+  static AiCall _toCall(AiTask task, AiResponse response, Duration duration) =>
+      AiCall(
+        task: task,
+        model: response.model,
+        inputTokens: response.inputTokens,
+        outputTokens: response.outputTokens,
+        duration: duration,
+      );
 
   static String _correctedCourse(Generation generation) =>
       applyFixes(generation.draft!, generation.reviewJson!).course;
