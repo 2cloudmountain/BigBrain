@@ -1,6 +1,6 @@
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/core/design/colored_header.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/test_app.dart';
 
@@ -20,7 +20,7 @@ void main() {
 
     await tester.tap(find.text('Topologie'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Topologie'), findsOneWidget);
+    expect(find.widgetWithText(ColoredHeader, 'Topologie'), findsOneWidget);
     expect(find.text('Suites'), findsNothing);
 
     await tester.tap(find.text('Compacité'));

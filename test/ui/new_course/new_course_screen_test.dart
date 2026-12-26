@@ -88,7 +88,7 @@ void main() {
     await tester.ensureVisible(find.text('Ouvrir le cours'));
     await tester.tap(find.text('Ouvrir le cours'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Mon chapitre'), findsOneWidget);
+    expect(find.widgetWithText(ColoredHeader, 'Mon chapitre'), findsOneWidget);
 
     final course = (await app.db.select(app.db.courses).get()).single;
     expect(course.title, 'Mon chapitre');

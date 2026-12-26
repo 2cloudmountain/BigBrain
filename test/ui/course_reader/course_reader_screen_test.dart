@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:big_brain/app.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
@@ -11,6 +12,12 @@ import 'package:big_brain/domain/models/course.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/core/design/app_sizes.dart';
+import 'package:big_brain/ui/core/design/art_panel.dart';
+import 'package:big_brain/ui/core/design/collapsed_bar.dart';
+import 'package:big_brain/ui/core/design/colored_header.dart';
+import 'package:big_brain/ui/core/design/poster_message.dart';
+import 'package:big_brain/ui/core/design/status_line.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,4 +137,195 @@ void main() {
       await db.close();
     },
   );
+
+  testWidgets('loading hides colored header until subject id is known, '
+      'and error shows Template F PosterMessage', (tester) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    final subjects = SubjectRepository(db);
+    final courses = _DelayedCourseRepository(db);
+    final cards = CardRepository(db);
+    final subjectId = await subjects.addSubject('Algèbre');
+    final courseId = await courses.addCourse(
+      subjectId: subjectId,
+      title: 'Groupes',
+      content: 'Contenu.',
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<SubjectRepository>.value(value: subjects),
+          Provider<CourseRepository>.value(value: courses),
+          Provider<CardRepository>.value(value: cards),
+          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          ...generationProviders(db),
+        ],
+        child: const BigBrainApp(),
+      ),
+    );
+
+    router.go(Routes.courseReader(subjectId, courseId));
+    await tester.pump();
+    await tester.pump();
+
+    // No colored header before subjectId is loaded (prevents color flash).
+    expect(find.byType(ColoredHeader), findsNothing);
+    expect(find.byType(StatusRing), findsOneWidget);
+
+    courses.gate.complete();
+    await tester.pumpAndSettle();
+
+    final header = tester.widget<ColoredHeader>(find.byType(ColoredHeader));
+    expect(header.artIndex, subjectId);
+    expect(header.flatColor, ArtPanel.flatColorFor(subjectId));
+
+    // Missing course -> Template F error state with disabled cards button.
+    router.go(Routes.courseReader(subjectId, 9999));
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterMessage), findsOneWidget);
+    expect(find.byType(ArtFrieze), findsOneWidget);
+    expect(find.text('Impossible de lire ce cours.'), findsOneWidget);
+    final disabledButton = tester.widget<IconButton>(
+      find.ancestor(
+        of: find.byTooltip('Fiches de ce cours'),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(disabledButton.onPressed, isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await db.close();
+  });
+
+  testWidgets(
+    'long course collapses colored header into 64 dp bar without jump',
+    (tester) async {
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final app = TestApp();
+      final subjectId = await app.subjects.addSubject('Algèbre');
+      final courseId = await app.courses.addCourse(
+        subjectId: subjectId,
+        title: 'Théorie des groupes',
+        content: File('assets/examples/course.md').readAsStringSync(),
+      );
+      await app.open(tester, Routes.courseReader(subjectId, courseId));
+
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      final initialMaxExtent = scrollable.position.maxScrollExtent;
+
+      expect(find.byType(CollapsedBar), findsNothing);
+
+      // Scroll past the colored header: 64 dp CollapsedBar appears with the
+      // same flat color and keeps maxScrollExtent constant.
+      scrollable.position.jumpTo(400);
+      await tester.pumpAndSettle();
+
+      expect(scrollable.position.maxScrollExtent, initialMaxExtent);
+      expect(find.byType(CollapsedBar), findsOneWidget);
+      final bar = tester.widget<CollapsedBar>(find.byType(CollapsedBar));
+      expect(bar.flatColor, ArtPanel.flatColorFor(subjectId));
+      expect(bar.title, 'Théorie des groupes');
+      expect(find.byTooltip('Fiches de ce cours'), findsOneWidget);
+
+      // Scroll back to top: CollapsedBar disappears cleanly.
+      scrollable.position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.byType(CollapsedBar), findsNothing);
+
+      await app.close(tester);
+    },
+  );
+
+  testWidgets(
+    'short course and short landscape viewport keep no collapsed bar',
+    (tester) async {
+      tester.view.physicalSize = const Size(740, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final app = TestApp();
+      final subjectId = await app.subjects.addSubject('Algèbre');
+      final courseId = await app.courses.addCourse(
+        subjectId: subjectId,
+        title: 'Théorie des groupes',
+        content: File('assets/examples/course.md').readAsStringSync(),
+      );
+      await app.open(tester, Routes.courseReader(subjectId, courseId));
+
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      scrollable.position.jumpTo(400);
+      await tester.pumpAndSettle();
+      expect(find.byType(CollapsedBar), findsNothing);
+
+      await app.close(tester);
+    },
+  );
+
+  testWidgets('wide window uses 380 dp left column and fits sample course', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final app = TestApp();
+    final subjectId = await app.subjects.addSubject('Algèbre');
+    final courseId = await app.courses.addCourse(
+      subjectId: subjectId,
+      title: 'Théorie des groupes',
+      content: File('assets/examples/course.md').readAsStringSync(),
+    );
+    await app.open(tester, Routes.courseReader(subjectId, courseId));
+
+    final header = tester.widget<ColoredHeader>(find.byType(ColoredHeader));
+    expect(header.isWideColumn, isTrue);
+    expect(
+      tester.getSize(find.byType(ColoredHeader)).width,
+      AppSizes.wideHeaderWidth,
+    );
+    expect(find.byType(CollapsedBar), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await app.close(tester);
+  });
+
+  for (final (label, size, textScale, brightness) in [
+    ('320x568 @ 200% light', const Size(320, 568), 2.0, Brightness.light),
+    ('320x568 @ 200% dark', const Size(320, 568), 2.0, Brightness.dark),
+    ('740x360 landscape dark', const Size(740, 360), 1.0, Brightness.dark),
+    ('393x852 phone dark', const Size(393, 852), 1.0, Brightness.dark),
+  ]) {
+    testWidgets('course reader fits without overflow: $label', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      final app = TestApp();
+      final subjectId = await app.subjects.addSubject('Algèbre');
+      final courseId = await app.courses.addCourse(
+        subjectId: subjectId,
+        title: 'Théorie des groupes',
+        content: File('assets/examples/course.md').readAsStringSync(),
+      );
+      await app.open(tester, Routes.courseReader(subjectId, courseId));
+      expect(tester.takeException(), isNull);
+      await app.close(tester);
+    });
+  }
 }

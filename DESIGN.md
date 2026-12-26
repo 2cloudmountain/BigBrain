@@ -116,7 +116,7 @@ Lecture des tables :
 - Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas. Seule exception : la frise du mot géant, qui a la hauteur des lettres.
 - Il peut être recadré (`BoxFit.cover`), jamais déformé.
 - Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
-- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de toutes les matières, 1 ; préparation d'un cours tant que sa matière n'est pas connue, 2 ; parcours des fiches d'un seul cours, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session, 2-3.
+- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de toutes les matières, 1 ; préparation d'un cours tant que sa matière n'est pas connue, 2 ; parcours des fiches d'un seul cours, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session et des écrans vides, 2-3.
 - **Écran ouvert depuis une matière** : son tableau et son aplat viennent de l'identifiant de matière que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
 - **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
 
@@ -140,13 +140,13 @@ Une action secondaire (« Nouvelle matière ») se place en haut à droite, au-d
 En-tête de B. Dessous, zone `paper` d'un seul tenant, découpée par des filets, dans l'ordre où on remplit. Les choix de même niveau forment une **rangée de blocs collés**, bord à bord. L'action principale est un bloc `action` pleine largeur, collé en bas de l'écran.
 
 ### D. Concentration (révision)
-En-tête de B, réduit. Dessous, le texte seul sur `paper`, marge 22. En bas, les réponses en blocs pleins collés aux bords. Rien d'autre.
+En-tête de B, réduit à 132 (48 + 84). Dessous, le texte seul sur `paper`, marge 22. En bas, les réponses en blocs pleins collés aux bords. Rien d'autre.
 
 ### E. Lecture (cours)
 En-tête de B, qui disparaît au défilement au profit de la barre de 64, avec le bouton retour et l'aplat de l'en-tête pour fond (mêmes règles d'apparition que pour un onglet). Texte `body` sur `paper`, marge 20, sans aucune décoration.
 
 ### F. Bilan ou message plein écran (session terminée, vide, erreur)
-Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une ou deux lignes, puis le bloc `action` en bas. Pour un message long, `poster` à la place de `verdict`. C'est le composant `PosterMessage`.
+Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une ou deux lignes, puis le bloc `action` en bas. Pour un message long, `poster` à la place de `verdict`. C'est le composant `PosterMessage`. Si on peut quitter l'écran, une ligne de 48 au-dessus de la frise porte le retour, le nom de l'écran et les actions (`MessageTopBar`). Dans une fenêtre basse, la frise se réduit à 84.
 
 ### Grand écran
 - **600 à 999 de large** : mêmes blocs, pleine largeur ; le texte à lire est limité à 680.
@@ -169,9 +169,9 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Bande de matière** : pleine largeur, hauteur 92 (84 à partir de 6 matières), aplat de la matière. Nom `band` à gauche (marge 20), puis menu ou flèche de 48, puis tableau carré collé à droite. Aucun filet, aucun écart.
 
-**Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600.
+**Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600 (`ExpandableSubjectBand`).
 
-**Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes.
+**Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes. Une icône au début est centrée dans une colonne de 40, comme les cercles d'état. Si la ligne ouvre un autre écran, elle finit par un chevron (`ReadingRow`).
 
 **Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. Si un mot ne tient pas à côté du cercle (grande police), le cercle et la flèche passent au-dessus et le texte prend toute la largeur. C'est aussi l'indicateur de chargement de toute l'app.
 
@@ -189,15 +189,19 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Fiche** : pas de carte. Étiquette et menu, contexte `small`, 20 d'espace, texte `reading`, consigne centrée en bas.
 
-**Boutons de note** : quatre blocs égaux collés entre eux et aux bords, hauteur minimale 100, couleurs de la section 2. Nom 17 en 600, délai 16 dessous.
+**Boutons de note** : quatre blocs égaux collés entre eux et aux bords, hauteur minimale 100, couleurs de la section 2. Nom 17 en 600, délai 16 dessous. Avec une grande police, deux rangées de deux (`GradeBlocks`).
 
-**Encadré dans un cours** : barre verticale de 8 à gauche, pas de fond, marge 14, titre en `strong` avec icône. info et abstract `blue` ; important et warning `coral` ; tip et question `apricot` ; note et success `ink`.
+**Encadré dans un cours** : barre verticale de 8 à gauche, pas de fond, marge 14, titre en `strong` avec icône. info et abstract `blue` ; important et warning `coral` ; tip et question `apricot` ; note et success `ink`. L'icône et le titre restent en `ink` : l'aplat seul ne serait pas assez contrasté.
 
 **Image ou photo** : angles droits, collée au bord gauche ou alignée sur la marge, cadrée pour remplir. Miniature dans une liste : 72 × 96, collée au bord gauche.
 
 **Ligne qu'on déplace** : fond `paper`, trait `ink` de 2 en haut et en bas, sans ombre.
 
-**Étapes d'un traitement** : une ligne d'état par étape. Faite : disque `ink` avec une coche. En cours : anneau. À venir : cercle vide, trait 2, `ink` à 30 %. Échec : disque `ink` avec point d'exclamation, texte `error`.
+**Étapes d'un traitement** : une ligne d'état par étape. Faite : disque `ink` avec une coche. En cours : anneau. À venir : cercle vide, trait 2, `ink` à 30 %. Échec : disque `ink` avec point d'exclamation, texte `error` (`StepLine`).
+
+**Onglet qui défile** : `TabScrollScaffold` gère le mot géant, la petite barre et le bloc d'action du bas. Tout nouvel onglet l'utilise.
+
+**Très grands titres** : si le mot le plus long ne tient pas, le titre rétrécit (`fitLongestWord`), il n'est jamais coupé au milieu d'un mot.
 
 ## 8. Les états
 

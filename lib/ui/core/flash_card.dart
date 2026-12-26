@@ -172,11 +172,10 @@ class _CardSide extends StatelessWidget {
           Text(card.context, style: secondary),
         ],
         const SizedBox(height: AppSizes.spaceL),
-        // MathMarkdown takes its text style from the theme: on a card, this
-        // style is the bigger and airier one made for reading.
-        Theme(
-          data: _readingTheme(Theme.of(context), colors),
-          child: MathMarkdown(showBack ? card.back : card.front),
+        // Bigger and airier than in a course.
+        MathMarkdown(
+          showBack ? card.back : card.front,
+          baseStyle: AppText.reading,
         ),
         if (showBack && flagText != null) ...[
           const SizedBox(height: AppSizes.spaceL),
@@ -256,16 +255,6 @@ class _CardSide extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  static ThemeData _readingTheme(ThemeData theme, AppColors colors) {
-    final reading = AppText.reading.copyWith(color: colors.ink);
-    return theme.copyWith(
-      textTheme: theme.textTheme.copyWith(
-        bodyLarge: reading,
-        bodyMedium: reading,
       ),
     );
   }

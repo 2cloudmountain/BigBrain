@@ -4,6 +4,9 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
+import '../design/app_colors.dart';
+import '../design/app_sizes.dart';
+import '../design/app_text.dart';
 import 'math_syntax.dart';
 
 /// Turns each formula node (made by math_syntax.dart) into a widget drawn by
@@ -39,7 +42,7 @@ class MathBuilder extends MarkdownElementBuilder {
       return Align(
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: AppSizes.spaceS),
           child: math,
         ),
       );
@@ -124,11 +127,12 @@ class MathError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final delimiter = display ? r'$$' : r'$';
     return Text(
       '$delimiter$tex$delimiter',
-      style: TextStyle(
-        color: Theme.of(context).colorScheme.error,
+      style: AppText.small.copyWith(
+        color: colors.error,
         fontFamily: 'monospace',
       ),
     );
