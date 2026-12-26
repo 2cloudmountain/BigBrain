@@ -44,3 +44,14 @@ flutter:
   assets:
     - assets/examples/
     - assets/prompts/
+
+  # Bundled fonts: the app works offline (see DESIGN.md).
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-400.ttf
+          weight: 400
+        - asset: assets/fonts/Outfit-500.ttf
+          weight: 500
+        - asset: assets/fonts/Outfit-600.ttf
+          weight: 600

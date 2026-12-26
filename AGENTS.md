@@ -18,6 +18,7 @@ A work step often touches both repositories: code here, progress notes in `BigBr
 6. No personal data in this public repository (names, e-mail addresses, paths of real machines, devices, the owner's habits or personal notes): it belongs in `BigBrain-doc`.
 
 ## 3. Quick reference
+- **UI: `DESIGN.md` is the design system of this branch. Read it in full before creating or changing any screen, and follow it.** If a component is missing there, add it to that file.
 - Flutter (Android only), MVVM as in the official Flutter architecture guide: `lib/ui/<feature>/` (View + ChangeNotifier ViewModel), `lib/domain/models/`, `lib/data/repositories/`, `lib/data/services/`, `lib/routing/router.dart`. `provider` for injection, `go_router` for navigation.
 - AI: neutral `AiService` interface in `lib/data/services/ai/`, with `ClaudeApiService` (Messages API called with the `http` package, no SDK) and `FakeAiService` for development and tests; the rest of the app goes through `AiRepository`. API key in `flutter_secure_storage`, prompts in `assets/prompts/`, scripts in `tool/`.
 - Code, file names, identifiers, comments and commit messages in English (`Step X.Y: <title>`). Texts shown in the app and AI-generated content are in French.

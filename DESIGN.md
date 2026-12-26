@@ -1,0 +1,303 @@
+# Design system « Mot géant »
+
+Ce document dit à quoi ressemble **toute** l'app BigBrain : les écrans actuels et ceux qui viendront. Il se suffit à lui-même. En cas de doute, il l'emporte sur l'habitude et sur le style Material par défaut.
+
+Toutes les tailles sont en unités Flutter (dp).
+
+## 1. L'idée
+
+**Une affiche de musée qu'on peut utiliser.** Des mots immenses, des blocs de couleur qui touchent les bords, et des compositions géométriques dignes d'un tableau. Et pourtant, tout se lit d'un coup d'œil.
+
+Le secret tient en une phrase : **les zones riches et les zones de lecture ne se mélangent jamais.**
+
+1. **Zone tableau** : une composition géométrique, dense, colorée, sans aucun texte dessus.
+2. **Zone de lecture** : un aplat uni, avec du texte noir, gros, et de l'air autour.
+3. **L'échelle fait le luxe.** Un écran a un élément vraiment énorme et le reste est nettement plus petit. Des éléments tous moyens donnent un écran banal.
+4. **Les blocs se touchent et vont jusqu'aux bords.** Pas de cartes qui flottent avec des marges autour. L'écran est un assemblage de rectangles, comme une façade.
+5. **L'asymétrie est voulue.** Texte à gauche, tableau à droite. Jamais une grille d'icônes toutes pareilles.
+
+Si un écran paraît trop chargé, on retire du détail dans la zone de lecture. S'il paraît trop banal, on **agrandit** le titre ou le tableau : on n'ajoute pas d'éléments.
+
+## 2. Couleurs
+
+| Nom (`AppColors`) | Clair | Sombre | Rôle |
+|---|---|---|---|
+| `page` | `#E8E1D6` beige | `#171512` | Fond des onglets |
+| `paper` | `#FBF8F2` papier | `#24211C` | Zone de lecture, navigation, boîtes de dialogue, formulaires |
+| `ink` | `#111111` | `#F5EFE4` | Texte et icônes sur `page` et `paper` |
+| `inkSoft` | `#4A453D` | `#C4BCAE` | Texte secondaire, sur `page` et `paper` seulement |
+| `action` | `#111111` | `#F5EFE4` | Bloc de l'action principale |
+| `onAction` | `#FFFFFF` | `#111111` | Texte sur `action` |
+| `line` | `ink` à 18 % | `ink` à 20 % | Filets |
+| `error` | `#A3281B` | `#FF9E8F` | Texte d'erreur sur `page` et `paper` |
+
+**Les quatre aplats**, identiques en clair et en sombre. Le texte posé dessus est **toujours** `#111111` (`onFlat`), sans exception ni version adoucie.
+
+| Nom | Valeur |
+|---|---|
+| `coral` | `#F3A89C` |
+| `blue` | `#4F8FD0` |
+| `apricot` | `#F7CF9E` |
+| `cream` | `#FBF8F2` |
+
+Couleurs des quatre notes : À revoir `coral`, Difficile `apricot`, Bien `blue`, Facile `action`.
+
+### Le budget, par écran
+
+- **Le noir est réservé** au texte, aux tableaux et à l'action principale. Un seul bloc `action` par écran. (Exception : la note « Facile ».)
+- **Un écran de contenu a une seule couleur d'aplat** : celle de sa matière, dans l'en-tête. Sans matière, c'est `coral`.
+- **Une liste de matières** utilise les quatre aplats, un par bande. Deux bandes voisines n'ont jamais la même couleur.
+- Sur `blue`, seulement du texte de 17 ou plus.
+- Pas de dégradé, pas d'ombre, pas de transparence, pas de couleur hors de ces tableaux.
+
+> Le mode sombre est déduit du mode clair par calcul de contraste. Il n'a pas encore été validé à l'œil par le propriétaire. Dans les tableaux, les couleurs ne changent pas en mode sombre.
+
+## 3. Typographie
+
+Une seule famille : **Outfit** (`Outfit`), en 400, 500 et 600. Jamais plus gras : la force vient de la taille. Les formules gardent la police de `flutter_math_fork`.
+
+| Style (`AppText`) | Taille / interligne | Graisse | Espacement | Usage |
+|---|---|---|---|---|
+| `giant` | 62 / 1,0 | 500 | -2,5 | Mot géant des onglets |
+| `poster` | 43 / 0,98 | 500 | -1,7 | Titre d'un en-tête coloré |
+| `verdict` | 57 / 0,92 | 500 | -2,5 | Bilan (« Session terminée ») |
+| `bar` | 28 / 1,1 | 500 | -0,7 | Titre réduit, après défilement |
+| `band` | 26 / 1,05 | 500 | -0,3 | Nom de matière, action principale |
+| `heading` | 21 / 1,2 | 500 | 0 | Titre d'un bloc, ligne importante |
+| `reading` | 21 / 1,55 | 400 | 0 | Question et réponse d'une fiche |
+| `body` | 17 / 1,5 | 400 | 0 | Cours, explications |
+| `strong` | 18 / 1,25 | 600 | 0 | Titre d'une ligne |
+| `small` | 16 / 1,35 | 400 | 0 | Second niveau |
+| `label` | 15 / 1,2 | 400 (600 si actif) | 0 | Navigation |
+| `tag` | 14 / 1,2 | 600 | 0,8 | Étiquettes en majuscules |
+
+**Trois niveaux par écran** : un énorme (`giant`, `poster` ou `verdict`), un moyen, un petit. Pas de quatrième.
+
+Tout est aligné à gauche. Seuls une consigne courte (« Touchez pour retourner ») et le texte d'un bloc d'action isolé peuvent être centrés. Pas d'italique, sauf la mention d'une fiche. Pas de texte souligné.
+
+## 4. Espaces, formes, relief
+
+**Espaces** : 4, 8, 14, 20, 28, 44. Marge de lecture : **20** à gauche et à droite. Les blocs de couleur et les tableaux, eux, n'ont **pas** de marge.
+
+**Formes** : tout est à **angles droits**. Rayon 0 pour les blocs, boutons, champs, menus, images, boîtes de dialogue et messages. Seules rondeurs : les formes dans les tableaux, les cercles d'état, la pastille de nombre, et la pilule de navigation sur grand écran.
+
+**Relief** : aucun. Pas d'ombre ni d'élévation Material, même au défilement. Seule exception : un menu ouvert (flou 30, décalage 10, noir à 20 %).
+
+**Filets** : 1 d'épaisseur, `line`, entre deux lignes d'une même zone de lecture. Entre deux blocs de couleur : rien, ils se touchent.
+
+## 5. Les tableaux
+
+Une composition est un carré de 200 × 200, dessiné en `CustomPainter`, sans image. Elle est attribuée par `subject.id % 8`, avec son aplat de fond. Une matière garde donc le même tableau et la même couleur sur tous les écrans. À partir de la neuvième matière, les tableaux reviennent.
+
+Lecture des tables :
+- `rect x y l h` : rectangle.
+- `disque cx cy r` : disque plein.
+- `part cx cy r début balayage` : part de disque, angles en degrés, comme `Canvas.drawArc` avec `useCenter: true` (0 = à droite, sens des aiguilles d'une montre).
+- `tri` : triangle par ses trois sommets.
+- `trait` : ligne noire de 1,6. C'est cette finesse à côté des gros aplats qui fait le raffinement : ne pas l'oublier, ne pas l'épaissir.
+- `noir` = `#111111`. Dessiner dans l'ordre, du fond vers l'avant.
+
+| N° | Aplat | Formes |
+|---|---|---|
+| 0 | `coral` | rect 100 0 100 200 `apricot` ; part 200 0 78 90 90 `blue` ; disque 100 112 60 noir ; part 100 112 60 -90 180 `cream` ; trait en arc : centre 100 112, rayon 84, de 90 sur 180 ; traits (100,0)-(100,200), (0,112)-(40,112) |
+| 1 | `blue` | part 50 100 50 180 180 `coral` ; part 150 100 50 0 180 noir ; part 50 200 50 180 180 noir ; rect 0 100 100 18 `cream` ; disque 150 52 30 `apricot` ; rect 150 150 50 50 `coral` ; trait (0,100)-(200,100) ; traits verticaux de y 160 à 200 en x 108, 116, 124, 132, 140 ; de y 8 à 28 en x 108, 116, 124 |
+| 2 | `apricot` | rect 0 0 100 100 `blue` ; part 100 100 100 180 90 `cream` ; part 100 100 100 270 90 noir ; rect 0 100 50 100 `coral` ; disque 75 150 25 noir ; part 150 200 50 180 180 `blue` ; rect 100 100 100 26 `coral` ; traits (100,0)-(100,200), (50,100)-(50,200), (0,150)-(50,150) |
+| 3 | `cream` | disque 100 100 92 `blue` ; part 100 100 92 270 180 `coral` ; disque 100 100 62 noir ; part 100 100 62 90 180 `apricot` ; disque 100 100 28 `cream` ; traits (100,0)-(100,200), (0,100)-(72,100), (128,100)-(200,100) |
+| 4 | `cream` | tri (0,200) (100,24) (100,200) noir ; tri (100,24) (200,200) (100,200) `coral` ; disque 160 48 32 `blue` ; rect 0 0 50 50 `apricot` ; traits (0,0)-(200,200), (100,0)-(100,24) |
+| 5 | `coral` | carrés de 50, coin en haut à gauche : noir (0,0) (100,50) (50,100) (150,150) ; `cream` (50,50) (150,0) (0,150) ; `apricot` (100,0) (150,100) (100,150) ; `blue` (0,100) |
+| 6 | `apricot` | disque 72 100 66 `blue` ; disque 128 100 66 `cream` ; leur intersection en noir ; trait (0,100)-(200,100) |
+| 7 | `blue` | neuf disques de rayon 24, centres en 36, 100, 164 : diagonale (36,36) (100,100) (164,164) `cream` ; (100,36) (36,164) (164,100) noir ; (164,36) (36,100) (100,164) `coral` |
+
+**Deux bandes voisines de même couleur** dans une liste : la seconde prend l'aplat suivant dans l'ordre `coral`, `blue`, `apricot`, `cream`, seulement dans cette liste.
+
+**Usage**
+- Un tableau touche toujours au moins deux bords de son bloc. Il n'est **jamais** centré dans un cadre avec du vide autour, comme une icône.
+- Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas.
+- Il peut être recadré (`BoxFit.cover`), jamais déformé.
+- Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
+- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran.
+- **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
+
+## 6. Les gabarits d'écran
+
+### A. Onglet (Matières, Fiches, Réglages)
+1. **Mot géant** sur `page` (marge haute 14, basse 16). Le titre de l'onglet, sur toute la largeur, s'ouvre pour laisser passer un tableau ou une frise de la hauteur des lettres (0,72 × la taille). Coupure entre deux syllabes : Mati|ères, Fi|ches, Ré|glages. Les deux morceaux ne se coupent jamais sur deux lignes ; si la place manque, la taille diminue pour garder un tableau au moins aussi large que haut.
+2. L'état en cours s'il y en a, sur `page`.
+3. La liste, en bandes ou en lignes.
+4. L'action principale : bloc `action` pleine largeur, collé au-dessus de la navigation, ou juste sous le mot géant si c'est la première chose à faire.
+5. La navigation.
+
+Au défilement, le mot géant laisse place à une barre de 64 : titre entier en `bar`, puis les actions, l'action principale devenant un carré `action` de 64.
+
+### B. Écran ouvert (cours d'une matière, parcours des fiches, préparation)
+**En-tête coloré**, puis zone `paper` jusqu'en bas. L'en-tête a l'aplat de la matière. Ligne du haut, 48 : retour à gauche, actions à droite. Dessous, le titre `poster` à gauche, sur deux lignes au maximum, calé en bas ; à droite, le tableau, collé au bord droit et au bord bas, sur 35 à 50 % de la largeur. Hauteur totale : 176 environ, 200 avec un titre sur deux lignes. Le titre ne passe jamais sur le tableau.
+
+### C. Formulaire ou tâche (créer, envoyer)
+En-tête de B. Dessous, zone `paper` d'un seul tenant, découpée par des filets, dans l'ordre où on remplit. Les choix de même niveau forment une **rangée de blocs collés**, bord à bord. L'action principale est un bloc `action` pleine largeur, collé en bas de l'écran.
+
+### D. Concentration (révision)
+En-tête de B, réduit. Dessous, le texte seul sur `paper`, marge 22. En bas, les réponses en blocs pleins collés aux bords. Rien d'autre.
+
+### E. Lecture (cours)
+En-tête de B, qui disparaît au défilement au profit de la barre de 64. Texte `body` sur `paper`, marge 20, sans aucune décoration.
+
+### F. Bilan ou message plein écran (session terminée, vide, erreur)
+Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une ou deux lignes, puis le bloc `action` en bas. Pour un message long, `poster` à la place de `verdict`.
+
+### Grand écran
+- **600 à 999 de large** : mêmes blocs, pleine largeur ; le texte à lire est limité à 680.
+- **1000 et plus** : mot géant à 194 sur toute la largeur. Les matières deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut, onglet actif en `action`.
+- **Écrans B à E en 1000 et plus** : l'en-tête devient une colonne de 380 à gauche, sur toute la hauteur : tableau de 380, titre en 88 dessous. Le texte est à droite.
+
+## 7. Composants
+
+**Navigation (mobile)** : fond `paper`, hauteur 78, trois onglets, icône 24 et `label`. Onglet actif : `ink`, graisse 600, barre `blue` de 5 en haut. Pas de pilule Material derrière l'icône.
+
+**Pastille de nombre** : `coral`, texte `onFlat` 12 en 700, ronde, hauteur 20. C'est le seul texte sous 14.
+
+**Icônes** : Material `outlined`, taille 24 à 26, 30 à 34 dans un bloc d'action. Elles servent uniquement à agir ou à signaler un état. **Une icône n'est jamais une décoration** et ne représente jamais une matière.
+
+**Bloc d'action** : rectangle `action`, hauteur minimale 66 (92 tout en bas d'un écran sans navigation, avec 14 de marge sous le texte), texte `onAction` en `band`. Texte à gauche et icône à droite, marge 20. Désactivé : fond `ink` à 12 %, texte `ink` à 55 %, même place. Pressé : fond à 85 %.
+
+**Action secondaire** : bouton d'icône 48 × 48 sans fond, ou texte `strong` avec icône, sans contour.
+
+**Rangée de choix** : deux à quatre blocs égaux, collés, hauteur minimale 92, sur `page` avec un filet vertical entre eux. Icône 28 en haut à gauche, mot en `strong` en bas à gauche, marge 14. Désactivé : contenu à 40 %.
+
+**Bande de matière** : pleine largeur, hauteur 92 (84 si la liste est longue), aplat de la matière. Nom `band` à gauche (marge 20), menu ou flèche, tableau carré collé à droite. Aucun filet, aucun écart.
+
+**Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600.
+
+**Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes.
+
+**Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. C'est aussi l'indicateur de chargement de toute l'app.
+
+**Champ de texte et liste déroulante** : sur `paper`. Pas de cadre : un trait `ink` de 2 en dessous seulement. Nom du champ au-dessus en `small`, valeur en `heading`, hauteur 64. Actif : trait `blue` de 4. Erreur : trait et message `error`, message dessous.
+
+**Menu** : fond `paper`, angles droits, lignes de 48, texte 16 en 500.
+
+**Boîte de dialogue** : fond `paper`, angles droits, marge 24, titre en 26 graisse 500. Bouton de confirmation : rectangle `action`. Annuler : texte seul. Une suppression n'est pas rouge : c'est le titre qui prévient.
+
+**Message temporaire** : rectangle `action` pleine largeur, texte `onAction` 16, action en `coral` (en mode sombre : `onAction`, graisse 600), au-dessus des blocs du bas.
+
+**Interrupteur** : piste `ink` et bouton `paper` quand il est actif ; piste `ink` à 25 % sinon.
+
+**Étiquette** : `tag`, sans fond, en `ink`. Elle se distingue par ses majuscules.
+
+**Fiche** : pas de carte. Étiquette et menu, contexte `small`, 20 d'espace, texte `reading`, consigne centrée en bas.
+
+**Boutons de note** : quatre blocs égaux collés entre eux et aux bords, hauteur minimale 100, couleurs de la section 2. Nom 17 en 600, délai 16 dessous.
+
+**Encadré dans un cours** : barre verticale de 8 à gauche, pas de fond, marge 14, titre en `strong` avec icône. info et abstract `blue` ; important et warning `coral` ; tip et question `apricot` ; note et success `ink`.
+
+**Image ou photo** : angles droits, collée au bord gauche ou alignée sur la marge, cadrée pour remplir.
+
+**Étapes d'un traitement** : une ligne d'état par étape. Faite : disque `ink` avec une coche. En cours : anneau. À venir : cercle vide, trait 2, `ink` à 30 %. Échec : disque `ink` avec point d'exclamation, texte `error`.
+
+## 8. Les états
+
+| État | Présentation |
+|---|---|
+| Chargement de l'écran | L'anneau, centré, sur le fond de l'écran |
+| Travail en cours | Ligne d'état avec l'anneau et le texte |
+| Vide | Gabarit F si tout l'écran est vide ; sinon le texte en `heading` sur la zone de lecture, aligné à gauche |
+| Erreur plein écran | Gabarit F, texte en `poster` |
+| Erreur sur une ligne | Ligne d'état, texte `error` |
+| Désactivé | Même place, même taille, contenu atténué. Un élément ne disparaît pas parce qu'il est désactivé |
+| Pressé | Voile `ink` à 8 % |
+| Sélection clavier | Contour `ink` de 3, à l'intérieur du bloc |
+
+## 9. Mouvement
+
+Net et architectural : 220 ms, `Curves.easeOutCubic`. Les blocs glissent ou s'étendent, ils ne rebondissent pas. Une bande se déplie en hauteur, une fiche change de côté en fondu, le mot géant laisse place à la barre au défilement. Les tableaux ne bougent jamais.
+
+## 10. Créer ou refaire un écran : la méthode
+
+1. **Lister** tout ce que l'écran contient aujourd'hui (ou doit contenir) : textes exacts, actions, états (chargement, erreur, vide, en cours, désactivé). Rien ne doit disparaître.
+2. **Choisir le gabarit** (section 6). Un écran = un seul gabarit. Si aucun ne convient, prendre le plus proche, ne pas en inventer un.
+3. **Nommer l'action principale.** Il y en a une par écran, parfois zéro. Tout le reste est secondaire.
+4. **Placer les composants** de la section 7, dans l'ordre du plus utile au moins utile.
+5. **Distribuer la couleur en dernier**, en respectant le budget de la section 2.
+6. **Dessiner tous les états**, pas seulement le cas idéal (section 8).
+7. **Vérifier** avec la liste de contrôle, à la fin de ce document.
+
+Il manque un composant ? Le construire avec les couleurs, les tailles et les formes d'ici, le ranger dans `lib/ui/core/design/`, puis **l'ajouter à la section 7**. Un écran ne contient jamais de couleur, de taille de texte ou de rayon écrits en dur.
+
+## 11. Lisibilité et accessibilité
+
+Ces règles passent avant l'esthétique.
+
+- **Contraste** : 4,5 pour 1 au minimum pour tout texte et toute icône utile. Les couples autorisés sont dans la section 2. Aucun autre couple n'est permis sans le calculer.
+- **Taille** : aucun texte sous 14. Le texte à lire (cours, fiches, explications) fait 16 au minimum.
+- **Texte long** : interligne 1,5, lignes de 70 caractères au maximum (largeur limitée à 680), aligné à gauche, jamais sur un dessin.
+- **Zones tactiles** : 48 × 48 au minimum, même quand l'icône est plus petite. 8 d'écart entre deux zones voisines.
+- **Grande police du téléphone** : l'écran doit rester utilisable à 200 %. Les hauteurs données ici sont des **minimums**, jamais des hauteurs fixes autour d'un texte. Seuls les très grands titres limitent leur agrandissement à 1,3.
+- **Petit écran et paysage** : pas de débordement à 320 × 568 ni à 740 × 360. Si la place manque, l'en-tête défile avec le contenu.
+- **La couleur ne porte jamais seule une information** : toujours un mot ou une icône avec.
+- **Lecteur d'écran** : les dessins décoratifs sont exclus (`ExcludeSemantics`) ; chaque bouton sans texte a un `tooltip` ; les titres sont marqués `Semantics(header: true)`.
+- **Animations** : désactivées si `MediaQuery.disableAnimationsOf(context)` est vrai.
+
+## 12. Les textes
+
+- En français, avec les accents, sans émoji et sans point d'exclamation.
+- **Refaire un écran ne change jamais ses textes.** On n'ajoute ni slogan, ni sous-titre, ni compteur, ni étiquette décorative.
+- On n'affiche pas une donnée que le ViewModel ne fournit pas.
+- Un bouton dit ce qu'il fait, avec un verbe ou un nom clair : « Envoyer », « Nouveau cours ».
+- Majuscule au premier mot seulement. Exception : « PAR CŒUR » et « COMPRÉHENSION ».
+- Une erreur dit ce qui s'est passé, puis quoi faire. Un écran vide dit comment le remplir.
+- Un nom de matière peut être long : il passe sur 2 lignes, puis se termine par « … ».
+
+## 13. Dans le code Flutter
+
+**Organisation**
+
+| Fichier | Contenu |
+|---|---|
+| `lib/ui/core/design/app_colors.dart` | Les couleurs de la section 2, en `ThemeExtension<AppColors>`, version claire et sombre |
+| `lib/ui/core/design/app_text.dart` | Les styles de texte de la section 3 |
+| `lib/ui/core/design/app_sizes.dart` | Espacements, rayons, hauteurs de la section 4 |
+| `lib/ui/core/design/art_panel.dart` | Les huit tableaux de la section 5, le mot géant et la frise |
+| `lib/ui/core/design/` (un fichier par composant) | Les composants de la section 7 |
+| `lib/ui/core/theme.dart` | `lightTheme` et `darkTheme`, construits uniquement à partir des fichiers ci-dessus |
+
+Si un de ces fichiers n'existe pas encore, le créer à partir de ce document, avec seulement ce dont l'écran a besoin.
+
+**Règles**
+
+- La police est déjà dans `assets/fonts/` et déclarée dans `pubspec.yaml` sous le nom `Outfit`. Pas de paquet `google_fonts`, pas de téléchargement : l'app marche hors ligne.
+- Aucune nouvelle dépendance pour le design.
+- `theme.dart` règle les composants Material standards (boîtes de dialogue, champs, menus, interrupteurs, messages) pour qu'ils suivent ce document partout, y compris sur les écrans pas encore refaits.
+- **On ne touche qu'à l'affichage** : jamais aux ViewModels, repositories, services, modèles, routes, ni aux actions appelées. Un `onPressed` garde exactement la même condition et le même appel.
+- Garder les protections existantes (`PopScope`, `TapGuard`, `SafeArea`, clés `ValueKey` / `ObjectKey`, `Semantics`, `tooltip`).
+- Garder les vrais composants Material sous l'habillage (`FilledButton`, `IconButton`, `NavigationBar`, `Badge`, `TextField`…) : ils apportent le clavier, le lecteur d'écran et l'état désactivé, et les tests les cherchent.
+- Commentaires et noms en anglais, comme le reste du code.
+- `flutter analyze` et `flutter test` sans erreur. Un test ne change jamais dans ce qu'il vérifie. Si un titre est découpé par un tableau, un `Semantics(label: …, header: true)` porte le mot entier et les morceaux sont exclus.
+
+## 14. À ne jamais faire
+
+- Du texte posé sur un tableau.
+- Une petite composition centrée dans un carré, utilisée comme icône.
+- Des cartes arrondies qui flottent, des marges autour des blocs de couleur.
+- Des ombres, des dégradés, des contours autour des blocs.
+- Une grille de cases identiques.
+- Deux actions noires sur le même écran.
+- Un mot géant sur un écran qui n'est pas un onglet.
+- Plusieurs couleurs d'aplat sur un écran de lecture ou un formulaire.
+- Une barre d'application Material avec son fond et son ombre par défaut.
+- Un écran sans rien d'énorme.
+
+## 15. Liste de contrôle
+
+À relire avant de dire qu'un écran est terminé.
+
+- [ ] Tous les textes, actions et états d'origine sont là, mot pour mot.
+- [ ] Une seule action principale, visible sans chercher.
+- [ ] Le budget de couleurs de la section 2 est respecté.
+- [ ] Un élément est vraiment énorme, et il y a un tableau d'au moins 84 qui touche deux bords.
+- [ ] Les blocs de couleur vont jusqu'aux bords et se touchent ; aucun coin arrondi.
+- [ ] Aucun texte sur un dessin, aucun texte sous 14.
+- [ ] Zones tactiles de 48 au minimum.
+- [ ] Chargement, erreur, vide, désactivé : dessinés.
+- [ ] Rien ne déborde à 320 × 568 avec la police à 200 %, ni en paysage 740 × 360.
+- [ ] Mode clair et mode sombre vérifiés.
+- [ ] Aucune couleur, taille ou rayon écrit en dur dans l'écran.
+- [ ] Si on masque le titre, on reconnaît encore l'app.
