@@ -197,9 +197,13 @@ class _GenerationScreenState extends State<GenerationScreen> {
       }),
       trailing: usage == null
           ? null
-          : Text(
-              '${durationText(usage.duration)}\n${costText(usage.cost)}',
-              textAlign: TextAlign.end,
+          // Limited: with very large text, it would take the whole row.
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 112),
+              child: Text(
+                '${durationText(usage.duration)}\n${costText(usage.cost)}',
+                textAlign: TextAlign.end,
+              ),
             ),
     );
   }

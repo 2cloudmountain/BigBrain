@@ -66,10 +66,7 @@ class _UnfinishedGenerationsState extends State<UnfinishedGenerations> {
     );
   }
 
-  Widget _buildTile(
-    Generation generation, {
-    required bool showBottomHairline,
-  }) {
+  Widget _buildTile(Generation generation, {required bool showBottomHairline}) {
     final colors = AppColors.of(context);
     final hasError = generation.error != null;
     final subject = widget.subjects

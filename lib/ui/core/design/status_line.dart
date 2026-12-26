@@ -145,10 +145,7 @@ class StatusErrorBadge extends StatelessWidget {
       child: SizedBox.square(
         dimension: AppSizes.statusIndicatorSize,
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.ink,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: colors.ink, shape: BoxShape.circle),
           child: Center(
             child: Icon(
               Icons.priority_high,

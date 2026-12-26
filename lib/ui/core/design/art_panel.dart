@@ -130,9 +130,8 @@ class GiantWord extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final textDirection = Directionality.of(context);
-    final clampedScale = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
+    final clampedScale = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
 
     return Semantics(
       label: fullWord,
@@ -442,11 +441,19 @@ class _ArtPanelPainter extends CustomPainter {
     }
   }
 
-  void _bg(Canvas canvas, Color color) =>
-      canvas.drawRect(const Rect.fromLTWH(0, 0, _canvasSize, _canvasSize), _fill(color));
+  void _bg(Canvas canvas, Color color) => canvas.drawRect(
+    const Rect.fromLTWH(0, 0, _canvasSize, _canvasSize),
+    _fill(color),
+  );
 
-  void _rect(Canvas canvas, double x, double y, double w, double h, Color color) =>
-      canvas.drawRect(Rect.fromLTWH(x, y, w, h), _fill(color));
+  void _rect(
+    Canvas canvas,
+    double x,
+    double y,
+    double w,
+    double h,
+    Color color,
+  ) => canvas.drawRect(Rect.fromLTWH(x, y, w, h), _fill(color));
 
   void _disk(Canvas canvas, double cx, double cy, double r, Color color) =>
       canvas.drawCircle(Offset(cx, cy), r, _fill(color));

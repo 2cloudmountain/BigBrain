@@ -90,9 +90,8 @@ class WideActionBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final labelScaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
+    final labelScaler = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(

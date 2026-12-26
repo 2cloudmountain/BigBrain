@@ -32,9 +32,8 @@ class ColoredHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
-    final titleScaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
+    final titleScaler = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
 
     if (isWideColumn) {
       return _buildWideColumn(context, canPop, titleScaler);

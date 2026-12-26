@@ -40,8 +40,7 @@ class ChoiceRow extends StatelessWidget {
 
           final horizontalTileWidth =
               (constraints.maxWidth - (count - 1) * AppSizes.hairline) / count;
-          final availableLabelWidth =
-              horizontalTileWidth - AppSizes.spaceM * 2;
+          final availableLabelWidth = horizontalTileWidth - AppSizes.spaceM * 2;
           final fitsHorizontally = _labelsFit(
             context,
             items,
@@ -145,10 +144,7 @@ class _ChoiceTile extends StatelessWidget {
         }),
         side: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.focused)) {
-            return BorderSide(
-              color: colors.ink,
-              width: AppSizes.focusOutline,
-            );
+            return BorderSide(color: colors.ink, width: AppSizes.focusOutline);
           }
           return BorderSide.none;
         }),

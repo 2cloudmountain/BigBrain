@@ -113,10 +113,11 @@ Lecture des tables :
 
 **Usage**
 - Un tableau touche toujours au moins deux bords de son bloc. Il n'est **jamais** centré dans un cadre avec du vide autour, comme une icône.
-- Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas.
+- Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas. Seule exception : la frise du mot géant, qui a la hauteur des lettres.
 - Il peut être recadré (`BoxFit.cover`), jamais déformé.
 - Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
-- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran.
+- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de toutes les matières, 1 ; préparation d'un cours tant que sa matière n'est pas connue, 2 ; parcours des fiches d'un seul cours, 3 ; frise des messages d'erreur, 0-1 ; frise de fin de session, 2-3.
+- **Écran ouvert depuis une matière** : son tableau et son aplat viennent de l'identifiant de matière que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
 - **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
 
 ## 6. Les gabarits d'écran
@@ -128,7 +129,9 @@ Lecture des tables :
 4. L'action principale : bloc `action` pleine largeur, collé au-dessus de la navigation, ou juste sous le mot géant si c'est la première chose à faire.
 5. La navigation.
 
-Au défilement, le mot géant laisse place à une barre de 64 : titre entier en `bar`, puis les actions, l'action principale devenant un carré `action` de 64.
+Au défilement, le mot géant laisse place à une barre de 64 (`CollapsedBar`) : titre entier en `bar`, puis les actions, l'action principale devenant un carré `action` de 64. Le bloc d'action du bas disparaît alors : jamais deux actions noires. La barre n'apparaît que lorsque le mot géant est **entièrement** sorti de l'écran ; si la liste est trop courte pour ça, ou si la fenêtre fait moins de 420 de haut, il n'y a pas de barre. Son apparition ne décale jamais le contenu et ne clignote pas.
+
+Une action secondaire (« Nouvelle matière ») se place en haut à droite, au-dessus du mot géant, puis dans la barre. Un onglet vide garde son mot géant : seul le texte du vide remplace la liste.
 
 ### B. Écran ouvert (cours d'une matière, parcours des fiches, préparation)
 **En-tête coloré**, puis zone `paper` jusqu'en bas. L'en-tête a l'aplat de la matière. Ligne du haut, 48 : retour à gauche, actions à droite. Dessous, le titre `poster` à gauche, sur deux lignes au maximum, calé en bas ; à droite, le tableau, collé au bord droit et au bord bas, sur 35 à 50 % de la largeur. Hauteur totale : 176 environ, 200 avec un titre sur deux lignes. Le titre ne passe jamais sur le tableau.
@@ -140,19 +143,19 @@ En-tête de B. Dessous, zone `paper` d'un seul tenant, découpée par des filets
 En-tête de B, réduit. Dessous, le texte seul sur `paper`, marge 22. En bas, les réponses en blocs pleins collés aux bords. Rien d'autre.
 
 ### E. Lecture (cours)
-En-tête de B, qui disparaît au défilement au profit de la barre de 64. Texte `body` sur `paper`, marge 20, sans aucune décoration.
+En-tête de B, qui disparaît au défilement au profit de la barre de 64, avec le bouton retour et l'aplat de l'en-tête pour fond (mêmes règles d'apparition que pour un onglet). Texte `body` sur `paper`, marge 20, sans aucune décoration.
 
 ### F. Bilan ou message plein écran (session terminée, vide, erreur)
-Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une ou deux lignes, puis le bloc `action` en bas. Pour un message long, `poster` à la place de `verdict`.
+Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une ou deux lignes, puis le bloc `action` en bas. Pour un message long, `poster` à la place de `verdict`. C'est le composant `PosterMessage`.
 
 ### Grand écran
 - **600 à 999 de large** : mêmes blocs, pleine largeur ; le texte à lire est limité à 680.
-- **1000 et plus** : mot géant à 194 sur toute la largeur. Les matières deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut, onglet actif en `action`.
+- **1000 et plus** : mot géant à 194 sur toute la largeur. Les matières deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut dans sa propre bande `page`, onglet actif en `action`. Les affiches font 212 de large ; si elles ne tiennent pas toutes, la rangée défile sur le côté. Si la hauteur manque, elles et leurs tableaux raccourcissent : un nom n'est jamais coupé, ni en bas, ni au milieu d'un mot. Pour Fiches et Réglages, le contenu reste une liste sous le mot géant, limitée à 680.
 - **Écrans B à E en 1000 et plus** : l'en-tête devient une colonne de 380 à gauche, sur toute la hauteur : retour en haut, tableau de 380, titre `posterWide` dessous. Le texte est à droite. Si la fenêtre est basse, le tableau et le titre défilent.
 
 ## 7. Composants
 
-**Navigation (mobile)** : fond `paper`, hauteur 78, trois onglets, icône 24 et `label`. Onglet actif : `ink`, graisse 600, barre `blue` de 5 en haut. Pas de pilule Material derrière l'icône.
+**Navigation (mobile)** : fond `paper`, hauteur 78, trois onglets, icône 24 et `label`. Onglet actif : `ink`, graisse 600, barre `blue` de 5 en haut. Les autres : `inkSoft`, graisse 400. La hauteur grandit avec la taille du texte. Pas de pilule Material derrière l'icône.
 
 **Pastille de nombre** : `coral`, texte `onFlat` 12 en 600, ronde, hauteur 20. C'est le seul texte sous 14.
 
@@ -164,13 +167,13 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Rangée de choix** : deux à quatre blocs égaux, collés, hauteur minimale 92, sur `page` avec un filet vertical entre eux. Icône 28 en haut à gauche, mot en `strong` en bas à gauche, marge 14. Désactivé : contenu à 40 %. Si un mot ne tient pas, les blocs s'empilent. Ces blocs collés n'ont pas besoin des 8 d'écart entre zones tactiles : ils sont assez grands.
 
-**Bande de matière** : pleine largeur, hauteur 92 (84 si la liste est longue), aplat de la matière. Nom `band` à gauche (marge 20), menu ou flèche, tableau carré collé à droite. Aucun filet, aucun écart.
+**Bande de matière** : pleine largeur, hauteur 92 (84 à partir de 6 matières), aplat de la matière. Nom `band` à gauche (marge 20), puis menu ou flèche de 48, puis tableau carré collé à droite. Aucun filet, aucun écart.
 
 **Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600.
 
 **Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes.
 
-**Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. C'est aussi l'indicateur de chargement de toute l'app.
+**Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. Si un mot ne tient pas à côté du cercle (grande police), le cercle et la flèche passent au-dessus et le texte prend toute la largeur. C'est aussi l'indicateur de chargement de toute l'app.
 
 **Champ de texte et liste déroulante** : sur `paper`. Pas de cadre : un trait `ink` de 2 en dessous seulement. Nom du champ au-dessus en `small`, à taille constante, valeur en `heading`, hauteur 64. Actif : trait `blue` de 4. Erreur : trait et message `error`, message dessous.
 

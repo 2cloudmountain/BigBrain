@@ -12,6 +12,8 @@ import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
+import '../core/design/collapsed_bar.dart';
+import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/subject_band.dart';
 import '../core/snack_bars.dart';
@@ -117,7 +119,8 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
-          final allowPinnedBar = constraints.maxHeight >= _minHeightForPinnedBar;
+          final allowPinnedBar =
+              constraints.maxHeight >= _minHeightForPinnedBar;
           return ListenableBuilder(
             listenable: _viewModel,
             builder: (context, _) => isWide
@@ -231,11 +234,18 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
               switchInCurve: AppSizes.motionCurve,
               switchOutCurve: AppSizes.motionCurve,
               child: showCollapsedBar
-                  ? _CollapsedTabBar(
+                  ? CollapsedBar(
                       key: const ValueKey('collapsed-bar'),
                       title: 'Matières',
-                      onAddSubject: _addSubject,
-                      onNewCourse: _openNewCourse,
+                      actions: [
+                        _buildAddSubjectButton(),
+                        const SizedBox(width: AppSizes.spaceS),
+                        CompactActionSquare(
+                          icon: Icons.add,
+                          tooltip: 'Nouveau cours',
+                          onPressed: _openNewCourse,
+                        ),
+                      ],
                     )
                   : const SizedBox.shrink(key: ValueKey('no-collapsed-bar')),
             ),
@@ -342,9 +352,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: _buildErrorBody(showAddButton: true, isWide: true),
-          ),
+          Expanded(child: _buildErrorBody(showAddButton: true, isWide: true)),
           Align(
             alignment: Alignment.bottomRight,
             child: WideActionBlock(
@@ -470,8 +478,8 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
                     () {
                       final rawHeight =
                           AppSizes.widePosterHeights[i %
-                                  AppSizes.widePosterHeights.length] *
-                              heightScale;
+                              AppSizes.widePosterHeights.length] *
+                          heightScale;
                       final posterHeight = math.max(
                         AppSizes.artMinSize +
                             AppSizes.widePosterTextAreaReserve,
@@ -487,9 +495,8 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
                         artIndex: subjects[i].id,
                         minHeight: posterHeight,
                         artHeight: artHeight,
-                        onTap: () => context.go(
-                          Routes.subjectCourses(subjects[i].id),
-                        ),
+                        onTap: () =>
+                            context.go(Routes.subjectCourses(subjects[i].id)),
                         trailing: _buildOptionsMenu(subjects[i]),
                       );
                     }(),
@@ -530,53 +537,11 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
 
   /// Template F full-screen error state (DESIGN.md sections 6 F and 8).
   Widget _buildErrorBody({required bool showAddButton, required bool isWide}) {
-    final colors = AppColors.of(context);
-    final titleScaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
-
-    return SingleChildScrollView(
-      child: SafeArea(
-        top: !isWide,
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showAddButton)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: AppSizes.spaceS),
-                  child: _buildAddSubjectButton(),
-                ),
-              ),
-            const SizedBox(
-              height: AppSizes.friezeHeight,
-              width: double.infinity,
-              child: ArtFrieze(indices: _errorFriezeIndices),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSizes.pageMargin,
-                vertical: AppSizes.spaceXl,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppSizes.maxReadingWidth,
-                  ),
-                  child: Text(
-                    'Impossible de lire les matières.',
-                    textScaler: titleScaler,
-                    style: AppText.poster.copyWith(color: colors.ink),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return PosterMessage(
+      message: 'Impossible de lire les matières.',
+      artIndices: _errorFriezeIndices,
+      includeTopInset: !isWide,
+      topTrailing: showAddButton ? _buildAddSubjectButton() : null,
     );
   }
 
@@ -708,73 +673,5 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final error = await _viewModel.deleteSubject(subject);
     if (error != null) showMessage(messenger, error);
-  }
-}
-
-/// 64 dp collapsed tab bar shown on scroll (DESIGN.md section 6 A).
-class _CollapsedTabBar extends StatelessWidget {
-  const _CollapsedTabBar({
-    super.key,
-    required this.title,
-    required this.onAddSubject,
-    required this.onNewCourse,
-  });
-
-  final String title;
-  final VoidCallback onAddSubject;
-  final VoidCallback onNewCourse;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.page,
-        border: Border(
-          bottom: BorderSide(color: colors.line, width: AppSizes.hairline),
-        ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: AppSizes.collapsedBarHeight,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(
-                    left: AppSizes.pageMargin,
-                    right: AppSizes.spaceS,
-                  ),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.bar.copyWith(color: colors.ink),
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: onAddSubject,
-                icon: const Icon(Icons.create_new_folder_outlined),
-                tooltip: 'Nouvelle matière',
-              ),
-              const SizedBox(width: AppSizes.spaceS),
-              CompactActionSquare(
-                icon: Icons.add,
-                tooltip: 'Nouveau cours',
-                onPressed: onNewCourse,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
