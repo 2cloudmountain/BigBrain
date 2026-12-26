@@ -14,6 +14,9 @@ abstract final class AppSizes {
   /// Horizontal reading margin (section 4).
   static const double pageMargin = spaceL;
 
+  /// Horizontal margin of the text of a card (section 6 D).
+  static const double cardMargin = 22;
+
   /// Dialog margin (section 7).
   static const double dialogPadding = 24;
 
@@ -53,6 +56,9 @@ abstract final class AppSizes {
   // Template F frieze (section 6).
   static const double friezeHeight = 210;
 
+  /// Under this window height, there is little room (section 6 A).
+  static const double lowWindowHeight = 420;
+
   // Navigation (sections 6, 7).
   static const double navBarHeight = 78;
   static const double navActiveBarHeight = 5;
@@ -75,6 +81,7 @@ abstract final class AppSizes {
   static const double actionMinHeight = 66;
   static const double actionBottomMinHeight = 92;
   static const double choiceMinHeight = 92;
+  static const double gradeMinHeight = 100;
   static const double rowMinHeight = 66;
   static const double fieldMinHeight = 64;
   static const double menuRowMinHeight = 48;

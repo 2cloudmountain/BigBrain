@@ -3,9 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/models/card.dart' as model;
 import '../../domain/models/card_flag.dart';
 import '../../domain/models/card_type.dart';
+import 'design/app_colors.dart';
+import 'design/app_sizes.dart';
+import 'design/app_text.dart';
 import 'markdown/math_markdown.dart';
 
 /// Reusable flashcard widget, used by Browse mode and review sessions.
+///
+/// It has no card shape: the text alone on the paper (DESIGN.md section 7,
+/// "Fiche"). It fills the space it is given and scrolls when it is too long.
 ///
 /// It receives a [model.Card] directly rather than an id, so it never talks
 /// to the database.
@@ -45,6 +51,7 @@ class FlashCard extends StatefulWidget {
 
 class _FlashCardState extends State<FlashCard> {
   bool _showBack = false;
+  bool _isFocused = false;
 
   @override
   void didUpdateWidget(covariant FlashCard oldWidget) {
@@ -67,29 +74,37 @@ class _FlashCardState extends State<FlashCard> {
     final showBack = isControlled ? widget.showBack! : _showBack;
     final onTap = isControlled ? widget.onTap : _flip;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    final colors = AppColors.of(context);
+
+    return Material(
+      color: colors.paper,
       child: InkWell(
         onTap: onTap,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.97, end: 1).animate(animation),
-              child: child,
-            ),
+        onFocusChange: (focused) => setState(() => _isFocused = focused),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: _isFocused
+                ? Border.all(color: colors.ink, width: AppSizes.focusOutline)
+                : null,
           ),
-          // The ValueKey depends on showBack: when the side changes, the key
-          // changes too, which tells AnimatedSwitcher to run the transition.
-          // Updating card.suspended keeps the same key, so the flip state is
-          // preserved.
-          child: _CardSide(
-            key: ValueKey(showBack),
-            card: widget.card,
-            showBack: showBack,
-            canTap: onTap != null,
-            menu: widget.menu,
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : AppSizes.motionDuration,
+            switchInCurve: AppSizes.motionCurve,
+            switchOutCurve: AppSizes.motionCurve.flipped,
+            // The ValueKey depends on showBack: when the side changes, the key
+            // changes too, which tells AnimatedSwitcher to run the transition.
+            // Updating card.suspended keeps the same key, so the flip state is
+            // preserved.
+            child: _CardSide(
+              key: ValueKey(showBack),
+              card: widget.card,
+              showBack: showBack,
+              canTap: onTap != null,
+              menu: widget.menu,
+            ),
           ),
         ),
       ),
@@ -114,20 +129,27 @@ class _CardSide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = AppColors.of(context);
     final flagText = _flagLabel(card.flag);
+    final secondary = AppText.small.copyWith(color: colors.inkSoft);
 
     final header = Row(
       children: [
         Expanded(
           child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
+            spacing: AppSizes.spaceM,
+            runSpacing: AppSizes.spaceXs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _TypeBadge(type: card.type),
-              if (card.suspended) const _SuspendedBadge(),
+              // One long word: made smaller rather than cut (large text).
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _typeLabel(card.type),
+                  style: AppText.tag.copyWith(color: colors.ink),
+                ),
+              ),
+              if (card.suspended) const _SuspendedMark(),
             ],
           ),
         ),
@@ -141,86 +163,118 @@ class _CardSide extends StatelessWidget {
           ),
       ],
     );
-    final location = card.context.isEmpty
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              card.context,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          );
-    final content = MathMarkdown(showBack ? card.back : card.front);
-    final flag = !showBack || flagText == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(
-              flagText,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          );
 
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (card.context.isNotEmpty) ...[
+          const SizedBox(height: AppSizes.spaceXs),
+          Text(card.context, style: secondary),
+        ],
+        const SizedBox(height: AppSizes.spaceL),
+        // MathMarkdown takes its text style from the theme: on a card, this
+        // style is the bigger and airier one made for reading.
+        Theme(
+          data: _readingTheme(Theme.of(context), colors),
+          child: MathMarkdown(showBack ? card.back : card.front),
+        ),
+        if (showBack && flagText != null) ...[
+          const SizedBox(height: AppSizes.spaceL),
+          Text(
+            flagText,
+            style: secondary.copyWith(fontStyle: FontStyle.italic),
+          ),
+        ],
+      ],
+    );
+
+    // Always the same widgets, whatever the height: under a header that
+    // scrolls away, the height changes during the gesture, and replacing the
+    // scroll view would stop it.
     return LayoutBuilder(
-      builder: (context, constraints) {
-        // Phone held sideways or very large text: there is no room for fixed
-        // parts around the text, so the whole card scrolls.
-        final isShort =
-            constraints.maxHeight < MediaQuery.textScalerOf(context).scale(260);
-        if (isShort) {
-          return SizedBox.expand(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      builder: (context, constraints) => SizedBox.expand(
+        child: SingleChildScrollView(
+          // A new scroll view when the screen around it changes the way it
+          // scrolls (phone turned): the position of one cannot be given to the
+          // other. The card itself keeps its side.
+          key: ObjectKey(PrimaryScrollController.maybeOf(context)),
+          child: Align(
+            alignment: Alignment.topLeft,
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: constraints.maxHeight,
+                maxWidth: AppSizes.maxReadingWidth + 2 * AppSizes.cardMargin,
+              ),
+              // At least as high as the screen, so the hint is at the bottom
+              // under a short text, and after the text when it is long.
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  header,
-                  ?location,
-                  const SizedBox(height: 8),
-                  content,
-                  ?flag,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(
+                          left: AppSizes.cardMargin,
+                          top: menu == null ? AppSizes.spaceL : AppSizes.spaceS,
+                          // The menu button has its own space around its icon.
+                          right: menu == null
+                              ? AppSizes.cardMargin
+                              : AppSizes.spaceS,
+                        ),
+                        child: header,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSizes.cardMargin,
+                        ),
+                        child: text,
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSizes.cardMargin,
+                      AppSizes.spaceXl,
+                      AppSizes.cardMargin,
+                      AppSizes.spaceL,
+                    ),
+                    child: canTap
+                        ? Text(
+                            showBack
+                                ? 'Touchez pour revoir la question'
+                                : 'Touchez pour retourner',
+                            textAlign: TextAlign.center,
+                            style: secondary,
+                          )
+                        : null,
+                  ),
                 ],
               ),
             ),
-          );
-        }
-        return SizedBox.expand(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                header,
-                ?location,
-                const SizedBox(height: 16),
-                // MathMarkdown does not scroll by itself:
-                // SingleChildScrollView lets long questions or answers scroll
-                // inside the card.
-                Expanded(child: SingleChildScrollView(child: content)),
-                ?flag,
-                if (canTap) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    showBack
-                        ? 'Touchez pour revoir la question'
-                        : 'Touchez pour retourner',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
-            ),
           ),
-        );
-      },
+        ),
+      ),
     );
+  }
+
+  static ThemeData _readingTheme(ThemeData theme, AppColors colors) {
+    final reading = AppText.reading.copyWith(color: colors.ink);
+    return theme.copyWith(
+      textTheme: theme.textTheme.copyWith(
+        bodyLarge: reading,
+        bodyMedium: reading,
+      ),
+    );
+  }
+
+  static String _typeLabel(CardType type) {
+    return switch (type) {
+      CardType.memorize => 'PAR CŒUR',
+      CardType.understand => 'COMPRÉHENSION',
+    };
   }
 
   /// Note shown at the bottom of the back side, or null for [CardFlag.none].
@@ -233,73 +287,29 @@ class _CardSide extends StatelessWidget {
   }
 }
 
-/// Small neutral pill shown on suspended cards, readable in light and dark
-/// themes.
-class _SuspendedBadge extends StatelessWidget {
-  const _SuspendedBadge();
+/// Mark of a suspended card: an icon and a word, next to the type of the card.
+class _SuspendedMark extends StatelessWidget {
+  const _SuspendedMark();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Text(
-          'Suspendue',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
+    final colors = AppColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.pause_circle_outline,
+          size: AppSizes.iconSize,
+          color: colors.ink,
+        ),
+        const SizedBox(width: AppSizes.spaceXs),
+        Flexible(
+          child: Text(
+            'Suspendue',
+            style: AppText.labelActive.copyWith(color: colors.ink),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Colored pill showing the card's [CardType] ("PAR CŒUR" or "COMPRÉHENSION").
-class _TypeBadge extends StatelessWidget {
-  const _TypeBadge({required this.type});
-
-  final CardType type;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final (label, background, foreground) = switch (type) {
-      CardType.memorize => (
-        'PAR CŒUR',
-        colors.primaryContainer,
-        colors.onPrimaryContainer,
-      ),
-      CardType.understand => (
-        'COMPRÉHENSION',
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
-      ),
-    };
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: foreground,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

@@ -4,6 +4,7 @@ import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
 import 'art_panel.dart';
+import 'word_fit.dart';
 
 /// Colored header for template B/C screens (DESIGN.md section 6).
 ///
@@ -21,6 +22,7 @@ class ColoredHeader extends StatelessWidget {
     required this.artIndex,
     this.actions = const [],
     this.isWideColumn = false,
+    this.bodyMinHeight = AppSizes.headerBodyMinHeight,
   });
 
   final String title;
@@ -28,6 +30,10 @@ class ColoredHeader extends StatelessWidget {
   final int artIndex;
   final List<Widget> actions;
   final bool isWideColumn;
+
+  /// Height under the top row in the compact layout. Lower on a review
+  /// session (section 6 D), never below [AppSizes.artMinSize].
+  final double bodyMinHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +84,16 @@ class ColoredHeader extends StatelessWidget {
               width * AppSizes.headerArtMaxFraction,
             );
             final showArt = width >= AppSizes.artMinSize * 2;
+            final titleStyle = fitLongestWord(
+              title,
+              style: AppText.poster,
+              maxWidth:
+                  width -
+                  (showArt ? artWidth : 0) -
+                  AppSizes.pageMargin -
+                  AppSizes.spaceM,
+              textScaler: titleScaler,
+            );
 
             return Column(
               mainAxisSize: MainAxisSize.min,
@@ -85,9 +101,7 @@ class ColoredHeader extends StatelessWidget {
               children: [
                 _buildTopRow(canPop),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: AppSizes.headerBodyMinHeight,
-                  ),
+                  constraints: BoxConstraints(minHeight: bodyMinHeight),
                   child: IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,7 +123,7 @@ class ColoredHeader extends StatelessWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   textScaler: titleScaler,
-                                  style: AppText.poster.copyWith(
+                                  style: titleStyle.copyWith(
                                     color: AppColors.onFlat,
                                   ),
                                 ),
@@ -139,6 +153,12 @@ class ColoredHeader extends StatelessWidget {
     bool canPop,
     TextScaler titleScaler,
   ) {
+    final titleStyle = fitLongestWord(
+      title,
+      style: AppText.posterWide,
+      maxWidth: AppSizes.wideHeaderWidth - 2 * AppSizes.pageMargin,
+      textScaler: titleScaler,
+    );
     return SizedBox(
       width: AppSizes.wideHeaderWidth,
       child: ColoredBox(
@@ -171,7 +191,7 @@ class ColoredHeader extends StatelessWidget {
                           child: Text(
                             title,
                             textScaler: titleScaler,
-                            style: AppText.posterWide.copyWith(
+                            style: titleStyle.copyWith(
                               color: AppColors.onFlat,
                             ),
                           ),
