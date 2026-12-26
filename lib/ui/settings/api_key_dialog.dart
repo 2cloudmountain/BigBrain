@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/design/app_colors.dart';
+import '../core/design/app_sizes.dart';
+import '../core/design/app_text.dart';
+
 /// Dialog asking for the Claude API key.
 ///
 /// Calls [onConfirm] with the typed key and closes only if it worked.
@@ -43,27 +47,53 @@ class _ApiKeyDialogState extends State<ApiKeyDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return AlertDialog(
       scrollable: true,
       title: const Text('Clé API Claude'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        // Dots instead of the characters, and nothing learned by the
-        // keyboard.
-        obscureText: true,
-        enableSuggestions: false,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: 'Collez la clé',
-          hintText: 'sk-ant-...',
-          errorText: _error,
-          errorMaxLines: 5,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSizes.fieldMinHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Kept outside InputDecoration so the label stays at a constant
+            // AppText.small size (DESIGN.md section 7).
+            Text(
+              'Collez la clé',
+              style: AppText.small.copyWith(
+                color: _error != null ? colors.error : colors.inkSoft,
+              ),
+            ),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              // Dots instead of the characters, and nothing learned by the
+              // keyboard.
+              obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
+              style: AppText.heading.copyWith(color: colors.ink),
+              decoration: InputDecoration(
+                hintText: 'sk-ant-...',
+                errorText: _error,
+                errorMaxLines: 5,
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.minTouchTarget,
+                ),
+                contentPadding: const EdgeInsets.only(
+                  top: AppSizes.spaceXs,
+                  bottom: AppSizes.spaceS,
+                ),
+              ),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              onSubmitted: (_) => _confirm(),
+            ),
+          ],
         ),
-        onChanged: (_) {
-          if (_error != null) setState(() => _error = null);
-        },
-        onSubmitted: (_) => _confirm(),
       ),
       actions: [
         TextButton(

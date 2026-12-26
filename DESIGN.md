@@ -116,7 +116,7 @@ Lecture des tables :
 - Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas. Seule exception : la frise du mot géant, qui a la hauteur des lettres.
 - Il peut être recadré (`BoxFit.cover`), jamais déformé.
 - Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
-- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de toutes les matières, 1 ; préparation d'un cours tant que sa matière n'est pas connue, 2 ; parcours des fiches d'un seul cours, 3 ; frise des messages d'erreur, 0-1 ; frise de fin de session, 2-3.
+- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de toutes les matières, 1 ; préparation d'un cours tant que sa matière n'est pas connue, 2 ; parcours des fiches d'un seul cours, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session, 2-3.
 - **Écran ouvert depuis une matière** : son tableau et son aplat viennent de l'identifiant de matière que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
 - **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
 

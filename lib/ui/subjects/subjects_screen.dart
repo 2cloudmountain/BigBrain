@@ -12,10 +12,10 @@ import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
-import '../core/design/collapsed_bar.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/subject_band.dart';
+import '../core/design/tab_scroll_scaffold.dart';
 import '../core/snack_bars.dart';
 import '../generation/unfinished_generations.dart';
 import 'subject_name_dialog.dart';
@@ -26,10 +26,8 @@ import 'subjects_view_model.dart';
 /// Follows template A ("Onglet") in DESIGN.md:
 /// - Phone / tablet (< 1000 dp): split giant word ("Mati|ères") on
 ///   [AppColors.page], unfinished generations, full-bleed subject bands, and
-///   a full-width primary action block ("Nouveau cours") above navigation. Once
-///   the giant word has completely scrolled off screen, a 64 dp overlay bar
-///   with a 64 x 64 action square replaces the bottom action block without
-///   changing the scroll view height (zero jump, zero flicker).
+///   a full-width primary action block ("Nouveau cours") above navigation,
+///   collapsing cleanly to a 64 dp bar via [TabScrollScaffold].
 /// - Wide window (>= 1000 dp): giant word at 194 dp, vertical subject posters
 ///   of varying heights glued to the bottom edge (shortened smoothly when
 ///   vertical space is tight so names are never clipped), and a large
@@ -47,14 +45,8 @@ enum _SubjectAction { rename, delete }
 class _SubjectsScreenState extends State<SubjectsScreen> {
   static const List<int> _tabArtIndices = [0, 1, 2];
   static const List<int> _errorFriezeIndices = [0, 1];
-  static const double _minHeightForPinnedBar = 420;
-  static const double _collapseHysteresis = 12;
 
   late final SubjectsViewModel _viewModel;
-  final ScrollController _scrollController = ScrollController();
-  final GlobalKey _compactHeaderKey = GlobalKey();
-  double _compactHeaderHeight = 0;
-  bool _isCollapsed = false;
 
   @override
   void initState() {
@@ -62,49 +54,12 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     // context.read finds the SubjectRepository given by MultiProvider in
     // main.dart.
     _viewModel = SubjectsViewModel(context.read<SubjectRepository>());
-    _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
-    _scrollController
-      ..removeListener(_onScroll)
-      ..dispose();
     _viewModel.dispose();
     super.dispose();
-  }
-
-  void _measureCompactHeader() {
-    final box =
-        _compactHeaderKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final height = box.size.height;
-    if ((height - _compactHeaderHeight).abs() > 0.5) {
-      _compactHeaderHeight = height;
-      _onScroll();
-    }
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    final threshold = _compactHeaderHeight;
-    if (threshold <= 0) return;
-
-    // Never collapse if the list is too short to scroll the entire giant word
-    // off screen (keeps GiantWord + bottom "Nouveau cours" block).
-    if (position.maxScrollExtent < threshold) {
-      if (_isCollapsed) setState(() => _isCollapsed = false);
-      return;
-    }
-
-    final offset = position.pixels;
-    final nextCollapsed = _isCollapsed
-        ? offset >= threshold - _collapseHysteresis
-        : offset >= threshold;
-    if (nextCollapsed != _isCollapsed) {
-      setState(() => _isCollapsed = nextCollapsed);
-    }
   }
 
   void _openNewCourse() => context.push(Routes.newCourse);
@@ -119,17 +74,11 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
-          final allowPinnedBar =
-              constraints.maxHeight >= _minHeightForPinnedBar;
           return ListenableBuilder(
             listenable: _viewModel,
             builder: (context, _) => isWide
                 ? _buildWideLayout(context, constraints)
-                : _buildCompactLayout(
-                    context,
-                    constraints: constraints,
-                    allowPinnedBar: allowPinnedBar,
-                  ),
+                : _buildCompactLayout(context),
           );
         },
       ),
@@ -137,11 +86,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
   }
 
   /// Phone and medium tablet layout (< 1000 dp).
-  Widget _buildCompactLayout(
-    BuildContext context, {
-    required BoxConstraints constraints,
-    required bool allowPinnedBar,
-  }) {
+  Widget _buildCompactLayout(BuildContext context) {
     if (_viewModel.isLoading) {
       return const Center(child: StatusRing());
     }
@@ -164,130 +109,38 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       );
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _measureCompactHeader();
-    });
-
-    final bottomReserve = _estimateActionBlockHeight(
-      context,
-      constraints.maxWidth,
-    );
-    final pinBottomAction =
-        allowPinnedBar && bottomReserve <= constraints.maxHeight * 0.35;
-    final showCollapsedBar = pinBottomAction && _isCollapsed;
     final bandColors = ArtPanel.bandColorsFor(subjects.map((s) => s.id));
     final isLongList = subjects.length >= AppSizes.bandCompactThreshold;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : AppSizes.motionDuration;
 
-    // Constant-height scroll view inside a Stack so showing/hiding the 64 dp
-    // collapsed bar and bottom action block never changes maxScrollExtent,
-    // never jumps content, and never flickers. On very short viewports (such
-    // as 740x360 landscape at 200% text), the action block scrolls with the
-    // list so it does not cover half the viewport.
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: CustomScrollView(
-            controller: _scrollController,
-            slivers: [
-              SliverToBoxAdapter(
-                child: KeyedSubtree(
-                  key: _compactHeaderKey,
-                  child: _buildCompactHeader(showAddButton: !showCollapsedBar),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: UnfinishedGenerations(subjects: subjects),
-              ),
-              SliverList.builder(
-                itemCount: subjects.length,
-                itemBuilder: (context, index) => _buildSubjectBand(
-                  subjects[index],
-                  flatColor: bandColors[index],
-                  compact: isLongList,
-                ),
-              ),
-              if (pinBottomAction)
-                // Reserve space for the pinned bottom action block so the last
-                // subject can always scroll completely above it.
-                SliverToBoxAdapter(child: SizedBox(height: bottomReserve))
-              else
-                SliverToBoxAdapter(
-                  child: PrimaryActionBlock(
-                    label: 'Nouveau cours',
-                    trailing: const Icon(Icons.add),
-                    onPressed: _openNewCourse,
-                  ),
-                ),
-            ],
+    return TabScrollScaffold(
+      title: 'Matières',
+      leftPart: 'Mati',
+      rightPart: 'ères',
+      artIndices: _tabArtIndices,
+      topAction: _buildAddSubjectButton(),
+      bottomActionLabel: 'Nouveau cours',
+      bottomActionIcon: Icons.add,
+      onBottomAction: _openNewCourse,
+      collapsedActions: [
+        _buildAddSubjectButton(),
+        const SizedBox(width: AppSizes.spaceS),
+        CompactActionSquare(
+          icon: Icons.add,
+          tooltip: 'Nouveau cours',
+          onPressed: _openNewCourse,
+        ),
+      ],
+      slivers: [
+        SliverToBoxAdapter(child: UnfinishedGenerations(subjects: subjects)),
+        SliverList.builder(
+          itemCount: subjects.length,
+          itemBuilder: (context, index) => _buildSubjectBand(
+            subjects[index],
+            flatColor: bandColors[index],
+            compact: isLongList,
           ),
         ),
-        if (pinBottomAction) ...[
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: AnimatedSwitcher(
-              duration: duration,
-              switchInCurve: AppSizes.motionCurve,
-              switchOutCurve: AppSizes.motionCurve,
-              child: showCollapsedBar
-                  ? CollapsedBar(
-                      key: const ValueKey('collapsed-bar'),
-                      title: 'Matières',
-                      actions: [
-                        _buildAddSubjectButton(),
-                        const SizedBox(width: AppSizes.spaceS),
-                        CompactActionSquare(
-                          icon: Icons.add,
-                          tooltip: 'Nouveau cours',
-                          onPressed: _openNewCourse,
-                        ),
-                      ],
-                    )
-                  : const SizedBox.shrink(key: ValueKey('no-collapsed-bar')),
-            ),
-          ),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: AnimatedSwitcher(
-              duration: duration,
-              switchInCurve: AppSizes.motionCurve,
-              switchOutCurve: AppSizes.motionCurve,
-              child: showCollapsedBar
-                  ? const SizedBox.shrink(key: ValueKey('no-bottom-action'))
-                  : PrimaryActionBlock(
-                      key: const ValueKey('bottom-action'),
-                      label: 'Nouveau cours',
-                      trailing: const Icon(Icons.add),
-                      onPressed: _openNewCourse,
-                    ),
-            ),
-          ),
-        ],
       ],
-    );
-  }
-
-  double _estimateActionBlockHeight(BuildContext context, double maxWidth) {
-    final availableLabelWidth =
-        maxWidth -
-        AppSizes.pageMargin * 2 -
-        AppSizes.spaceM -
-        AppSizes.actionIconSize;
-    if (availableLabelWidth <= 0) return AppSizes.actionMinHeight;
-    final painter = TextPainter(
-      text: const TextSpan(text: 'Nouveau cours', style: AppText.band),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout(maxWidth: availableLabelWidth);
-    return math.max(
-      AppSizes.actionMinHeight,
-      painter.height + AppSizes.spaceM * 2,
     );
   }
 
@@ -301,43 +154,36 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
           children: [
             ColoredBox(
               color: colors.page,
-              child: _buildCompactHeader(showAddButton: true),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: AppSizes.minTouchTarget,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            right: AppSizes.spaceS,
+                          ),
+                          child: _buildAddSubjectButton(),
+                        ),
+                      ),
+                    ),
+                    const GiantWord(
+                      leftPart: 'Mati',
+                      rightPart: 'ères',
+                      artIndices: _tabArtIndices,
+                      topPadding: AppSizes.spaceXs,
+                    ),
+                  ],
+                ),
+              ),
             ),
             _buildEmptyMessage(context),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildCompactHeader({required bool showAddButton}) {
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Keep the top-right button slot height constant even when the
-          // collapsed bar temporarily owns the IconButton, so the header
-          // height never shifts while scrolled.
-          SizedBox(
-            height: AppSizes.minTouchTarget,
-            child: showAddButton
-                ? Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: AppSizes.spaceS),
-                      child: _buildAddSubjectButton(),
-                    ),
-                  )
-                : null,
-          ),
-          const GiantWord(
-            leftPart: 'Mati',
-            rightPart: 'ères',
-            artIndices: _tabArtIndices,
-            topPadding: AppSizes.spaceXs,
-          ),
-        ],
       ),
     );
   }

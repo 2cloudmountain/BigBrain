@@ -2,11 +2,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/repositories/ai_repository.dart';
+import '../core/design/app_colors.dart';
+import '../core/design/app_sizes.dart';
+import '../core/design/reading_row.dart';
+import '../core/design/status_line.dart';
+import '../core/design/tab_scroll_scaffold.dart';
 import '../core/snack_bars.dart';
 import 'api_key_dialog.dart';
 import 'settings_view_model.dart';
 
 /// Settings tab: the Claude API key, and the AI used (debug mode).
+///
+/// Follows template A ("Onglet") in DESIGN.md: split giant word ("Ré|glages")
+/// on [AppColors.page], followed by a continuous [AppColors.paper] zone of
+/// reading rows separated by 1 dp hairlines (capped at 680 dp on wide screens).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -15,6 +24,8 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const List<int> _tabArtIndices = [0, 1, 2];
+
   late final SettingsViewModel _viewModel;
 
   @override
@@ -39,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Supprimer la clé ?'),
         content: const Text(
           'Elle sera effacée de ce téléphone, mais restera active sur '
@@ -69,39 +81,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Réglages')),
-      body: ListenableBuilder(
-        listenable: _viewModel,
-        builder: (context, _) => _viewModel.isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(children: _buildSettings(context)),
+      backgroundColor: colors.page,
+      resizeToAvoidBottomInset: false,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
+          return ListenableBuilder(
+            listenable: _viewModel,
+            builder: (context, _) {
+              if (_viewModel.isLoading) {
+                return const Center(child: StatusRing());
+              }
+              return TabScrollScaffold(
+                title: 'Réglages',
+                leftPart: 'Ré',
+                rightPart: 'glages',
+                artIndices: _tabArtIndices,
+                isWide: isWide,
+                slivers: [
+                  if (_viewModel.error != null)
+                    SliverToBoxAdapter(
+                      child: _constrainWide(
+                        isWide: isWide,
+                        child: StatusLine(
+                          label: _viewModel.error!,
+                          kind: StatusKind.error,
+                          backgroundColor: colors.page,
+                        ),
+                      ),
+                    ),
+                  SliverToBoxAdapter(
+                    child: _constrainWide(
+                      isWide: isWide,
+                      child: ColoredBox(
+                        color: colors.paper,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: _buildSettingRows(context),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (isWide)
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: AppSizes.spaceXl),
+                    ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
 
-  List<Widget> _buildSettings(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final error = _viewModel.error;
+  List<Widget> _buildSettingRows(BuildContext context) {
+    final colors = AppColors.of(context);
     final result = _viewModel.testResult;
     // The key must not change while it is being tested.
     final canEdit = !_viewModel.isTesting;
+    final hasTestRow = _viewModel.hasKey;
+    final hasAiRow = _viewModel.canChooseProvider;
+
     return [
-      if (error != null)
-        ListTile(
-          leading: Icon(Icons.error_outline, color: colors.error),
-          title: Text(error),
-        ),
-      ListTile(
-        leading: const Icon(Icons.key),
-        title: const Text('Clé API Claude'),
-        subtitle: Text(
-          _viewModel.hasKey
-              ? 'Enregistrée (se termine par ${_viewModel.keyEnding})'
-              : 'Non configurée',
-        ),
+      ReadingRow(
+        leading: const Icon(Icons.key_outlined),
+        title: 'Clé API Claude',
+        subtitle: _viewModel.hasKey
+            ? 'Enregistrée (se termine par ${_viewModel.keyEnding})'
+            : 'Non configurée',
         enabled: canEdit,
         onTap: _editKey,
+        backgroundColor: colors.paper,
+        showBottomHairline: hasTestRow || hasAiRow,
         trailing: _viewModel.hasKey
             ? IconButton(
                 onPressed: canEdit ? _deleteKey : null,
@@ -110,40 +165,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
               )
             : null,
       ),
-      if (_viewModel.hasKey)
-        ListTile(
-          leading: _viewModel.isTesting
-              ? const SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator(strokeWidth: 3),
-                )
-              : switch (result?.isValid) {
-                  null => const Icon(Icons.network_check),
-                  true => Icon(Icons.check_circle, color: colors.primary),
-                  false => Icon(Icons.error_outline, color: colors.error),
-                },
-          title: const Text('Tester la clé'),
-          subtitle: Text(
-            _viewModel.isTesting
-                ? 'Test en cours...'
-                : result?.message ??
-                      'Envoie une très courte demande (bien moins d’un '
-                          'centime).',
+      if (hasTestRow)
+        if (_viewModel.isTesting)
+          StatusLine(
+            label: 'Tester la clé',
+            subtitle: 'Test en cours...',
+            kind: StatusKind.inProgress,
+            backgroundColor: colors.paper,
+            showBottomHairline: hasAiRow,
+          )
+        else
+          ReadingRow(
+            leading: switch (result?.isValid) {
+              null => const Icon(Icons.network_check),
+              true => const StatusDoneBadge(),
+              false => const StatusErrorBadge(),
+            },
+            title: 'Tester la clé',
+            subtitle:
+                result?.message ??
+                'Envoie une très courte demande (bien moins d’un centime).',
+            subtitleColor: result?.isValid == false ? colors.error : null,
+            enabled: canEdit,
+            onTap: _viewModel.testKey,
+            backgroundColor: colors.paper,
+            showBottomHairline: hasAiRow,
           ),
-          enabled: canEdit,
-          onTap: _viewModel.testKey,
-        ),
-      if (_viewModel.canChooseProvider)
-        SwitchListTile(
-          secondary: const Icon(Icons.science_outlined),
-          title: const Text('Utiliser la vraie IA'),
-          subtitle: const Text(
-            'Mode debug seulement. Désactivé : cours d’exemple, sans appel '
-            'payant.',
-          ),
-          value: _viewModel.usesRealAi,
-          onChanged: _chooseAi,
+      if (hasAiRow)
+        ReadingRow(
+          leading: const Icon(Icons.science_outlined),
+          title: 'Utiliser la vraie IA',
+          subtitle:
+              'Mode debug seulement. Désactivé : cours d’exemple, sans appel '
+              'payant.',
+          onTap: () => _chooseAi(!_viewModel.usesRealAi),
+          backgroundColor: colors.paper,
+          trailing: Switch(value: _viewModel.usesRealAi, onChanged: _chooseAi),
         ),
     ];
+  }
+
+  /// On wide windows (>= 1000 dp), keeps the list capped at 680 dp aligned on
+  /// the reading margin (DESIGN.md section 6, "Grand écran").
+  Widget _constrainWide({required bool isWide, required Widget child}) {
+    if (!isWide) return child;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(left: AppSizes.pageMargin),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
+          child: child,
+        ),
+      ),
+    );
   }
 }
