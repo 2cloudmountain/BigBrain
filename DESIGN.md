@@ -45,10 +45,10 @@ Couleurs des quatre notes : À revoir `coral`, Difficile `apricot`, Bien `blue`,
 ### Le budget, par écran
 
 - **Le noir est réservé** au texte, aux tableaux et à l'action principale. Un seul bloc `action` par écran. (Exception : la note « Facile ».)
-- **Un écran de contenu a une seule couleur d'aplat** : celle de sa matière, dans l'en-tête. Sans matière, c'est `coral`.
+- **Un écran de contenu a une seule couleur d'aplat** : celle de sa matière, dans l'en-tête. Sans matière, c'est l'aplat du tableau choisi pour l'écran, `coral` (tableau 0) par défaut. Elle ne change pas pendant qu'on remplit un formulaire.
 - **Une liste de matières** utilise les quatre aplats, un par bande. Deux bandes voisines n'ont jamais la même couleur.
 - Sur `blue`, seulement du texte de 17 ou plus.
-- Pas de dégradé, pas d'ombre, pas de transparence, pas de couleur hors de ces tableaux.
+- Pas de dégradé, pas d'ombre, pas de transparence décorative (celles des filets et des états sont écrites ici), pas de couleur hors de ces tableaux.
 
 > Le mode sombre est déduit du mode clair par calcul de contraste. Il n'a pas encore été validé à l'œil par le propriétaire. Dans les tableaux, les couleurs ne changent pas en mode sombre.
 
@@ -61,6 +61,7 @@ Une seule famille : **Outfit** (`Outfit`), en 400, 500 et 600. Jamais plus gras 
 | `giant` | 62 / 1,0 | 500 | -2,5 | Mot géant des onglets |
 | `poster` | 43 / 0,98 | 500 | -1,7 | Titre d'un en-tête coloré |
 | `verdict` | 57 / 0,92 | 500 | -2,5 | Bilan (« Session terminée ») |
+| `posterWide` | 88 / 0,95 | 500 | -3,4 | Titre de la colonne, grand écran |
 | `bar` | 28 / 1,1 | 500 | -0,7 | Titre réduit, après défilement |
 | `band` | 26 / 1,05 | 500 | -0,3 | Nom de matière, action principale |
 | `heading` | 21 / 1,2 | 500 | 0 | Titre d'un bloc, ligne importante |
@@ -71,13 +72,13 @@ Une seule famille : **Outfit** (`Outfit`), en 400, 500 et 600. Jamais plus gras 
 | `label` | 15 / 1,2 | 400 (600 si actif) | 0 | Navigation |
 | `tag` | 14 / 1,2 | 600 | 0,8 | Étiquettes en majuscules |
 
-**Trois niveaux par écran** : un énorme (`giant`, `poster` ou `verdict`), un moyen, un petit. Pas de quatrième.
+**Trois échelles par écran** : énorme (43 et plus), moyenne (21 à 28), petite (14 à 18). Les styles d'une même échelle peuvent cohabiter ; le saut entre deux échelles doit se voir.
 
 Tout est aligné à gauche. Seuls une consigne courte (« Touchez pour retourner ») et le texte d'un bloc d'action isolé peuvent être centrés. Pas d'italique, sauf la mention d'une fiche. Pas de texte souligné.
 
 ## 4. Espaces, formes, relief
 
-**Espaces** : 4, 8, 14, 20, 28, 44. Marge de lecture : **20** à gauche et à droite. Les blocs de couleur et les tableaux, eux, n'ont **pas** de marge.
+**Espaces** : 4, 8, 14, 20, 28, 44 (et 24 dans les boîtes de dialogue). Marge de lecture : **20** à gauche et à droite. Les blocs de couleur et les tableaux, eux, n'ont **pas** de marge.
 
 **Formes** : tout est à **angles droits**. Rayon 0 pour les blocs, boutons, champs, menus, images, boîtes de dialogue et messages. Seules rondeurs : les formes dans les tableaux, les cercles d'état, la pastille de nombre, et la pilule de navigation sur grand écran.
 
@@ -94,7 +95,7 @@ Lecture des tables :
 - `disque cx cy r` : disque plein.
 - `part cx cy r début balayage` : part de disque, angles en degrés, comme `Canvas.drawArc` avec `useCenter: true` (0 = à droite, sens des aiguilles d'une montre).
 - `tri` : triangle par ses trois sommets.
-- `trait` : ligne noire de 1,6. C'est cette finesse à côté des gros aplats qui fait le raffinement : ne pas l'oublier, ne pas l'épaissir.
+- `trait` : ligne noire de 1,6 **à l'écran**, quelle que soit la taille du tableau. C'est cette finesse à côté des gros aplats qui fait le raffinement : ne pas l'oublier, ne pas l'épaissir.
 - `noir` = `#111111`. Dessiner dans l'ordre, du fond vers l'avant.
 
 | N° | Aplat | Formes |
@@ -147,21 +148,21 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 ### Grand écran
 - **600 à 999 de large** : mêmes blocs, pleine largeur ; le texte à lire est limité à 680.
 - **1000 et plus** : mot géant à 194 sur toute la largeur. Les matières deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut, onglet actif en `action`.
-- **Écrans B à E en 1000 et plus** : l'en-tête devient une colonne de 380 à gauche, sur toute la hauteur : tableau de 380, titre en 88 dessous. Le texte est à droite.
+- **Écrans B à E en 1000 et plus** : l'en-tête devient une colonne de 380 à gauche, sur toute la hauteur : retour en haut, tableau de 380, titre `posterWide` dessous. Le texte est à droite. Si la fenêtre est basse, le tableau et le titre défilent.
 
 ## 7. Composants
 
 **Navigation (mobile)** : fond `paper`, hauteur 78, trois onglets, icône 24 et `label`. Onglet actif : `ink`, graisse 600, barre `blue` de 5 en haut. Pas de pilule Material derrière l'icône.
 
-**Pastille de nombre** : `coral`, texte `onFlat` 12 en 700, ronde, hauteur 20. C'est le seul texte sous 14.
+**Pastille de nombre** : `coral`, texte `onFlat` 12 en 600, ronde, hauteur 20. C'est le seul texte sous 14.
 
 **Icônes** : Material `outlined`, taille 24 à 26, 30 à 34 dans un bloc d'action. Elles servent uniquement à agir ou à signaler un état. **Une icône n'est jamais une décoration** et ne représente jamais une matière.
 
-**Bloc d'action** : rectangle `action`, hauteur minimale 66 (92 tout en bas d'un écran sans navigation, avec 14 de marge sous le texte), texte `onAction` en `band`. Texte à gauche et icône à droite, marge 20. Désactivé : fond `ink` à 12 %, texte `ink` à 55 %, même place. Pressé : fond à 85 %.
+**Bloc d'action** : rectangle `action`, hauteur minimale 66 (92 tout en bas d'un écran sans navigation, avec 14 de marge sous le texte), texte `onAction` en `band`. Texte à gauche et icône à droite, marge 20. Désactivé : fond `ink` à 12 %, texte `ink` à 55 %, même place. Pressé : fond à 85 %. Pendant l'envoi, l'anneau remplace l'icône. En bas d'un écran, le bloc descend jusqu'au bord, derrière la barre du système, et sa hauteur augmente d'autant. Son contour de sélection clavier est en `onAction`.
 
 **Action secondaire** : bouton d'icône 48 × 48 sans fond, ou texte `strong` avec icône, sans contour.
 
-**Rangée de choix** : deux à quatre blocs égaux, collés, hauteur minimale 92, sur `page` avec un filet vertical entre eux. Icône 28 en haut à gauche, mot en `strong` en bas à gauche, marge 14. Désactivé : contenu à 40 %.
+**Rangée de choix** : deux à quatre blocs égaux, collés, hauteur minimale 92, sur `page` avec un filet vertical entre eux. Icône 28 en haut à gauche, mot en `strong` en bas à gauche, marge 14. Désactivé : contenu à 40 %. Si un mot ne tient pas, les blocs s'empilent. Ces blocs collés n'ont pas besoin des 8 d'écart entre zones tactiles : ils sont assez grands.
 
 **Bande de matière** : pleine largeur, hauteur 92 (84 si la liste est longue), aplat de la matière. Nom `band` à gauche (marge 20), menu ou flèche, tableau carré collé à droite. Aucun filet, aucun écart.
 
@@ -171,7 +172,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. C'est aussi l'indicateur de chargement de toute l'app.
 
-**Champ de texte et liste déroulante** : sur `paper`. Pas de cadre : un trait `ink` de 2 en dessous seulement. Nom du champ au-dessus en `small`, valeur en `heading`, hauteur 64. Actif : trait `blue` de 4. Erreur : trait et message `error`, message dessous.
+**Champ de texte et liste déroulante** : sur `paper`. Pas de cadre : un trait `ink` de 2 en dessous seulement. Nom du champ au-dessus en `small`, à taille constante, valeur en `heading`, hauteur 64. Actif : trait `blue` de 4. Erreur : trait et message `error`, message dessous.
 
 **Menu** : fond `paper`, angles droits, lignes de 48, texte 16 en 500.
 
@@ -189,7 +190,9 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Encadré dans un cours** : barre verticale de 8 à gauche, pas de fond, marge 14, titre en `strong` avec icône. info et abstract `blue` ; important et warning `coral` ; tip et question `apricot` ; note et success `ink`.
 
-**Image ou photo** : angles droits, collée au bord gauche ou alignée sur la marge, cadrée pour remplir.
+**Image ou photo** : angles droits, collée au bord gauche ou alignée sur la marge, cadrée pour remplir. Miniature dans une liste : 72 × 96, collée au bord gauche.
+
+**Ligne qu'on déplace** : fond `paper`, trait `ink` de 2 en haut et en bas, sans ombre.
 
 **Étapes d'un traitement** : une ligne d'état par étape. Faite : disque `ink` avec une coche. En cours : anneau. À venir : cercle vide, trait 2, `ink` à 30 %. Échec : disque `ink` avec point d'exclamation, texte `error`.
 
