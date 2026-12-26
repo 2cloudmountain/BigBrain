@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:big_brain/ui/core/design/app_colors.dart';
+import 'package:big_brain/ui/core/design/app_sizes.dart';
 import 'package:big_brain/ui/core/markdown/callout_builder.dart';
 import 'package:big_brain/ui/core/markdown/callout_type.dart';
 import 'package:big_brain/ui/core/markdown/math_builder.dart';
@@ -106,4 +108,45 @@ void main() {
     expect(find.byType(MathError), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (name, theme, expectedInk) in [
+    ('light', lightTheme, AppColors.light.ink),
+    ('dark', darkTheme, AppColors.dark.ink),
+  ]) {
+    testWidgets(
+      'callout uses 8 dp flat left bar with no background or radius ($name)',
+      (tester) async {
+        final expectedBarColors = <CalloutType, Color>{
+          CalloutType.info: AppColors.blue,
+          CalloutType.abstract: AppColors.blue,
+          CalloutType.important: AppColors.coral,
+          CalloutType.warning: AppColors.coral,
+          CalloutType.tip: AppColors.apricot,
+          CalloutType.question: AppColors.apricot,
+          CalloutType.note: expectedInk,
+          CalloutType.success: expectedInk,
+        };
+
+        for (final entry in expectedBarColors.entries) {
+          await showMarkdown(
+            tester,
+            '> [!${entry.key.name}] Titre\n> Corps',
+            theme: theme,
+          );
+          final box = tester.widget<DecoratedBox>(
+            find.descendant(
+              of: find.byType(Callout),
+              matching: find.byType(DecoratedBox),
+            ),
+          );
+          final decoration = box.decoration as BoxDecoration;
+          expect(decoration.color, isNull);
+          expect(decoration.borderRadius, isNull);
+          final border = decoration.border! as Border;
+          expect(border.left.width, AppSizes.spaceS);
+          expect(border.left.color, entry.value);
+        }
+      },
+    );
+  }
 }

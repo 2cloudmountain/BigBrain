@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
@@ -78,6 +80,17 @@ class ColoredHeader extends StatelessWidget {
               width * AppSizes.headerArtMaxFraction,
             );
             final showArt = width >= AppSizes.artMinSize * 2;
+            final titleMaxWidth =
+                width -
+                (showArt ? artWidth : 0) -
+                AppSizes.pageMargin -
+                AppSizes.spaceM;
+            final titleStyle = _fitTitleStyle(
+              context,
+              base: AppText.poster.copyWith(color: AppColors.onFlat),
+              maxWidth: titleMaxWidth,
+              textScaler: titleScaler,
+            );
 
             return Column(
               mainAxisSize: MainAxisSize.min,
@@ -109,9 +122,7 @@ class ColoredHeader extends StatelessWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   textScaler: titleScaler,
-                                  style: AppText.poster.copyWith(
-                                    color: AppColors.onFlat,
-                                  ),
+                                  style: titleStyle,
                                 ),
                               ),
                             ),
@@ -171,8 +182,15 @@ class ColoredHeader extends StatelessWidget {
                           child: Text(
                             title,
                             textScaler: titleScaler,
-                            style: AppText.posterWide.copyWith(
-                              color: AppColors.onFlat,
+                            style: _fitTitleStyle(
+                              context,
+                              base: AppText.posterWide.copyWith(
+                                color: AppColors.onFlat,
+                              ),
+                              maxWidth:
+                                  AppSizes.wideHeaderWidth -
+                                  AppSizes.pageMargin * 2,
+                              textScaler: titleScaler,
                             ),
                           ),
                         ),
@@ -185,6 +203,43 @@ class ColoredHeader extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  TextStyle _fitTitleStyle(
+    BuildContext context, {
+    required TextStyle base,
+    required double maxWidth,
+    required TextScaler textScaler,
+  }) {
+    if (maxWidth <= 0) return base;
+    final textDirection = Directionality.of(context);
+    final baseSize = base.fontSize!;
+    final baseSpacing = base.letterSpacing ?? 0;
+    var maxWordWidth = 0.0;
+
+    for (final word in title.split(RegExp(r'\s+'))) {
+      if (word.isEmpty) continue;
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: base),
+        maxLines: 1,
+        textDirection: textDirection,
+        textScaler: textScaler,
+      )..layout();
+      maxWordWidth = math.max(maxWordWidth, painter.width);
+    }
+
+    if (maxWordWidth <= maxWidth) return base;
+
+    final ratio = (maxWidth / maxWordWidth) * 0.98;
+    final scaledSize = (baseSize * ratio).clamp(
+      AppSizes.minBlueFlatTextSize,
+      baseSize,
+    );
+    final effectiveRatio = scaledSize / baseSize;
+    return base.copyWith(
+      fontSize: scaledSize,
+      letterSpacing: baseSpacing * effectiveRatio,
     );
   }
 }

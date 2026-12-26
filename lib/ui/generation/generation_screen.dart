@@ -4,16 +4,37 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/generation_repository.dart';
+import '../../domain/models/course.dart';
 import '../../domain/models/generation.dart';
 import '../../domain/use_cases/course_generator.dart';
 import '../../routing/router.dart';
 import '../core/ai_error_message.dart';
+import '../core/design/action_block.dart';
+import '../core/design/app_colors.dart';
+import '../core/design/app_sizes.dart';
+import '../core/design/app_text.dart';
+import '../core/design/art_panel.dart';
+import '../core/design/colored_header.dart';
+import '../core/design/poster_message.dart';
+import '../core/design/status_line.dart';
+import '../core/design/step_line.dart';
 import '../core/snack_bars.dart';
 import 'generation_step_label.dart';
 import 'generation_view_model.dart';
 import 'usage_text.dart';
 
 /// Progress of the writing of a course, then its title.
+///
+/// Follows template C ("Formulaire ou tâche") in DESIGN.md:
+/// - While loading, no colored header is drawn because the subject id is not
+///   known yet (prevents color flashing).
+/// - Missing generation: template F ([PosterMessage]) with a back button.
+/// - Compact (< 1000 dp): colored header for the generation's subject, reading
+///   area on [AppColors.paper] with steps ([StepLine]) and details ordered
+///   from most useful to least useful, and primary action block anchored at
+///   the bottom when an action is available ("Réessayer" or "Ouvrir le cours").
+/// - Wide (>= 1000 dp): 380 dp colored left column with art panel and large
+///   title, steps/details and bottom primary action block on the right.
 class GenerationScreen extends StatefulWidget {
   const GenerationScreen({super.key, required this.generationId});
 
@@ -24,7 +45,12 @@ class GenerationScreen extends StatefulWidget {
 }
 
 class _GenerationScreenState extends State<GenerationScreen> {
+  static const List<int> _errorFriezeIndices = [0, 1];
+
   late final GenerationViewModel _viewModel;
+  final TextEditingController _titleController = TextEditingController();
+  int? _initializedCourseId;
+  String? _titleError;
 
   @override
   void initState() {
@@ -39,6 +65,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
 
   @override
   void dispose() {
+    _titleController.dispose();
     _viewModel.dispose();
     super.dispose();
   }
@@ -54,6 +81,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Abandonner ce cours ?'),
         content: const Text(
           'Les pages envoyées et le travail déjà fait par l’IA seront perdus.',
@@ -80,131 +108,365 @@ class _GenerationScreenState extends State<GenerationScreen> {
     }
   }
 
-  Future<String?> _open(String title) async {
-    final course = _viewModel.course!;
-    final error = await _viewModel.saveTitle(title);
+  Future<void> _openCourse() async {
+    final course = _viewModel.course;
+    if (course == null) return;
+    final error = await _viewModel.saveTitle(_titleController.text);
     // go: "back" then returns to the courses of the subject.
     if (error == null && mounted) {
       context.go(Routes.courseReader(course.subjectId, course.id));
+      return;
     }
-    return error;
+    if (mounted) setState(() => _titleError = error);
+  }
+
+  void _syncTitleController(Course? course) {
+    if (course != null && _initializedCourseId != course.id) {
+      _initializedCourseId = course.id;
+      _titleController.text = course.title;
+      _titleError = null;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) {
         final generation = _viewModel.generation;
+        final course = _viewModel.course;
+        _syncTitleController(course);
+
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Préparation du cours'),
-            actions: [
-              if (generation != null && generation.courseId == null)
-                IconButton(
-                  onPressed: _giveUp,
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Abandonner ce cours',
-                ),
-            ],
+          backgroundColor: colors.paper,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              if (_viewModel.isLoading) {
+                return _buildPendingShell(
+                  context,
+                  body: const Center(child: StatusRing()),
+                );
+              }
+              if (generation == null) {
+                return _buildPendingShell(
+                  context,
+                  body: const PosterMessage(
+                    message: 'Cet envoi n’existe plus.',
+                    artIndices: _errorFriezeIndices,
+                    includeTopInset: false,
+                  ),
+                );
+              }
+
+              final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
+              final bottomAction = _buildBottomAction(generation, course);
+
+              if (isWide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeader(generation, isWideColumn: true),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: SafeArea(
+                              left: false,
+                              bottom: bottomAction == null,
+                              child: _buildScrollContent(
+                                context,
+                                generation,
+                                course: course,
+                                includeHeader: false,
+                                hasBottomAction: bottomAction != null,
+                              ),
+                            ),
+                          ),
+                          ?bottomAction,
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              return Column(
+                children: [
+                  Expanded(
+                    child: _buildScrollContent(
+                      context,
+                      generation,
+                      course: course,
+                      includeHeader: true,
+                      hasBottomAction: bottomAction != null,
+                    ),
+                  ),
+                  ?bottomAction,
+                ],
+              );
+            },
           ),
-          body: SafeArea(top: false, child: _buildBody(generation)),
         );
       },
     );
   }
 
-  Widget _buildBody(Generation? generation) {
-    if (_viewModel.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+  Widget _buildPendingShell(BuildContext context, {required Widget body}) {
+    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canPop)
+          SafeArea(
+            bottom: false,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSizes.headerTopBarHeight,
+              ),
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: BackButton(),
+              ),
+            ),
+          ),
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  Widget _buildHeader(Generation generation, {required bool isWideColumn}) {
+    return ColoredHeader(
+      title: 'Préparation du cours',
+      flatColor: ArtPanel.flatColorFor(generation.subjectId),
+      artIndex: generation.subjectId,
+      isWideColumn: isWideColumn,
+      actions: [if (generation.courseId == null) _buildGiveUpButton()],
+    );
+  }
+
+  Widget _buildGiveUpButton() {
+    return IconButton(
+      onPressed: _giveUp,
+      icon: const Icon(Icons.delete_outline, color: AppColors.onFlat),
+      tooltip: 'Abandonner ce cours',
+    );
+  }
+
+  Widget? _buildBottomAction(Generation generation, Course? course) {
+    if (generation.error != null) {
+      return PrimaryActionBlock(
+        label: 'Réessayer',
+        trailing: const Icon(Icons.refresh),
+        isBottomOfScreen: true,
+        onPressed: _retry,
+      );
     }
-    if (generation == null) {
-      return const Center(child: Text('Cet envoi n’existe plus.'));
+    if (course != null) {
+      return PrimaryActionBlock(
+        label: 'Ouvrir le cours',
+        trailing: const Icon(Icons.menu_book_outlined),
+        isBottomOfScreen: true,
+        onPressed: _openCourse,
+      );
     }
+    return null;
+  }
+
+  Widget _buildScrollContent(
+    BuildContext context,
+    Generation generation, {
+    required Course? course,
+    required bool includeHeader,
+    required bool hasBottomAction,
+  }) {
+    final colors = AppColors.of(context);
     final error = generation.error;
-    final course = _viewModel.course;
     final total = _viewModel.totalUsage;
-    final colors = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    final bottomPadding =
+        AppSizes.spaceXl +
+        (hasBottomAction ? 0.0 : MediaQuery.paddingOf(context).bottom);
+
+    final stepsSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final step in GenerationStep.values)
           if (step != GenerationStep.done) _buildStep(step),
         if (total != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              'Total : ${durationText(total.duration)}, '
-              '${costText(total.cost)} (${generation.inputTokens} tokens lus, '
-              '${generation.outputTokens} écrits)',
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: colors.line,
+                  width: AppSizes.hairline,
+                ),
+              ),
+            ),
+            child: _buildReadingBlock(
+              verticalPadding: AppSizes.spaceM,
+              child: Text(
+                'Total : ${durationText(total.duration)}, '
+                '${costText(total.cost)} (${generation.inputTokens} tokens lus, '
+                '${generation.outputTokens} écrits)',
+                style: AppText.small.copyWith(color: colors.inkSoft),
+              ),
             ),
           ),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: error != null
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      aiErrorMessage(error),
-                      style: TextStyle(color: colors.error),
+      ],
+    );
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (includeHeader) _buildHeader(generation, isWideColumn: false),
+          SafeArea(
+            top: false,
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (error != null) ...[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: colors.line,
+                          width: AppSizes.hairline,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _retry,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Réessayer'),
+                    child: _buildReadingBlock(
+                      verticalPadding: AppSizes.spaceL,
+                      child: Text(
+                        aiErrorMessage(error),
+                        style: AppText.body.copyWith(color: colors.error),
+                      ),
                     ),
-                  ],
-                )
-              : course != null
-              ? _FinishedCourse(
-                  title: course.title,
-                  summary: _summary(),
-                  onOpen: _open,
-                )
-              : const Text(
-                  'Cela prend quelques minutes. Vous pouvez quitter cet écran, '
-                  'mais gardez l’app ouverte. Si elle se ferme, le travail '
-                  'reprendra à la prochaine ouverture.',
+                  ),
+                  stepsSection,
+                ] else if (course != null) ...[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: colors.line,
+                          width: AppSizes.hairline,
+                        ),
+                      ),
+                    ),
+                    child: _buildReadingBlock(
+                      verticalPadding: AppSizes.spaceL,
+                      child: _buildFinishedSection(context),
+                    ),
+                  ),
+                  stepsSection,
+                ] else ...[
+                  stepsSection,
+                  _buildReadingBlock(
+                    verticalPadding: AppSizes.spaceL,
+                    child: Text(
+                      'Cela prend quelques minutes. Vous pouvez quitter cet '
+                      'écran, mais gardez l’app ouverte. Si elle se ferme, le '
+                      'travail reprendra à la prochaine ouverture.',
+                      style: AppText.body.copyWith(color: colors.inkSoft),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFinishedSection(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_summary(), style: AppText.body.copyWith(color: colors.ink)),
+        const SizedBox(height: AppSizes.spaceL),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppSizes.fieldMinHeight),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Titre du cours',
+                style: AppText.small.copyWith(
+                  color: _titleError != null ? colors.error : colors.inkSoft,
                 ),
+              ),
+              TextField(
+                controller: _titleController,
+                textCapitalization: TextCapitalization.sentences,
+                style: AppText.heading.copyWith(color: colors.ink),
+                decoration: InputDecoration(
+                  errorText: _titleError,
+                  errorMaxLines: 3,
+                  constraints: const BoxConstraints(
+                    minHeight: AppSizes.minTouchTarget,
+                  ),
+                  contentPadding: const EdgeInsets.only(
+                    top: AppSizes.spaceXs,
+                    bottom: AppSizes.spaceS,
+                  ),
+                ),
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
+                onSubmitted: (_) => _openCourse(),
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 
+  Widget _buildReadingBlock({
+    required double verticalPadding,
+    required Widget child,
+  }) {
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSizes.pageMargin,
+        vertical: verticalPadding,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   Widget _buildStep(GenerationStep step) {
-    final colors = Theme.of(context).colorScheme;
     final status = _viewModel.statusOf(step);
     final usage = _viewModel.usageOf(step);
-    return ListTile(
-      leading: switch (status) {
-        StepStatus.waiting => const Icon(Icons.radio_button_unchecked),
-        StepStatus.running => const SizedBox.square(
-          dimension: 24,
-          child: CircularProgressIndicator(strokeWidth: 3),
-        ),
-        StepStatus.done => Icon(Icons.check_circle, color: colors.primary),
-        StepStatus.failed => Icon(Icons.error_outline, color: colors.error),
-      },
-      title: Text(generationStepLabel(step)),
-      subtitle: Text(switch (status) {
+    return StepLine(
+      label: generationStepLabel(step),
+      statusLabel: switch (status) {
         StepStatus.waiting => 'En attente',
         StepStatus.running => 'En cours',
         StepStatus.done => 'Fait',
         StepStatus.failed => 'Arrêté par une erreur',
-      }),
-      trailing: usage == null
-          ? null
-          // Limited: with very large text, it would take the whole row.
-          : ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 112),
-              child: Text(
-                '${durationText(usage.duration)}\n${costText(usage.cost)}',
-                textAlign: TextAlign.end,
-              ),
-            ),
+      },
+      state: switch (status) {
+        StepStatus.waiting => StepLineState.waiting,
+        StepStatus.running => StepLineState.running,
+        StepStatus.done => StepLineState.done,
+        StepStatus.failed => StepLineState.failed,
+      },
+      durationLabel: usage == null ? null : durationText(usage.duration),
+      costLabel: usage == null ? null : costText(usage.cost),
     );
   }
 
@@ -219,67 +481,5 @@ class _GenerationScreenState extends State<GenerationScreen> {
         'Corrections de l’IA non appliquées, faute de savoir où : '
             '$ignoredFixes.',
     ].join('\n');
-  }
-}
-
-/// The title proposed by the AI, which can be changed, and the button that
-/// opens the course.
-class _FinishedCourse extends StatefulWidget {
-  const _FinishedCourse({
-    required this.title,
-    required this.summary,
-    required this.onOpen,
-  });
-
-  final String title;
-  final String summary;
-
-  /// Returns the message to show if the title could not be saved.
-  final Future<String?> Function(String title) onOpen;
-
-  @override
-  State<_FinishedCourse> createState() => _FinishedCourseState();
-}
-
-class _FinishedCourseState extends State<_FinishedCourse> {
-  late final _controller = TextEditingController(text: widget.title);
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _open() async {
-    final error = await widget.onOpen(_controller.text);
-    if (mounted) setState(() => _error = error);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(widget.summary),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _controller,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(
-            labelText: 'Titre du cours',
-            border: const OutlineInputBorder(),
-            errorText: _error,
-          ),
-          onSubmitted: (_) => _open(),
-        ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: _open,
-          icon: const Icon(Icons.menu_book),
-          label: const Text('Ouvrir le cours'),
-        ),
-      ],
-    );
   }
 }

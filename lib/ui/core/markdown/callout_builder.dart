@@ -2,6 +2,9 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
+import '../design/app_colors.dart';
+import '../design/app_sizes.dart';
+import '../design/app_text.dart';
 import 'callout_syntax.dart';
 import 'callout_type.dart';
 import 'math_markdown.dart';
@@ -28,35 +31,15 @@ class CalloutBuilder extends MarkdownElementBuilder {
   }
 }
 
-/// The seed color of each type: ColorScheme.fromSeed makes a whole palette
-/// from it, for the light or the dark theme.
-Color _seedColor(CalloutType type) {
+/// Vertical bar color of each callout type (DESIGN.md section 7: "Encadré dans
+/// un cours").
+Color _barColor(CalloutType type, AppColors colors) {
   return switch (type) {
-    CalloutType.info => Colors.blue,
-    CalloutType.important => Colors.red,
-    CalloutType.tip => Colors.green,
-    CalloutType.note => Colors.grey,
-    CalloutType.warning => Colors.orange,
-    CalloutType.question => Colors.purple,
-    CalloutType.success => Colors.teal,
-    CalloutType.abstract => Colors.brown,
+    CalloutType.info || CalloutType.abstract => AppColors.blue,
+    CalloutType.important || CalloutType.warning => AppColors.coral,
+    CalloutType.tip || CalloutType.question => AppColors.apricot,
+    CalloutType.note || CalloutType.success => colors.ink,
   };
-}
-
-/// The colors already computed, for each (type, light or dark).
-/// ColorScheme.fromSeed does a lot of color math: it is done at most
-/// 16 times (8 types x 2 modes), instead of at each drawing of a callout.
-final _colorCache = <(CalloutType, Brightness), ColorScheme>{};
-
-/// The colors of a callout. putIfAbsent computes them only the first time.
-ColorScheme _colorsOf(CalloutType type, Brightness brightness) {
-  return _colorCache.putIfAbsent(
-    (type, brightness),
-    () => ColorScheme.fromSeed(
-      seedColor: _seedColor(type),
-      brightness: brightness,
-    ),
-  );
 }
 
 /// The icon of each type.
@@ -73,7 +56,9 @@ IconData _icon(CalloutType type) {
   };
 }
 
-/// A colored box with an icon and a title, then the inside of the callout.
+/// Course callout: 8 dp vertical bar on the left, no background, 14 dp inner
+/// margin, title in [AppText.strong] with outlined icon, then optional body
+/// (DESIGN.md section 7).
 class Callout extends StatelessWidget {
   const Callout({
     super.key,
@@ -92,34 +77,49 @@ class Callout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The palette of the type, light or dark like the theme of the app.
-    final colors = _colorsOf(type, Theme.of(context).brightness);
+    final colors = AppColors.of(context);
+    final barColor = _barColor(type, colors);
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(4),
-        border: Border(left: BorderSide(color: colors.primary, width: 3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSizes.spaceS),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            left: BorderSide(color: barColor, width: AppSizes.spaceS),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.spaceM,
+            vertical: AppSizes.spaceXs,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(_icon(type), color: colors.primary, size: 20),
-              SizedBox(width: 8),
-              // Expanded: the title takes the width left by the icon.
-              // Without it, the Row gives it an unlimited width, and the
-              // Markdown cannot know where to go to the next line (crash).
-              // ** around the title makes it bold. They must touch the text:
-              // "** Titre **" would not be bold in Markdown.
-              Expanded(child: MathMarkdown('**$title**')),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(_icon(type), color: colors.ink, size: AppSizes.iconSize),
+                  const SizedBox(width: AppSizes.spaceS),
+                  // Expanded: the title takes the width left by the icon.
+                  // Without it, the Row gives it an unlimited width, and the
+                  // Markdown cannot know where to go to the next line (crash).
+                  Expanded(
+                    child: MathMarkdown(
+                      title,
+                      baseStyle: AppText.strong.copyWith(color: colors.ink),
+                    ),
+                  ),
+                ],
+              ),
+              // A callout with only its first line has no body.
+              if (body.isNotEmpty) ...[
+                const SizedBox(height: AppSizes.spaceS),
+                MathMarkdown(body),
+              ],
             ],
           ),
-          // A callout with only its first line has no body.
-          if (body.isNotEmpty) ...[SizedBox(height: 4), MathMarkdown(body)],
-        ],
+        ),
       ),
     );
   }

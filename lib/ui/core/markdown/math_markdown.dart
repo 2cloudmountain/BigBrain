@@ -1,7 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
+import '../design/app_colors.dart';
+import '../design/app_sizes.dart';
+import '../design/app_text.dart';
 import 'callout_builder.dart';
 import 'callout_syntax.dart';
 import 'html_as_text_syntax.dart';
@@ -13,16 +18,23 @@ import 'math_syntax.dart';
 /// Used by the course reader and by the cards. It does not
 /// scroll by itself: put it in a scrolling widget if the text is long.
 class MathMarkdown extends StatelessWidget {
-  const MathMarkdown(this.data, {super.key});
+  const MathMarkdown(this.data, {super.key, this.baseStyle});
 
   /// The Markdown text.
   final String data;
+
+  /// Optional paragraph text style override (defaults to [AppText.body]).
+  final TextStyle? baseStyle;
 
   @override
   Widget build(BuildContext context) {
     return MarkdownBody(
       data: data,
-      styleSheet: markdownStyleSheet(Theme.of(context)),
+      styleSheet: markdownStyleSheet(
+        Theme.of(context),
+        baseStyle: baseStyle,
+        textScaler: MediaQuery.textScalerOf(context),
+      ),
       // Tried before the usual Markdown rules: a $ starts a formula before
       // anything else can use the characters inside it (_, *, \...).
       blockSyntaxes: _blockSyntaxes,
@@ -57,76 +69,123 @@ final _builders = <String, MarkdownElementBuilder>{
 /// What is shown instead of an image: its text, between brackets.
 Widget imagePlaceholder(Uri uri, String? title, String? alt) {
   final text = (alt == null || alt.isEmpty) ? 'Image' : 'Image : $alt';
-  return Text('[$text]', style: const TextStyle(fontStyle: FontStyle.italic));
+  return Builder(
+    builder: (context) {
+      final colors = AppColors.of(context);
+      return Text(
+        '[$text]',
+        style: AppText.small.copyWith(color: colors.inkSoft),
+      );
+    },
+  );
 }
 
-/// The colors and sizes of the Markdown, taken from the app's theme.
+/// The colors and sizes of the Markdown, taken from the design system tokens.
 ///
 /// flutter_markdown_plus looks for the theme of package:flutter/material,
 /// but the app uses the one of package:material_ui: it would not find it
 /// and would always use light colors (dark text in dark mode). So every
 /// style is given here, from our theme.
-MarkdownStyleSheet markdownStyleSheet(ThemeData theme) {
-  final text = theme.textTheme;
-  final colors = theme.colorScheme;
-  final body = text.bodyLarge!;
+MarkdownStyleSheet markdownStyleSheet(
+  ThemeData theme, {
+  TextStyle? baseStyle,
+  TextScaler textScaler = TextScaler.noScaling,
+}) {
+  final colors =
+      theme.extension<AppColors>() ??
+      (theme.brightness == Brightness.dark ? AppColors.dark : AppColors.light);
+  final body = (baseStyle ?? AppText.body).copyWith(color: colors.ink);
+  final codeSize = math.max(
+    AppText.tag.fontSize!,
+    (body.fontSize ?? AppText.body.fontSize!) * 0.88,
+  );
+  // Cap scaled h1 size at 42 dp (the 200 % size of heading) so long French
+  // words in course chapter titles never split mid-word on a 320 dp screen.
+  final rawH1Size = AppText.band.fontSize!;
+  final scaledH1 = textScaler.scale(rawH1Size);
+  const maxScaledH1 = 42.0;
+  final h1Size = scaledH1 > maxScaledH1
+      ? rawH1Size * (maxScaledH1 / scaledH1)
+      : rawH1Size;
+  final h1Style = AppText.band.copyWith(
+    fontSize: h1Size,
+    letterSpacing: (AppText.band.letterSpacing ?? 0) * (h1Size / rawH1Size),
+    color: colors.ink,
+  );
+
   return MarkdownStyleSheet(
     p: body,
     pPadding: EdgeInsets.zero,
-    a: body.copyWith(color: colors.primary),
+    a: body.copyWith(color: colors.ink, fontWeight: FontWeight.w600),
     em: const TextStyle(fontStyle: FontStyle.italic),
-    strong: const TextStyle(fontWeight: FontWeight.bold),
+    strong: const TextStyle(fontWeight: FontWeight.w600),
     del: const TextStyle(decoration: TextDecoration.lineThrough),
     code: body.copyWith(
       fontFamily: 'monospace',
-      fontSize: body.fontSize! * 0.85,
-      backgroundColor: colors.surfaceContainerHighest,
+      fontSize: codeSize,
+      backgroundColor: colors.page,
     ),
-    h1: text.headlineSmall,
-    h1Padding: const EdgeInsets.only(top: 8),
-    h2: text.titleLarge,
-    h2Padding: const EdgeInsets.only(top: 16),
-    h3: text.titleMedium,
-    h3Padding: const EdgeInsets.only(top: 8),
-    h4: text.titleSmall,
-    h4Padding: EdgeInsets.zero,
-    h5: text.titleSmall,
-    h5Padding: EdgeInsets.zero,
-    h6: text.titleSmall,
-    h6Padding: EdgeInsets.zero,
+    h1: h1Style,
+    h1Padding: const EdgeInsets.only(
+      top: AppSizes.spaceM,
+      bottom: AppSizes.spaceXs,
+    ),
+    h2: AppText.heading.copyWith(color: colors.ink),
+    h2Padding: const EdgeInsets.only(
+      top: AppSizes.spaceXl,
+      bottom: AppSizes.spaceXs,
+    ),
+    h3: AppText.strong.copyWith(color: colors.ink),
+    h3Padding: const EdgeInsets.only(
+      top: AppSizes.spaceL,
+      bottom: AppSizes.spaceXs,
+    ),
+    h4: AppText.strong.copyWith(color: colors.ink),
+    h4Padding: const EdgeInsets.only(top: AppSizes.spaceM),
+    h5: AppText.small.copyWith(color: colors.ink, fontWeight: FontWeight.w600),
+    h5Padding: const EdgeInsets.only(top: AppSizes.spaceS),
+    h6: AppText.tag.copyWith(color: colors.inkSoft),
+    h6Padding: const EdgeInsets.only(top: AppSizes.spaceS),
     img: body,
-    checkbox: body.copyWith(color: colors.primary),
-    blockSpacing: 8,
-    listIndent: 24,
+    checkbox: body.copyWith(color: colors.ink),
+    blockSpacing: AppSizes.spaceM,
+    listIndent: AppSizes.spaceL,
     listBullet: body,
-    listBulletPadding: const EdgeInsets.only(right: 4),
+    listBulletPadding: const EdgeInsets.only(right: AppSizes.spaceS),
     blockquote: body,
-    blockquotePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    blockquotePadding: const EdgeInsets.fromLTRB(
+      AppSizes.spaceM,
+      AppSizes.spaceXs,
+      AppSizes.spaceNone,
+      AppSizes.spaceXs,
+    ),
     blockquoteDecoration: BoxDecoration(
-      color: colors.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(4),
-      border: Border(left: BorderSide(color: colors.primary, width: 3)),
+      border: Border(
+        left: BorderSide(color: colors.line, width: AppSizes.spaceXs),
+      ),
     ),
-    codeblockPadding: const EdgeInsets.all(8),
-    codeblockDecoration: BoxDecoration(
-      color: colors.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(4),
-    ),
+    codeblockPadding: const EdgeInsets.all(AppSizes.spaceM),
+    codeblockDecoration: BoxDecoration(color: colors.page),
     horizontalRuleDecoration: BoxDecoration(
-      border: Border(top: BorderSide(color: colors.outlineVariant)),
+      border: Border(
+        top: BorderSide(color: colors.line, width: AppSizes.hairline),
+      ),
     ),
     tableHead: body.copyWith(fontWeight: FontWeight.w600),
     tableBody: body,
-    tableHeadAlign: TextAlign.center,
-    tableBorder: TableBorder.all(color: colors.outlineVariant),
+    tableHeadAlign: TextAlign.left,
+    tableBorder: TableBorder.all(color: colors.line, width: AppSizes.hairline),
     // The table takes the width of the screen, shared between the columns;
     // the text goes to the next line inside a cell. Not
     // IntrinsicColumnWidth (columns as wide as their content, with sideways
     // scrolling): it measures each cell before drawing it, and
     // flutter_math_fork cannot be measured in advance (crash).
     tableColumnWidth: const FlexColumnWidth(),
-    tablePadding: const EdgeInsets.only(bottom: 4),
-    tableCellsPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    tablePadding: const EdgeInsets.symmetric(vertical: AppSizes.spaceS),
+    tableCellsPadding: const EdgeInsets.symmetric(
+      horizontal: AppSizes.spaceS,
+      vertical: AppSizes.spaceS,
+    ),
     tableCellsDecoration: const BoxDecoration(),
   );
 }
