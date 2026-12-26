@@ -6,6 +6,8 @@ import '../../data/repositories/generation_repository.dart';
 import '../../domain/models/generation.dart';
 import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
+import '../core/design/app_colors.dart';
+import '../core/design/status_line.dart';
 import 'generation_step_label.dart';
 import 'unfinished_generations_view_model.dart';
 
@@ -40,41 +42,50 @@ class _UnfinishedGenerationsState extends State<UnfinishedGenerations> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return ListenableBuilder(
       listenable: _viewModel,
-      builder: (context, _) => Column(
-        children: [
-          for (final generation in _viewModel.generations)
-            _buildTile(generation),
-        ],
-      ),
+      builder: (context, _) {
+        final generations = _viewModel.generations;
+        if (generations.isEmpty) return const SizedBox.shrink();
+        return ColoredBox(
+          color: colors.page,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < generations.length; i++)
+                _buildTile(
+                  generations[i],
+                  showBottomHairline: i < generations.length - 1,
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildTile(Generation generation) {
+  Widget _buildTile(
+    Generation generation, {
+    required bool showBottomHairline,
+  }) {
+    final colors = AppColors.of(context);
     final hasError = generation.error != null;
     final subject = widget.subjects
         .where((subject) => subject.id == generation.subjectId)
         .firstOrNull;
-    return ListTile(
-      leading: hasError
-          ? Icon(
-              Icons.error_outline,
-              color: Theme.of(context).colorScheme.error,
-            )
-          : const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 3),
-            ),
-      title: Text(hasError ? 'Cours à reprendre' : 'Cours en préparation'),
-      subtitle: Text(
-        [
-          ?subject?.name,
-          hasError
-              ? 'arrêté par une erreur'
-              : generationStepLabel(generation.nextStep),
-        ].join(' – '),
-      ),
+    return StatusLine(
+      label: hasError ? 'Cours à reprendre' : 'Cours en préparation',
+      subtitle: [
+        ?subject?.name,
+        hasError
+            ? 'arrêté par une erreur'
+            : generationStepLabel(generation.nextStep),
+      ].join(' – '),
+      kind: hasError ? StatusKind.error : StatusKind.inProgress,
+      backgroundColor: colors.page,
+      showBottomHairline: showBottomHairline,
       onTap: () => context.push(Routes.generation(generation.id)),
     );
   }

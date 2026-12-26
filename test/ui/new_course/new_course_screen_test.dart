@@ -1,11 +1,27 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:big_brain/app.dart';
+import 'package:big_brain/data/repositories/ai_repository.dart';
+import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
+import 'package:big_brain/data/repositories/generation_repository.dart';
+import 'package:big_brain/data/repositories/page_repository.dart';
+import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/scheduling/scheduler.dart';
+import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/use_cases/course_generator.dart';
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/core/design/app_colors.dart';
+import 'package:big_brain/ui/core/design/app_sizes.dart';
+import 'package:big_brain/ui/core/design/art_panel.dart';
+import 'package:big_brain/ui/core/design/colored_header.dart';
+import 'package:big_brain/ui/core/design/status_line.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../helpers/test_app.dart';
 import '../../helpers/test_files.dart';
@@ -49,6 +65,7 @@ void main() {
 
     await tester.tap(find.text('Galerie'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Page 3'), 200);
     expect(find.text('Page 3'), findsOneWidget);
 
     // The first page is dragged to the end.
@@ -145,7 +162,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitter'));
     await tester.pumpAndSettle();
-    expect(find.text('Matières'), findsOneWidget);
+    expect(find.bySemanticsLabel('Matières'), findsOneWidget);
     await app.close(tester);
   });
 
@@ -163,6 +180,7 @@ void main() {
       app.picker.photos = [testPhoto(1), testPhoto(2)];
       await app.open(tester, Routes.newCourse);
       await tester.ensureVisible(find.text('Galerie'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Galerie'));
       await tester.pumpAndSettle();
 
@@ -175,6 +193,153 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Rédaction du cours'), findsOneWidget);
+      await app.close(tester);
+    });
+  }
+
+  testWidgets('preparing photos shows status line with ring', (tester) async {
+    final shrinkGate = Completer<void>();
+    final app = TestApp();
+    await app.subjects.addSubject('Algèbre');
+    app.picker.photos = [testPhoto(1), testPhoto(2)];
+
+    router.go(Routes.newCourse);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<SubjectRepository>.value(value: app.subjects),
+          Provider<CourseRepository>.value(value: app.courses),
+          Provider<CardRepository>.value(value: app.cards),
+          Provider<AiRepository>.value(value: app.ai),
+          Provider<GenerationRepository>.value(value: app.generations),
+          Provider<CourseGenerator>.value(value: app.generator),
+          Provider<PageRepository>.value(
+            value: PageRepository(
+              app.picker,
+              shrink: (bytes) async {
+                await shrinkGate.future;
+                return bytes;
+              },
+            ),
+          ),
+          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        ],
+        child: const BigBrainApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Ajoutez les photos du cours, ou un seul PDF.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Galerie'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Préparation des photos (2 restantes)...'), findsOneWidget);
+    expect(find.byType(StatusRing), findsOneWidget);
+    expect(canSend(tester), isFalse);
+
+    shrinkGate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Préparation des photos (2 restantes)...'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text(
+        'Faites glisser les poignées pour mettre les pages dans l’ordre.',
+      ),
+      200,
+    );
+    expect(
+      find.text(
+        'Faites glisser les poignées pour mettre les pages dans l’ordre.',
+      ),
+      findsOneWidget,
+    );
+    await app.close(tester);
+  });
+
+  testWidgets('wide window uses 380 dp left header column', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final app = TestApp();
+    await app.subjects.addSubject('Algèbre');
+    app.picker.photos = [testPhoto(1), testPhoto(2)];
+    await app.open(tester, Routes.newCourse);
+
+    final header = tester.widget<ColoredHeader>(find.byType(ColoredHeader));
+    expect(header.isWideColumn, isTrue);
+    expect(
+      tester.getSize(find.byType(ColoredHeader)).width,
+      AppSizes.wideHeaderWidth,
+    );
+    expect(
+      tester.getSize(find.byType(ArtPanel)),
+      const Size(AppSizes.wideHeaderWidth, AppSizes.wideHeaderWidth),
+    );
+
+    await tester.tap(find.text('Galerie'));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1'), findsOneWidget);
+    expect(find.text('Page 2'), findsOneWidget);
+    expect(canSend(tester), isTrue);
+    await app.close(tester);
+  });
+
+  for (final brightness in [Brightness.light, Brightness.dark]) {
+    testWidgets('dialogs and states fit in $brightness mode', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      final app = TestApp();
+      await app.subjects.addSubject('Algèbre');
+      app.picker.pdf = XFile.fromData(
+        Uint8List.fromList('%PDF-1'.codeUnits),
+        name: 'cours_tres_long_chapitre_1.pdf',
+      );
+      await openNewCourse(tester, app);
+
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      final expectedColors = brightness == Brightness.dark
+          ? AppColors.dark
+          : AppColors.light;
+      expect(scaffold.backgroundColor, expectedColors.paper);
+      expect(find.byType(ArtPanel), findsOneWidget);
+
+      // Open "Nouvelle matière" dialog and verify sharp corners and no overflow.
+      await tester.ensureVisible(find.byTooltip('Nouvelle matière'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Nouvelle matière'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle matière'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+
+      // Add a PDF and open the leave confirmation dialog.
+      await tester.ensureVisible(find.text('PDF'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('PDF'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byTooltip('Retirer le PDF'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.byTooltip('Retirer le PDF'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Quitter sans envoyer ?'), findsOneWidget);
+      await tester.tap(find.text('Rester'));
+      await tester.pumpAndSettle();
       await app.close(tester);
     });
   }

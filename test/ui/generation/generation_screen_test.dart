@@ -84,7 +84,7 @@ void main() {
     await pumpABit(tester);
     await tester.tap(find.text('Abandonner'));
     await tester.pumpAndSettle();
-    expect(find.text('Matières'), findsOneWidget);
+    expect(find.bySemanticsLabel('Matières'), findsOneWidget);
     expect(find.text('Cours en préparation'), findsNothing);
 
     // The answer arrives too late.
