@@ -4,10 +4,27 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
+import '../../domain/models/course.dart';
 import '../../routing/router.dart';
+import '../core/design/app_colors.dart';
+import '../core/design/app_sizes.dart';
+import '../core/design/app_text.dart';
+import '../core/design/art_panel.dart';
+import '../core/design/colored_header.dart';
+import '../core/design/poster_message.dart';
+import '../core/design/reading_row.dart';
+import '../core/design/status_line.dart';
 import 'courses_view_model.dart';
 
 /// Courses of one subject (opened by tapping a subject).
+///
+/// Follows template B ("Écran ouvert") in DESIGN.md:
+/// - Compact (< 1000 dp): full-bleed colored header for the subject, then
+///   reading rows on [AppColors.paper].
+/// - Wide (>= 1000 dp): 380 dp colored left column with art panel and large
+///   title, reading rows on the right.
+/// - Error: template F ([PosterMessage]) with a top bar keeping the back
+///   action reachable.
 ///
 /// Keep the constructor as it is: the router (lib/routing/router.dart)
 /// calls it with the id taken from the path.
@@ -22,6 +39,8 @@ class CoursesScreen extends StatefulWidget {
 }
 
 class _CoursesScreenState extends State<CoursesScreen> {
+  static const List<int> _errorFriezeIndices = [0, 1];
+
   late final CoursesViewModel _viewModel;
 
   @override
@@ -43,40 +62,180 @@ class _CoursesScreenState extends State<CoursesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     // The whole Scaffold is in the ListenableBuilder: the title (subject's
     // name) and the body both depend on the ViewModel.
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) => Scaffold(
-        // ?? : if subjectName is null (not arrived yet), use 'Cours'.
-        appBar: AppBar(title: Text(_viewModel.subjectName ?? 'Cours')),
-        body: _buildBody(),
+        backgroundColor: colors.paper,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
+            if (_viewModel.hasError) {
+              return _buildError(context, isWide: isWide);
+            }
+            return isWide
+                ? _buildWideLayout(context)
+                : _buildCompactLayout(context);
+          },
+        ),
       ),
     );
   }
 
-  /// One of the 4 states: loading, error, empty, list.
-  Widget _buildBody() {
+  String get _title => _viewModel.subjectName ?? 'Cours';
+
+  Color get _flatColor => ArtPanel.flatColorFor(widget.subjectId);
+
+  Widget _buildHeader({required bool isWideColumn}) {
+    return ColoredHeader(
+      title: _title,
+      flatColor: _flatColor,
+      artIndex: widget.subjectId,
+      isWideColumn: isWideColumn,
+    );
+  }
+
+  Widget _buildCompactLayout(BuildContext context) {
+    final header = _buildHeader(isWideColumn: false);
+
     if (_viewModel.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: EdgeInsets.all(AppSizes.spaceXl),
+              child: Center(child: StatusRing()),
+            ),
+          ),
+        ],
+      );
     }
-    if (_viewModel.hasError) {
-      return const Center(child: Text('Impossible de lire les cours.'));
-    }
+
     final courses = _viewModel.courses;
     if (courses.isEmpty) {
-      return const Center(child: Text('Aucun cours dans cette matière.'));
+      return CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          SliverToBoxAdapter(
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: _buildEmptyMessage(context),
+            ),
+          ),
+        ],
+      );
     }
-    return ListView.builder(
-      itemCount: courses.length,
-      itemBuilder: (context, index) => ListTile(
-        leading: const Icon(Icons.article_outlined),
-        title: Text(courses[index].title),
-        // go (not push), as for the subjects: the reader is a sub-route.
-        onTap: () => context.go(
-          Routes.courseReader(widget.subjectId, courses[index].id),
+
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: header),
+        SliverSafeArea(
+          top: false,
+          bottom: false,
+          sliver: SliverList.builder(
+            itemCount: courses.length,
+            itemBuilder: (context, index) => _buildCourseRow(courses[index]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWideLayout(BuildContext context) {
+    final Widget rightContent;
+    if (_viewModel.isLoading) {
+      rightContent = const Center(child: StatusRing());
+    } else if (_viewModel.courses.isEmpty) {
+      rightContent = SingleChildScrollView(child: _buildEmptyMessage(context));
+    } else {
+      final courses = _viewModel.courses;
+      rightContent = ListView.builder(
+        padding: EdgeInsets.zero,
+        itemCount: courses.length,
+        itemBuilder: (context, index) => _buildCourseRow(courses[index]),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHeader(isWideColumn: true),
+        Expanded(
+          child: SafeArea(
+            left: false,
+            top: false,
+            bottom: false,
+            child: rightContent,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCourseRow(Course course) {
+    return ReadingRow(
+      title: course.title,
+      trailing: const Icon(Icons.chevron_right),
+      backgroundColor: AppColors.of(context).paper,
+      showBottomHairline: true,
+      // go (not push), as for the subjects: the reader is a sub-route.
+      onTap: () => context.go(Routes.courseReader(widget.subjectId, course.id)),
+    );
+  }
+
+  Widget _buildEmptyMessage(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.pageMargin,
+        vertical: AppSizes.spaceXl,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
+          child: Text(
+            'Aucun cours dans cette matière.',
+            style: AppText.heading.copyWith(color: colors.ink),
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildError(BuildContext context, {required bool isWide}) {
+    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canPop)
+          SafeArea(
+            top: !isWide,
+            bottom: false,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: AppSizes.headerTopBarHeight,
+              ),
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: BackButton(),
+              ),
+            ),
+          ),
+        Expanded(
+          child: PosterMessage(
+            message: 'Impossible de lire les cours.',
+            artIndices: _errorFriezeIndices,
+            includeTopInset: !canPop && !isWide,
+          ),
+        ),
+      ],
     );
   }
 }

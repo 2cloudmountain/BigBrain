@@ -211,4 +211,43 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await db.close();
   });
+
+  testWidgets(
+    'wide window shows centered pill navigation and switches all 3 tabs',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1200, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final app = TestApp();
+      final algebra = await app.subjects.addSubject('Algèbre');
+      await app.addCourse(algebra, 'Groupes', count: 2);
+      await app.open(tester, Routes.courses);
+
+      // Wide navigation replaces bottom NavigationBar with centered pill.
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(Badge), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(Badge), matching: find.text('2')),
+        findsOneWidget,
+      );
+
+      // Switch to Fiches and verify it displays and works.
+      await tester.tap(find.text('Fiches'));
+      await tester.pumpAndSettle();
+      expect(find.text('Réviser tout'), findsOneWidget);
+
+      // Switch to Réglages and verify it displays and works.
+      await tester.tap(find.text('Réglages'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clé API Claude'), findsOneWidget);
+
+      // Switch back to Cours.
+      await tester.tap(find.text('Cours'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Matières'), findsOneWidget);
+
+      await app.close(tester);
+    },
+  );
 }

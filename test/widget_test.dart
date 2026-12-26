@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // At startup: the Courses tab, with no subject yet.
-    expect(find.text('Matières'), findsOneWidget);
+    expect(find.bySemanticsLabel('Matières'), findsOneWidget);
     expect(find.textContaining('Aucune matière'), findsOneWidget);
     expect(find.text('Nouveau cours'), findsOneWidget);
 

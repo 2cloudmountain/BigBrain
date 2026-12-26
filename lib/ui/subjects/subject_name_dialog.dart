@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/design/app_colors.dart';
+import '../core/design/app_sizes.dart';
+import '../core/design/app_text.dart';
+
 /// Dialog asking for the name of a subject (to create or rename it).
 ///
 /// Calls [onConfirm] with the typed name and closes only if it worked.
@@ -67,26 +71,52 @@ class _SubjectNameDialogState extends State<SubjectNameDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return AlertDialog(
       // Lets the content scroll when the keyboard leaves little room (phone
       // held sideways).
       scrollable: true,
       title: Text(widget.title),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: InputDecoration(
-          labelText: 'Nom de la matière',
-          errorText: _error,
-          errorMaxLines: 3,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSizes.fieldMinHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Kept outside InputDecoration so the label stays at a constant
+            // AppText.small size (DESIGN.md section 7).
+            Text(
+              'Nom de la matière',
+              style: AppText.small.copyWith(
+                color: _error != null ? colors.error : colors.inkSoft,
+              ),
+            ),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              style: AppText.heading.copyWith(color: colors.ink),
+              decoration: InputDecoration(
+                errorText: _error,
+                errorMaxLines: 3,
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.minTouchTarget,
+                ),
+                contentPadding: const EdgeInsets.only(
+                  top: AppSizes.spaceXs,
+                  bottom: AppSizes.spaceS,
+                ),
+              ),
+              // The message is about the previous name: hide it while typing.
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              // The "OK" key of the keyboard does the same as the confirm button.
+              onSubmitted: (_) => _confirm(),
+            ),
+          ],
         ),
-        // The message is about the previous name: hide it while typing.
-        onChanged: (_) {
-          if (_error != null) setState(() => _error = null);
-        },
-        // The "OK" key of the keyboard does the same as the confirm button.
-        onSubmitted: (_) => _confirm(),
       ),
       actions: [
         TextButton(

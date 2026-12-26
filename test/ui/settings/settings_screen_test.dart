@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/core/design/app_sizes.dart';
+import 'package:big_brain/ui/core/design/art_panel.dart';
+import 'package:big_brain/ui/core/design/reading_row.dart';
 import 'package:big_brain/ui/settings/settings_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -142,4 +145,75 @@ void main() {
     await first; // notifyListeners after dispose would throw here.
     expect(calls, 1);
   });
+
+  testWidgets('split title is exposed as one header word and badges appear', (
+    tester,
+  ) async {
+    final app = TestApp(
+      ai: testAiRepository(
+        onSend: (_) async => http.Response('{}', 200),
+        saved: {'claude_api_key': testKey},
+      ),
+    );
+    await app.open(tester, Routes.settings);
+
+    final semantics = tester.getSemantics(find.bySemanticsLabel('Réglages'));
+    expect(semantics.label, 'Réglages');
+    expect(semantics.flagsCollection.isHeader, isTrue);
+
+    await testTheKey(tester);
+    expect(find.byType(StatusDoneBadge), findsOneWidget);
+    await app.close(tester);
+  });
+
+  for (final (label, size, textScale, brightness) in [
+    ('320x568 @ 200% light', const Size(320, 568), 2.0, Brightness.light),
+    ('320x568 @ 200% dark', const Size(320, 568), 2.0, Brightness.dark),
+    ('740x360 landscape', const Size(740, 360), 1.0, Brightness.light),
+    ('393x852 phone dark', const Size(393, 852), 1.0, Brightness.dark),
+    ('1280x800 wide light', const Size(1280, 800), 1.0, Brightness.light),
+    ('1280x800 wide dark', const Size(1280, 800), 1.0, Brightness.dark),
+  ]) {
+    testWidgets('settings screen fits without overflow: $label', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      final app = TestApp(
+        ai: testAiRepository(
+          onSend: (_) async => claudeError(401, 'authentication_error'),
+          saved: {'claude_api_key': testKey},
+        ),
+      );
+      await app.open(tester, Routes.settings);
+      expect(
+        find.descendant(
+          of: find.byType(GiantWord),
+          matching: find.bySemanticsLabel('Réglages'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining(testKey), findsNothing);
+
+      if (size.width >= AppSizes.wideBreakpoint) {
+        final rowWidth = tester.getSize(find.byType(ReadingRow).first).width;
+        expect(rowWidth, lessThanOrEqualTo(AppSizes.maxReadingWidth + 0.5));
+      }
+
+      // Open delete dialog and cancel to confirm dialog fits in this viewport.
+      await tester.tap(find.byTooltip('Supprimer la clé'));
+      await tester.pumpAndSettle();
+      expect(find.text('Supprimer la clé ?'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+
+      await app.close(tester);
+    });
+  }
 }

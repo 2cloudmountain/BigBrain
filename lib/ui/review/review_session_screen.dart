@@ -8,6 +8,18 @@ import '../../domain/scheduling/review_day.dart';
 import '../../domain/scheduling/scheduler.dart';
 import '../../routing/router.dart';
 import '../core/card_options_menu.dart';
+import '../core/design/action_block.dart';
+import '../core/design/app_colors.dart';
+import '../core/design/app_sizes.dart';
+import '../core/design/app_text.dart';
+import '../core/design/flat_icon_button.dart';
+import '../core/design/grade_blocks.dart';
+import '../core/design/header_layout.dart';
+import '../core/design/header_note.dart';
+import '../core/design/message_top_bar.dart';
+import '../core/design/poster_message.dart';
+import '../core/design/status_line.dart';
+import '../core/design/word_fit.dart';
 import '../core/flash_card.dart';
 import '../core/snack_bars.dart';
 import '../core/tap_guard.dart';
@@ -39,6 +51,11 @@ class ReviewSessionScreen extends StatefulWidget {
 }
 
 class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
+  static const String _title = 'Révision';
+
+  /// Art of a review of all the subjects.
+  static const int _allSubjectsArtIndex = 1;
+
   late final ReviewSessionViewModel _viewModel;
 
   @override
@@ -116,246 +133,214 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _viewModel,
-      builder: (context, _) {
-        final showRemaining =
-            _viewModel.state == ReviewSessionState.question ||
-            _viewModel.state == ReviewSessionState.answer;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Révision'),
-            actions: [
-              // Also on the summary screen, for the last card.
-              if (showRemaining ||
-                  _viewModel.state == ReviewSessionState.finished)
-                IconButton(
-                  onPressed: _viewModel.canUndoLastAnswer
-                      ? _undoLastAnswer
-                      : null,
-                  icon: const Icon(Icons.undo),
-                  tooltip: 'Annuler la dernière note',
-                ),
-              if (showRemaining)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    // The bar has little room: the text is enlarged less, as
-                    // Flutter already does for the title.
-                    child: MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: 1.3,
-                      child: Text(
-                        _remainingLabel(_viewModel.remaining),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+      builder: (context, _) => switch (_viewModel.state) {
+        ReviewSessionState.loading => _buildSession(
+          child: const Center(child: StatusRing()),
+        ),
+        ReviewSessionState.error => const Scaffold(
+          body: PosterMessage(
+            shrinksInLowWindow: true,
+            message: 'Impossible de charger la session de révision.',
+            topTrailing: MessageTopBar(title: _title),
           ),
-          // In landscape, keeps the content away from the navigation bar and
-          // the camera, which are on the sides.
-          body: SafeArea(top: false, bottom: false, child: _buildBody(context)),
-          // Putting the bottom buttons in bottomNavigationBar makes Flutter
-          // display SnackBars above them instead of covering the answer buttons.
-          bottomNavigationBar: showRemaining ? _buildBottomBar(context) : null,
-        );
+        ),
+        ReviewSessionState.empty => _buildEmpty(),
+        ReviewSessionState.question ||
+        ReviewSessionState.answer => _buildSession(
+          actions: [
+            HeaderNote(_remainingLabel(_viewModel.remaining)),
+            FlatIconButton(
+              onPressed: _onUndo,
+              icon: Icons.undo,
+              tooltip: _undoTooltip,
+            ),
+          ],
+          bottomBar: _buildBottomBar(),
+          child: _buildCardStep(),
+        ),
+        ReviewSessionState.finished => _buildFinished(context),
       },
     );
   }
 
-  Widget _buildBody(BuildContext context) {
-    return switch (_viewModel.state) {
-      ReviewSessionState.loading => const Center(
-        child: CircularProgressIndicator(),
-      ),
-      ReviewSessionState.error => const Center(
-        child: Text('Impossible de charger la session de révision.'),
-      ),
-      ReviewSessionState.empty => _buildEmpty(context),
-      ReviewSessionState.question ||
-      ReviewSessionState.answer => _buildCardStep(context),
-      ReviewSessionState.finished => _buildFinished(context),
-    };
+  static const String _undoTooltip = 'Annuler la dernière note';
+
+  VoidCallback? get _onUndo =>
+      _viewModel.canUndoLastAnswer ? _undoLastAnswer : null;
+
+  Widget _buildSession({
+    List<Widget> actions = const [],
+    Widget? bottomBar,
+    required Widget child,
+  }) {
+    return HeaderLayout(
+      title: _title,
+      artIndex: widget.subjectId ?? _allSubjectsArtIndex,
+      isReduced: true,
+      actions: actions,
+      bottomBar: bottomBar,
+      child: child,
+    );
   }
 
-  Widget _buildEmpty(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.check_circle_outline, size: 56, color: colors.primary),
-            const SizedBox(height: 16),
-            Text(
-              "Rien à réviser pour l'instant.",
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 24),
-            FilledButton(onPressed: _close, child: const Text('Retour')),
-          ],
-        ),
+  Widget _buildEmpty() {
+    return Scaffold(
+      body: const PosterMessage(
+        shrinksInLowWindow: true,
+        message: "Rien à réviser pour l'instant.",
+        artIndices: [2, 3],
+        topTrailing: MessageTopBar(title: _title),
+      ),
+      bottomNavigationBar: _bottomAction(
+        label: 'Retour',
+        icon: Icons.arrow_back,
+        onPressed: _close,
       ),
     );
   }
 
-  Widget _buildCardStep(BuildContext context) {
+  Widget _buildCardStep() {
     final card = _viewModel.currentCard!;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      // Key includes totalAnswers so a fresh FlashCard is created after
-      // each answer (even if the same card comes back immediately after
-      // "again"), while keeping the same instance on question -> answer
-      // so AnimatedSwitcher animates the flip.
-      // The second tap of a double tap would hide the answer just shown.
-      // restartOn and not a key: a new key would stop the flip animation.
-      child: TapGuard(
-        restartOn: _viewModel.state,
-        child: FlashCard(
-          key: ValueKey('${card.id}-${_viewModel.totalAnswers}'),
-          card: card,
-          showBack: _viewModel.isBackVisible,
-          onTap: _viewModel.isSaving ? null : _viewModel.flipCard,
-          menu: CardOptionsMenu(
-            isSuspended: card.suspended,
-            enabled: !_viewModel.isSaving,
-            onToggleSuspended: _suspendCard,
-            onDelete: _deleteCard,
-          ),
+    // Key includes totalAnswers so a fresh FlashCard is created after
+    // each answer (even if the same card comes back immediately after
+    // "again"), while keeping the same instance on question -> answer
+    // so AnimatedSwitcher animates the flip.
+    // The second tap of a double tap would hide the answer just shown.
+    // restartOn and not a key: a new key would stop the flip animation.
+    return TapGuard(
+      restartOn: _viewModel.state,
+      child: FlashCard(
+        key: ValueKey('${card.id}-${_viewModel.totalAnswers}'),
+        card: card,
+        showBack: _viewModel.isBackVisible,
+        onTap: _viewModel.isSaving ? null : _viewModel.flipCard,
+        menu: CardOptionsMenu(
+          isSuspended: card.suspended,
+          enabled: !_viewModel.isSaving,
+          onToggleSuspended: _suspendCard,
+          onDelete: _deleteCard,
         ),
       ),
     );
   }
 
-  Widget _buildBottomBar(BuildContext context) {
+  Widget _buildBottomBar() {
     final isAnswer = _viewModel.state == ReviewSessionState.answer;
+    // "Afficher la réponse" and the grades take each other's place: a
+    // double tap would grade a card before its answer has been read.
+    return TapGuard(
+      key: ValueKey(
+        '${_viewModel.currentCard?.id}-${_viewModel.totalAnswers}-$isAnswer',
+      ),
+      child: isAnswer
+          ? _buildGradeButtons()
+          : _bottomAction(
+              label: 'Afficher la réponse',
+              icon: Icons.visibility_outlined,
+              onPressed: _viewModel.isSaving ? null : _viewModel.showAnswer,
+            ),
+    );
+  }
+
+  /// The main action, as high as the grades which take its place, so that the
+  /// text of the card does not move.
+  Widget _bottomAction({
+    required String label,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        // "Afficher la réponse" and the grades take each other's place: a
-        // double tap would grade a card before its answer has been read.
-        child: TapGuard(
-          key: ValueKey(
-            '${_viewModel.currentCard?.id}-${_viewModel.totalAnswers}-$isAnswer',
+      bottom: false, // The block itself goes down behind the system bar.
+      child: Builder(
+        builder: (context) => ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight:
+                AppSizes.gradeMinHeight + MediaQuery.paddingOf(context).bottom,
           ),
-          child: isAnswer
-              ? _buildGradeButtons(context)
-              : SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _viewModel.isSaving
-                        ? null
-                        : _viewModel.showAnswer,
-                    child: const Text('Afficher la réponse'),
-                  ),
-                ),
+          child: PrimaryActionBlock(
+            label: label,
+            trailing: Icon(icon),
+            isBottomOfScreen: true,
+            onPressed: onPressed,
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildGradeButtons(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final grades = ReviewGrade.values;
-
-    return Row(
-      children: [
-        for (var i = 0; i < grades.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: _GradeButton(
-              label: _gradeLabel(grades[i]),
-              intervalLabel: '${_viewModel.previewIntervalDays(grades[i])} j',
-              backgroundColor: _gradeColors(grades[i], colors).$1,
-              foregroundColor: _gradeColors(grades[i], colors).$2,
-              onPressed: _viewModel.isSaving ? null : () => _answer(grades[i]),
+  Widget _buildGradeButtons() {
+    final colors = AppColors.of(context);
+    return SafeArea(
+      top: false,
+      bottom: false, // The blocks themselves go down behind the system bar.
+      child: GradeBlocks(
+        blocks: [
+          for (final grade in ReviewGrade.values)
+            (
+              label: _gradeLabel(grade),
+              detail: '${_viewModel.previewIntervalDays(grade)} j',
+              background: _gradeColors(grade, colors).$1,
+              foreground: _gradeColors(grade, colors).$2,
+              onPressed: _viewModel.isSaving ? null : () => _answer(grade),
             ),
-          ),
         ],
-      ],
+      ),
     );
   }
 
   Widget _buildFinished(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = AppColors.of(context);
     final distinctCards = _viewModel.distinctCardsReviewed;
     final totalAnswers = _viewModel.totalAnswers;
-    final gradeCounts = _viewModel.gradeCounts;
+    final isWide = MediaQuery.sizeOf(context).width >= AppSizes.wideBreakpoint;
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Icon(Icons.check_circle_outline, size: 56, color: colors.primary),
-              const SizedBox(height: 16),
-              Text(
-                'Session terminée',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                distinctCards == 1
-                    ? '1 fiche révisée'
-                    : '$distinctCards fiches révisées',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                totalAnswers == 1 ? '1 réponse' : '$totalAnswers réponses',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    children: [
-                      for (final grade in ReviewGrade.values)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                _gradeLabel(grade),
-                                style: theme.textTheme.bodyLarge,
-                              ),
-                              Text(
-                                '${gradeCounts[grade] ?? 0}',
-                                style: theme.textTheme.titleMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              FilledButton(onPressed: _close, child: const Text('Terminer')),
-            ],
-          ),
+    return Scaffold(
+      body: PosterMessage(
+        shrinksInLowWindow: true,
+        message: 'Session terminée',
+        artIndices: const [2, 3],
+        style: isWide ? AppText.posterWide : AppText.verdict,
+        topTrailing: MessageTopBar(
+          title: _title,
+          actions: [
+            // Also on the summary screen, for the last card.
+            IconButton(
+              onPressed: _onUndo,
+              icon: const Icon(Icons.undo),
+              tooltip: _undoTooltip,
+            ),
+          ],
         ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              distinctCards == 1
+                  ? '1 fiche révisée'
+                  : '$distinctCards fiches révisées',
+              style: AppText.heading.copyWith(color: colors.ink),
+            ),
+            const SizedBox(height: AppSizes.spaceXs),
+            Text(
+              totalAnswers == 1 ? '1 réponse' : '$totalAnswers réponses',
+              style: AppText.small.copyWith(color: colors.inkSoft),
+            ),
+            const SizedBox(height: AppSizes.spaceL),
+            _GradeCounts(
+              counts: [
+                for (final grade in ReviewGrade.values)
+                  (_gradeLabel(grade), _viewModel.gradeCounts[grade] ?? 0),
+              ],
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _bottomAction(
+        label: 'Terminer',
+        icon: Icons.check,
+        onPressed: _close,
       ),
     );
   }
@@ -374,58 +359,84 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     };
   }
 
-  /// Distinct (background, foreground) ColorScheme pairs for each grade,
-  /// readable in both light and dark themes.
-  static (Color, Color) _gradeColors(ReviewGrade grade, ColorScheme colors) {
+  /// (background, text) of each grade (DESIGN.md section 2).
+  static (Color, Color) _gradeColors(ReviewGrade grade, AppColors colors) {
     return switch (grade) {
-      ReviewGrade.again => (colors.errorContainer, colors.onErrorContainer),
-      ReviewGrade.hard => (colors.surfaceContainerHighest, colors.onSurface),
-      ReviewGrade.good => (colors.primaryContainer, colors.onPrimaryContainer),
-      ReviewGrade.easy => (
-        colors.tertiaryContainer,
-        colors.onTertiaryContainer,
-      ),
+      ReviewGrade.again => (AppColors.coral, AppColors.onFlat),
+      ReviewGrade.hard => (AppColors.apricot, AppColors.onFlat),
+      ReviewGrade.good => (AppColors.blue, AppColors.onFlat),
+      ReviewGrade.easy => (colors.action, colors.onAction),
     };
   }
 }
 
-/// One of the four answer buttons showing the grade label on line 1 and the
-/// next interval preview (e.g. "6 j") on line 2.
-class _GradeButton extends StatelessWidget {
-  const _GradeButton({
-    required this.label,
-    required this.intervalLabel,
-    required this.backgroundColor,
-    required this.foregroundColor,
-    required this.onPressed,
-  });
+/// Lines of the summary, two per row so that all of them are visible on a
+/// phone, or one per row when a label does not fit (large text).
+class _GradeCounts extends StatelessWidget {
+  const _GradeCounts({required this.counts});
 
-  final String label;
-  final String intervalLabel;
-  final Color backgroundColor;
-  final Color foregroundColor;
-  final VoidCallback? onPressed;
+  final List<(String, int)> counts;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: backgroundColor,
-        foregroundColor: foregroundColor,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    final textScaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columnWidth = (constraints.maxWidth - AppSizes.spaceXl) / 2;
+        final fits = counts.every(
+          (entry) =>
+              singleLineWidth(entry.$1, AppText.strong, textScaler) +
+                  AppSizes.spaceM +
+                  singleLineWidth('${entry.$2}', AppText.bar, textScaler) <
+              columnWidth,
+        );
+        final columns = fits ? 2 : 1;
+        return Column(
+          children: [
+            for (var i = 0; i < counts.length; i += columns)
+              Row(
+                children: [
+                  Expanded(child: _GradeCountRow(counts[i])),
+                  if (fits) ...[
+                    const SizedBox(width: AppSizes.spaceXl),
+                    Expanded(child: _GradeCountRow(counts[i + 1])),
+                  ],
+                ],
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Line of the summary: a grade and how many times it was given.
+class _GradeCountRow extends StatelessWidget {
+  const _GradeCountRow(this.entry);
+
+  final (String, int) entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final (label, count) = entry;
+    return Container(
+      constraints: const BoxConstraints(minHeight: AppSizes.rowMinHeight),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: colors.line, width: AppSizes.hairline),
+        ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(label, maxLines: 1, style: textTheme.labelLarge),
+          Expanded(
+            child: Text(
+              label,
+              style: AppText.strong.copyWith(color: colors.ink),
+            ),
           ),
-          const SizedBox(height: 2),
-          Text(intervalLabel, maxLines: 1, style: textTheme.labelSmall),
+          const SizedBox(width: AppSizes.spaceM),
+          Text('$count', style: AppText.bar.copyWith(color: colors.ink)),
         ],
       ),
     );

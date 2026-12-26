@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +7,15 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
+import '../core/design/action_block.dart';
+import '../core/design/app_colors.dart';
+import '../core/design/app_sizes.dart';
+import '../core/design/app_text.dart';
+import '../core/design/art_panel.dart';
+import '../core/design/poster_message.dart';
+import '../core/design/status_line.dart';
+import '../core/design/subject_band.dart';
+import '../core/design/tab_scroll_scaffold.dart';
 import '../core/snack_bars.dart';
 import '../generation/unfinished_generations.dart';
 import 'subject_name_dialog.dart';
@@ -12,8 +23,15 @@ import 'subjects_view_model.dart';
 
 /// Courses tab, first screen: the list of subjects.
 ///
-/// StatefulWidget: the screen creates its ViewModel once (initState) and
-/// disposes it when the screen disappears for good (dispose).
+/// Follows template A ("Onglet") in DESIGN.md:
+/// - Phone / tablet (< 1000 dp): split giant word ("Mati|ères") on
+///   [AppColors.page], unfinished generations, full-bleed subject bands, and
+///   a full-width primary action block ("Nouveau cours") above navigation,
+///   collapsing cleanly to a 64 dp bar via [TabScrollScaffold].
+/// - Wide window (>= 1000 dp): giant word at 194 dp, vertical subject posters
+///   of varying heights glued to the bottom edge (shortened smoothly when
+///   vertical space is tight so names are never clipped), and a large
+///   bottom-right primary action block.
 class SubjectsScreen extends StatefulWidget {
   const SubjectsScreen({super.key});
 
@@ -25,6 +43,9 @@ class SubjectsScreen extends StatefulWidget {
 enum _SubjectAction { rename, delete }
 
 class _SubjectsScreenState extends State<SubjectsScreen> {
+  static const List<int> _tabArtIndices = [0, 1, 2];
+  static const List<int> _errorFriezeIndices = [0, 1];
+
   late final SubjectsViewModel _viewModel;
 
   @override
@@ -41,90 +62,402 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     super.dispose();
   }
 
+  void _openNewCourse() => context.push(Routes.newCourse);
+
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Matières'),
-        actions: [
-          IconButton(
-            onPressed: _addSubject,
-            icon: const Icon(Icons.create_new_folder_outlined),
-            tooltip: 'Nouvelle matière',
-          ),
-        ],
-      ),
-      // ListenableBuilder listens to the ViewModel: each notifyListeners
-      // calls this builder again, and ONLY this part of the screen is redrawn.
-      body: ListenableBuilder(
-        listenable: _viewModel,
-        builder: (context, _) => _buildBody(),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        // push (not go): the screen is stacked on top, and the Android
-        // back button returns here.
-        onPressed: () => context.push(Routes.newCourse),
-        icon: const Icon(Icons.add),
-        label: const Text('Nouveau cours'),
+      backgroundColor: colors.page,
+      resizeToAvoidBottomInset: false,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
+          return ListenableBuilder(
+            listenable: _viewModel,
+            builder: (context, _) => isWide
+                ? _buildWideLayout(context, constraints)
+                : _buildCompactLayout(context),
+          );
+        },
       ),
     );
   }
 
-  /// One of the 4 states: loading, error, empty, list.
-  Widget _buildBody() {
+  /// Phone and medium tablet layout (< 1000 dp).
+  Widget _buildCompactLayout(BuildContext context) {
     if (_viewModel.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: StatusRing());
     }
+
+    final subjects = _viewModel.subjects;
+    if (_viewModel.hasError || subjects.isEmpty) {
+      return Column(
+        children: [
+          Expanded(
+            child: _viewModel.hasError
+                ? _buildErrorBody(showAddButton: true, isWide: false)
+                : _buildCompactEmpty(context),
+          ),
+          PrimaryActionBlock(
+            label: 'Nouveau cours',
+            trailing: const Icon(Icons.add),
+            onPressed: _openNewCourse,
+          ),
+        ],
+      );
+    }
+
+    final bandColors = ArtPanel.bandColorsFor(subjects.map((s) => s.id));
+    final isLongList = subjects.length >= AppSizes.bandCompactThreshold;
+
+    return TabScrollScaffold(
+      title: 'Matières',
+      leftPart: 'Mati',
+      rightPart: 'ères',
+      artIndices: _tabArtIndices,
+      topAction: _buildAddSubjectButton(),
+      bottomActionLabel: 'Nouveau cours',
+      bottomActionIcon: Icons.add,
+      onBottomAction: _openNewCourse,
+      collapsedActions: [
+        _buildAddSubjectButton(),
+        const SizedBox(width: AppSizes.spaceS),
+        CompactActionSquare(
+          icon: Icons.add,
+          tooltip: 'Nouveau cours',
+          onPressed: _openNewCourse,
+        ),
+      ],
+      slivers: [
+        SliverToBoxAdapter(child: UnfinishedGenerations(subjects: subjects)),
+        SliverList.builder(
+          itemCount: subjects.length,
+          itemBuilder: (context, index) => _buildSubjectBand(
+            subjects[index],
+            flatColor: bandColors[index],
+            compact: isLongList,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompactEmpty(BuildContext context) {
+    final colors = AppColors.of(context);
+    return ColoredBox(
+      color: colors.paper,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ColoredBox(
+              color: colors.page,
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: AppSizes.minTouchTarget,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            right: AppSizes.spaceS,
+                          ),
+                          child: _buildAddSubjectButton(),
+                        ),
+                      ),
+                    ),
+                    const GiantWord(
+                      leftPart: 'Mati',
+                      rightPart: 'ères',
+                      artIndices: _tabArtIndices,
+                      topPadding: AppSizes.spaceXs,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _buildEmptyMessage(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Wide window layout (>= 1000 dp).
+  Widget _buildWideLayout(BuildContext context, BoxConstraints constraints) {
+    if (_viewModel.isLoading) {
+      return const Center(child: StatusRing());
+    }
+
     if (_viewModel.hasError) {
-      return const Center(child: Text('Impossible de lire les matières.'));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _buildErrorBody(showAddButton: true, isWide: true)),
+          Align(
+            alignment: Alignment.bottomRight,
+            child: WideActionBlock(
+              label: 'Nouveau cours',
+              icon: Icons.add,
+              onPressed: _openNewCourse,
+            ),
+          ),
+        ],
+      );
     }
+
     final subjects = _viewModel.subjects;
     if (subjects.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Aucune matière pour le moment.\n'
-            'Ajoutez-en une avec le bouton en haut à droite.',
-            textAlign: TextAlign.center,
+      final colors = AppColors.of(context);
+      return ColoredBox(
+        color: colors.paper,
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ColoredBox(color: colors.page, child: _buildWideHeader()),
+                    _buildEmptyMessage(context),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.bottomRight,
+                  child: WideActionBlock(
+                    label: 'Nouveau cours',
+                    icon: Icons.add,
+                    onPressed: _openNewCourse,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
-    return ListView.builder(
-      // Space at the bottom so that the last subject is not hidden behind
-      // the "Nouveau cours" button.
-      padding: const EdgeInsets.only(bottom: 88),
-      // The first item is the courses being written (often nothing).
-      itemCount: subjects.length + 1,
-      itemBuilder: (context, index) => index == 0
-          ? UnfinishedGenerations(subjects: subjects)
-          : _buildSubjectTile(subjects[index - 1]),
+
+    final bandColors = ArtPanel.bandColorsFor(subjects.map((s) => s.id));
+
+    // When height is comfortable (>= 560 dp), fit the vertical posters into the
+    // exact remaining height below GiantWord + UnfinishedGenerations so names
+    // at the bottom are never clipped by the bottom of the window.
+    if (constraints.maxHeight >= AppSizes.wideMinHeightForFixedLayout) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildWideHeader(),
+          UnfinishedGenerations(subjects: subjects),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, bottomConstraints) => _buildWideBottomRow(
+                subjects: subjects,
+                bandColors: bandColors,
+                availableHeight: bottomConstraints.maxHeight,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildWideHeader(),
+                UnfinishedGenerations(subjects: subjects),
+              ],
+            ),
+            const SizedBox(height: AppSizes.spaceS),
+            _buildWideBottomRow(
+              subjects: subjects,
+              bandColors: bandColors,
+              availableHeight: AppSizes.widePosterHeights.reduce(math.max),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildSubjectTile(Subject subject) {
-    return ListTile(
-      leading: const Icon(Icons.folder_outlined),
-      title: Text(subject.name),
+  Widget _buildWideBottomRow({
+    required List<Subject> subjects,
+    required List<Color> bandColors,
+    required double availableHeight,
+  }) {
+    final maxSpecHeight = AppSizes.widePosterHeights.reduce(math.max);
+    final usableHeight = math.max(
+      AppSizes.artMinSize + AppSizes.widePosterTextAreaReserve,
+      availableHeight - AppSizes.spaceS,
+    );
+    final heightScale = usableHeight < maxSpecHeight
+        ? usableHeight / maxSpecHeight
+        : 1.0;
+
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < subjects.length; i++) ...[
+                    () {
+                      final rawHeight =
+                          AppSizes.widePosterHeights[i %
+                              AppSizes.widePosterHeights.length] *
+                          heightScale;
+                      final posterHeight = math.max(
+                        AppSizes.artMinSize +
+                            AppSizes.widePosterTextAreaReserve,
+                        rawHeight,
+                      );
+                      final artHeight = math.min(
+                        AppSizes.widePosterWidth,
+                        posterHeight - AppSizes.widePosterTextAreaReserve,
+                      );
+                      return SubjectPoster(
+                        name: subjects[i].name,
+                        flatColor: bandColors[i],
+                        artIndex: subjects[i].id,
+                        minHeight: posterHeight,
+                        artHeight: artHeight,
+                        onTap: () =>
+                            context.go(Routes.subjectCourses(subjects[i].id)),
+                        trailing: _buildOptionsMenu(subjects[i]),
+                      );
+                    }(),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          WideActionBlock(
+            label: 'Nouveau cours',
+            icon: Icons.add,
+            onPressed: _openNewCourse,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWideHeader() {
+    return Stack(
+      children: [
+        const GiantWord(
+          leftPart: 'Mati',
+          rightPart: 'ères',
+          artIndices: _tabArtIndices,
+          baseStyle: AppText.giantWide,
+          topPadding: AppSizes.spaceXs,
+          bottomPadding: AppSizes.spaceS,
+        ),
+        Positioned(
+          top: AppSizes.spaceNone,
+          right: AppSizes.spaceS,
+          child: _buildAddSubjectButton(),
+        ),
+      ],
+    );
+  }
+
+  /// Template F full-screen error state (DESIGN.md sections 6 F and 8).
+  Widget _buildErrorBody({required bool showAddButton, required bool isWide}) {
+    return PosterMessage(
+      message: 'Impossible de lire les matières.',
+      artIndices: _errorFriezeIndices,
+      includeTopInset: !isWide,
+      topTrailing: showAddButton ? _buildAddSubjectButton() : null,
+    );
+  }
+
+  Widget _buildEmptyMessage(BuildContext context) {
+    final colors = AppColors.of(context);
+    return ColoredBox(
+      color: colors.paper,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSizes.pageMargin,
+          vertical: AppSizes.spaceXl,
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.maxReadingWidth,
+            ),
+            child: Text(
+              'Aucune matière pour le moment.\n'
+              'Ajoutez-en une avec le bouton en haut à droite.',
+              style: AppText.heading.copyWith(color: colors.ink),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddSubjectButton() {
+    return IconButton(
+      onPressed: _addSubject,
+      icon: const Icon(Icons.create_new_folder_outlined),
+      tooltip: 'Nouvelle matière',
+    );
+  }
+
+  Widget _buildSubjectBand(
+    Subject subject, {
+    required Color flatColor,
+    required bool compact,
+  }) {
+    return SubjectBand(
+      name: subject.name,
+      flatColor: flatColor,
+      artIndex: subject.id,
+      compact: compact,
       // go (not push): the courses screen is a sub-route of /courses, so
       // go_router puts the subjects screen under it and "back" returns here.
       onTap: () => context.go(Routes.subjectCourses(subject.id)),
-      trailing: PopupMenuButton<_SubjectAction>(
-        tooltip: 'Options',
-        onSelected: (action) {
-          switch (action) {
-            case _SubjectAction.rename:
-              _renameSubject(subject);
-            case _SubjectAction.delete:
-              _deleteSubject(subject);
-          }
-        },
-        itemBuilder: (context) => const [
-          PopupMenuItem(value: _SubjectAction.rename, child: Text('Renommer')),
-          PopupMenuItem(value: _SubjectAction.delete, child: Text('Supprimer')),
-        ],
-      ),
+      trailing: _buildOptionsMenu(subject),
+    );
+  }
+
+  Widget _buildOptionsMenu(Subject subject) {
+    return PopupMenuButton<_SubjectAction>(
+      tooltip: 'Options',
+      icon: const Icon(Icons.more_vert, color: AppColors.onFlat),
+      onSelected: (action) {
+        switch (action) {
+          case _SubjectAction.rename:
+            _renameSubject(subject);
+          case _SubjectAction.delete:
+            _deleteSubject(subject);
+        }
+      },
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: _SubjectAction.rename, child: Text('Renommer')),
+        PopupMenuItem(value: _SubjectAction.delete, child: Text('Supprimer')),
+      ],
     );
   }
 
