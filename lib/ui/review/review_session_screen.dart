@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../domain/models/card.dart' as model;
 import '../../domain/models/review_grade.dart';
 import '../../domain/scheduling/scheduler.dart';
 import '../../routing/router.dart';
@@ -25,20 +26,26 @@ import '../core/snack_bars.dart';
 import '../core/tap_guard.dart';
 import 'format_delay.dart';
 import 'review_session_view_model.dart';
+import 'review_texts.dart';
 
 /// Full-screen spaced repetition review session (outside the bottom tab bar).
 ///
 /// When [subjectId] is null, reviews due and new cards across all subjects.
-/// When [subjectId] is given, restricts the session to that subject.
+/// When [subjectId] is given, restricts the session to that subject, and to
+/// some of its courses when [courseIds] is given too.
 class ReviewSessionScreen extends StatefulWidget {
   const ReviewSessionScreen({
     super.key,
     this.subjectId,
+    this.courseIds,
     this.clock = DateTime.now,
   });
 
   /// Subject to review, or null for all subjects.
   final int? subjectId;
+
+  /// Courses to review, or null for all of them.
+  final List<int>? courseIds;
 
   /// Clock passed to [ReviewSessionViewModel] (defaults to [DateTime.now]).
   final DateTime Function() clock;
@@ -63,6 +70,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
       context.read<Scheduler>(),
       context.read<SettingsRepository>(),
       subjectId: widget.subjectId,
+      courseIds: widget.courseIds,
       clock: widget.clock,
     );
   }
@@ -97,6 +105,16 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final error = await _viewModel.undoLastAnswer();
     if (error != null) showMessage(messenger, error);
+  }
+
+  Future<void> _editCard(int cardId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final edited = await context.push<model.Card>(
+      Routes.editCard(cardId, subjectId: widget.subjectId),
+    );
+    if (edited == null) return;
+    if (mounted) _viewModel.applyEdit(edited);
+    showMessage(messenger, 'Fiche modifiée');
   }
 
   Future<void> _suspendCard() async {
@@ -181,12 +199,21 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
   }
 
   Widget _buildEmpty() {
+    final isLimitReached = _viewModel.isNewCardLimitReached;
     return Scaffold(
-      body: const PosterMessage(
+      body: PosterMessage(
         shrinksInLowWindow: true,
-        message: "Rien à réviser pour l'instant.",
-        artIndices: [2, 3],
-        topTrailing: MessageTopBar(title: _title),
+        message: isLimitReached
+            ? newCardLimitReachedText
+            : "Rien à réviser pour l'instant.",
+        artIndices: const [2, 3],
+        topTrailing: const MessageTopBar(title: _title),
+        child: isLimitReached
+            ? Text(
+                newCardLimitHintText,
+                style: AppText.body.copyWith(color: AppColors.of(context).ink),
+              )
+            : null,
       ),
       bottomNavigationBar: _bottomAction(
         label: 'Retour',
@@ -215,6 +242,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
         menu: CardOptionsMenu(
           isSuspended: card.suspended,
           enabled: !_viewModel.isSaving,
+          onEdit: () => _editCard(card.id),
           onToggleSuspended: _suspendCard,
           onDelete: _deleteCard,
         ),

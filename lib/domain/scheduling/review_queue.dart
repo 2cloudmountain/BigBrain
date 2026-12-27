@@ -87,6 +87,20 @@ class ReviewQueue {
     _current = card;
   }
 
+  /// Replaces every card by [update] of this card, which must keep its id and
+  /// its review state: the order and the card on screen stay the same.
+  void updateCards(Card Function(Card card) update) {
+    final main = _main.map(update).toList();
+    _main
+      ..clear()
+      ..addAll(main);
+    for (final (i, entry) in _inSteps.indexed) {
+      _inSteps[i] = (card: update(entry.card), showAt: entry.showAt);
+    }
+    final current = _current;
+    if (current != null) _current = update(current);
+  }
+
   void remove(int cardId) {
     _main.removeWhere((card) => card.id == cardId);
     _inSteps.removeWhere((entry) => entry.card.id == cardId);

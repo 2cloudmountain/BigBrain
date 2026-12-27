@@ -41,6 +41,7 @@ String typeOf(md.Element callout) => callout.attributes[calloutTypeAttribute]!;
 String titleOf(md.Element callout) =>
     callout.attributes[calloutTitleAttribute]!;
 String bodyOf(md.Element callout) => callout.attributes[calloutBodyAttribute]!;
+String foldOf(md.Element callout) => callout.attributes[calloutFoldAttribute]!;
 
 void main() {
   group('CalloutType', () {
@@ -148,6 +149,51 @@ void main() {
 
     test('spaces after ] do not make a title', () {
       expect(titleOf(singleCallout('> [!success]   \n> Corps')), 'Succès');
+    });
+  });
+
+  group('folding sign', () {
+    test('fromSign finds each fold, and none for anything else', () {
+      for (final fold in CalloutFold.values) {
+        expect(CalloutFold.fromSign(fold.sign), fold);
+      }
+      expect(CalloutFold.fromSign('*'), CalloutFold.none);
+    });
+
+    test('- and + are read, and are not in the title or the body', () {
+      for (final sign in ['-', '+', '']) {
+        final callout = singleCallout('> [!success]$sign Réponses\n> Corps');
+        expect(foldOf(callout), sign);
+        expect(typeOf(callout), 'success', reason: sign);
+        expect(titleOf(callout), 'Réponses', reason: sign);
+        expect(bodyOf(callout), 'Corps', reason: sign);
+      }
+    });
+
+    test('a sign without title gives the default title', () {
+      for (final sign in ['-', '+']) {
+        final callout = singleCallout('> [!tip]$sign\n> Corps');
+        expect(foldOf(callout), sign);
+        expect(titleOf(callout), 'Astuce');
+      }
+    });
+
+    test('only a sign right after ] folds, and only the first one', () {
+      final spaced = singleCallout('> [!info] - Titre');
+      expect(foldOf(spaced), '');
+      expect(titleOf(spaced), '- Titre');
+
+      final twice = singleCallout('> [!info]-+ Titre');
+      expect(foldOf(twice), '-');
+      expect(titleOf(twice), '+ Titre');
+    });
+
+    test('a callout inside the body keeps its own sign', () {
+      final outer = singleCallout('> [!note]- A\n> > [!tip]+ B\n> > Corps');
+      expect(foldOf(outer), '-');
+      final inner = singleCallout(bodyOf(outer));
+      expect(foldOf(inner), '+');
+      expect(titleOf(inner), 'B');
     });
   });
 

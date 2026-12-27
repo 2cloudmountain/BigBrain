@@ -291,6 +291,7 @@ void main() {
               card: _makeCard(),
               menu: CardOptionsMenu(
                 isSuspended: false,
+                onEdit: () {},
                 onToggleSuspended: () => toggleCalls++,
                 onDelete: () => deleteCalls++,
               ),
@@ -376,5 +377,60 @@ void main() {
       );
       expect(find.text('Suspendue'), findsNothing);
     });
+  });
+
+  testWidgets('touching the title of a foldable callout opens it without '
+      'flipping the card; touching its body flips', (tester) async {
+    await _pumpCard(
+      tester,
+      _makeCard(front: '> [!tip]- Indice\n> Le corps.', back: 'La réponse.'),
+    );
+    Finder text(String text) => find.textContaining(text, findRichText: true);
+
+    await tester.tap(text('Indice'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(text('Le corps.'), findsOneWidget);
+    expect(text('La réponse.'), findsNothing);
+
+    await tester.tap(text('Le corps.'));
+    await tester.pumpAndSettle();
+    expect(text('La réponse.'), findsOneWidget);
+  });
+
+  testWidgets('a card with an opened callout still comes back on its question '
+      'after a swipe', (tester) async {
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTheme,
+        home: Scaffold(
+          body: PageView.builder(
+            controller: controller,
+            itemCount: 5,
+            itemBuilder: (context, index) => FlashCard(
+              key: ValueKey(index),
+              card: _makeCard(
+                id: index,
+                front: 'Question $index',
+                back: '> [!tip]- Détail\n> Le corps.',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Question 0'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Détail'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Le corps.'), findsOneWidget);
+
+    controller.jumpToPage(4);
+    await tester.pumpAndSettle();
+    controller.jumpToPage(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Question 0'), findsOneWidget);
+    expect(find.text('Le corps.'), findsNothing);
   });
 }

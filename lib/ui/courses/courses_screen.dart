@@ -15,10 +15,11 @@ import '../core/design/poster_message.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/snack_bars.dart';
+import '../subjects/subject_name_dialog.dart';
 import 'courses_view_model.dart';
 
 /// Choices of the menu of a course.
-enum _CourseAction { delete }
+enum _CourseAction { review, rename, delete }
 
 /// Courses of one subject (opened by tapping a subject).
 ///
@@ -199,15 +200,34 @@ class _CoursesScreenState extends State<CoursesScreen> {
       icon: const Icon(Icons.more_vert),
       onSelected: (action) {
         switch (action) {
+          case _CourseAction.review:
+            // push: closing the session returns to this list.
+            context.push(Routes.reviewCourses(widget.subjectId, [course.id]));
+          case _CourseAction.rename:
+            _renameCourse(course);
           case _CourseAction.delete:
             _deleteCourse(course);
         }
       },
       itemBuilder: (context) => const [
+        PopupMenuItem(value: _CourseAction.review, child: Text('Réviser')),
+        PopupMenuItem(value: _CourseAction.rename, child: Text('Renommer')),
         PopupMenuItem(value: _CourseAction.delete, child: Text('Supprimer')),
       ],
     );
   }
+
+  /// Asks for the new title (the field starts with the current one).
+  Future<void> _renameCourse(CourseSummary course) => showDialog<void>(
+    context: context,
+    builder: (context) => SubjectNameDialog(
+      title: 'Renommer le cours',
+      fieldLabel: 'Titre du cours',
+      confirmLabel: 'Renommer',
+      initialName: course.title,
+      onConfirm: (title) => _viewModel.renameCourse(course, title),
+    ),
+  );
 
   /// Asks for confirmation, then deletes.
   Future<void> _deleteCourse(CourseSummary course) async {

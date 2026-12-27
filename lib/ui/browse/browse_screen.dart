@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +6,7 @@ import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/card.dart' as model;
+import '../../routing/router.dart';
 import '../core/card_options_menu.dart';
 import '../core/design/flat_icon_button.dart';
 import '../core/design/header_layout.dart';
@@ -108,6 +110,15 @@ class _BrowseScreenState extends State<BrowseScreen> {
     final cards = _viewModel.cards;
     _currentPage = page;
     _currentCardId = page < cards.length ? cards[page].id : null;
+  }
+
+  /// Opens the editor. The Stream then brings the new content of the card.
+  Future<void> _editCard(model.Card card) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final edited = await context.push<model.Card>(
+      Routes.editCard(card.id, subjectId: widget.subjectId),
+    );
+    if (edited != null) showMessage(messenger, 'Fiche modifiée');
   }
 
   Future<void> _toggleSuspended(model.Card card) async {
@@ -217,6 +228,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
           card: card,
           menu: CardOptionsMenu(
             isSuspended: card.suspended,
+            onEdit: () => _editCard(card),
             onToggleSuspended: () => _toggleSuspended(card),
             onDelete: () => _deleteCard(card),
           ),

@@ -1,3 +1,4 @@
+import 'card_draft.dart';
 import 'card_flag.dart';
 import 'card_type.dart';
 import 'review_state.dart';
@@ -42,6 +43,16 @@ class Card {
   final bool suspended;
 
   final ReviewState reviewState;
+
+  /// The same card with the text, type and flag of [content]. Its review state
+  /// does not change.
+  Card withContent(CardDraft content) => copyWith(
+    type: content.type,
+    context: content.context,
+    front: content.front,
+    back: content.back,
+    flag: content.flag,
+  );
 
   /// Returns a new [Card] with only the given fields replaced.
   ///

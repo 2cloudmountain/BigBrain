@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import '../ui/browse/browse_screen.dart';
+import '../ui/card_editor/card_editor_screen.dart';
 import '../ui/cards/cards_screen.dart';
 import '../ui/core/not_found_screen.dart';
 import '../ui/core/shell_screen.dart';
@@ -9,6 +10,7 @@ import '../ui/course_reader/course_reader_screen.dart';
 import '../ui/courses/courses_screen.dart';
 import '../ui/generation/generation_screen.dart';
 import '../ui/new_course/new_course_screen.dart';
+import '../ui/review/course_selection_screen.dart';
 import '../ui/review/review_session_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/subjects/subjects_screen.dart';
@@ -42,8 +44,22 @@ abstract final class Routes {
   /// Browse the cards of one course, e.g. /cards/courses/7.
   static String browseCourse(int courseId) => '$cards/courses/$courseId';
 
+  /// Editor of one card, e.g. /edit-card/12?subject=3. Open it with push: its
+  /// result is the edited card, or null. [subjectId] only gives the color.
+  static String editCard(int cardId, {int? subjectId}) =>
+      '/edit-card/$cardId${subjectId == null ? '' : '?subject=$subjectId'}';
+
   /// Review session for one subject, e.g. /review/subjects/3.
   static String reviewSubject(int subjectId) => '$review/subjects/$subjectId';
+
+  /// Choice of several courses to review, e.g. /review/subjects/3/courses.
+  static String chooseCoursesToReview(int subjectId) =>
+      '${reviewSubject(subjectId)}/courses';
+
+  /// Review session for some courses of one subject, e.g.
+  /// /review/subjects/3/courses/7,9.
+  static String reviewCourses(int subjectId, List<int> courseIds) =>
+      '${chooseCoursesToReview(subjectId)}/${courseIds.join(',')}';
 }
 
 /// The app's router: it maps each path to a screen.
@@ -180,6 +196,18 @@ final GoRouter router = GoRouter(
       },
     ),
     GoRoute(
+      path: '/edit-card/:cardId',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['cardId']!);
+        if (id == null) return const NotFoundScreen();
+        return CardEditorScreen(
+          key: ValueKey(id),
+          cardId: id,
+          subjectId: int.tryParse(state.uri.queryParameters['subject'] ?? ''),
+        );
+      },
+    ),
+    GoRoute(
       path: Routes.review,
       builder: (context, state) => const ReviewSessionScreen(),
     ),
@@ -189,6 +217,30 @@ final GoRouter router = GoRouter(
         final id = int.tryParse(state.pathParameters['subjectId']!);
         if (id == null) return const NotFoundScreen();
         return ReviewSessionScreen(key: ValueKey(id), subjectId: id);
+      },
+    ),
+    GoRoute(
+      path: '${Routes.review}/subjects/:subjectId/courses',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['subjectId']!);
+        if (id == null) return const NotFoundScreen();
+        return CourseSelectionScreen(key: ValueKey(id), subjectId: id);
+      },
+    ),
+    GoRoute(
+      path: '${Routes.review}/subjects/:subjectId/courses/:courseIds',
+      builder: (context, state) {
+        final subjectId = int.tryParse(state.pathParameters['subjectId']!);
+        final list = state.pathParameters['courseIds']!;
+        final courseIds = list.split(',').map(int.tryParse).toList();
+        if (subjectId == null || courseIds.contains(null)) {
+          return const NotFoundScreen();
+        }
+        return ReviewSessionScreen(
+          key: ValueKey('$subjectId/$list'),
+          subjectId: subjectId,
+          courseIds: courseIds.nonNulls.toList(),
+        );
       },
     ),
   ],

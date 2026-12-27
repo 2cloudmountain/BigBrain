@@ -432,4 +432,56 @@ void main() {
       ),
     );
   });
+
+  testWidgets('a callout opened by hand stays open far off screen, and the '
+      'text does not jump on the way back', (tester) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Finder text(String text, {bool skipOffstage = true}) => find.textContaining(
+      text,
+      findRichText: true,
+      skipOffstage: skipOffstage,
+    );
+    final app = TestApp();
+    final subjectId = await app.subjects.addSubject('Algèbre');
+    final courseId = await app.courses.addCourse(
+      subjectId: subjectId,
+      title: 'Groupes',
+      content: [
+        '> [!success]- Touché\n> Corps A.\n>\n${'> - ligne\n' * 10}',
+        '> [!success]- Pas touché\n> Corps B.',
+        for (var i = 0; i < 150; i++) 'Paragraphe $i.',
+      ].join('\n\n'),
+    );
+    await app.open(tester, Routes.courseReader(subjectId, courseId));
+    await tester.tap(text('Touché'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(text('Corps A.'), findsOneWidget);
+
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    position.jumpTo(5000);
+    await tester.pumpAndSettle();
+    // Only the callout that was touched is kept.
+    expect(text('Corps A.', skipOffstage: false), findsOneWidget);
+    expect(text('Pas touché', skipOffstage: false), findsNothing);
+
+    // Back up step by step: each step moves the text by exactly that much.
+    while (position.pixels > 0) {
+      final before = position.pixels;
+      final target = (before - 200).clamp(0.0, double.infinity);
+      position.jumpTo(target);
+      await tester.pump();
+      expect(position.pixels, moreOrLessEquals(target, epsilon: 0.5));
+    }
+    await tester.pumpAndSettle();
+    expect(text('Corps A.'), findsOneWidget);
+    expect(text('Corps B.'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await app.close(tester);
+  });
 }

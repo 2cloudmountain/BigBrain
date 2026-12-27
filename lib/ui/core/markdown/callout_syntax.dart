@@ -18,6 +18,10 @@ const calloutTitleAttribute = 'title';
 /// joined with \n, without the "> " at the start of each line.
 const calloutBodyAttribute = 'body';
 
+/// Attribute holding the folding sign of the callout: "+" (open at first),
+/// "-" (closed at first) or "" (cannot be folded). See CalloutFold.
+const calloutFoldAttribute = 'fold';
+
 /// Finds the Obsidian callouts:
 ///
 /// ```text
@@ -25,13 +29,15 @@ const calloutBodyAttribute = 'body';
 /// > Le texte, avec du **Markdown** et des formules $x$.
 /// ```
 ///
+/// A sign right after the ] makes the callout foldable: [!info]- is closed at
+/// first, [!info]+ is open at first.
+///
 /// Tried before the usual quote syntax. A quote whose first line does not
 /// start with [!type] is left to it, and stays a normal quote.
 class CalloutSyntax extends md.BlockSyntax {
   /// The FIRST line of a callout: "> [!type] Title". Group 1 is the type,
-  /// group 2 the title (the rest of the line, maybe empty).
-  /// In Obsidian, "> [!type]-" makes a callout that can be folded. The app
-  /// does not fold yet: the sign is accepted and always shown unfolded.
+  /// group 2 the folding sign (maybe empty), group 3 the title (the rest of
+  /// the line, maybe empty).
   @override
   RegExp get pattern => _pattern;
 
@@ -45,8 +51,8 @@ class CalloutSyntax extends md.BlockSyntax {
     r'\[!' // [! ([ is escaped: alone, it starts a set like [abc]).
     r'([a-zA-Z]+)' // Group 1: the type (at least one letter).
     r'\]' // ] (escaped too).
-    r'[+-]?' // The folding sign of Obsidian, ignored.
-    r'(.*)' // Group 2: the title (anything, maybe nothing).
+    r'([+-]?)' // Group 2: the folding sign (+, - or nothing).
+    r'(.*)' // Group 3: the title (anything, maybe nothing).
     r'$', // End of the line.
   );
 
@@ -57,15 +63,16 @@ class CalloutSyntax extends md.BlockSyntax {
 
   @override
   md.Node parse(md.BlockParser parser) {
-    // 1. The first line: the type and the title.
+    // 1. The first line: the type, the folding sign and the title.
     // The parser only calls parse when pattern matches the current line,
     // so there is always a match: hence the !.
     final match = pattern.firstMatch(parser.current.content)!;
-    // match[1] and match[2] are String? (null if the group found nothing).
-    // Both groups of pattern always find something, maybe empty: hence
-    // the !.
+    // match[1], match[2] and match[3] are String? (null if the group found
+    // nothing). The groups of pattern always find something, maybe empty:
+    // hence the !.
     final type = CalloutType.fromName(match[1]!);
-    var title = match[2]!.trim();
+    final fold = match[2]!;
+    var title = match[3]!.trim();
     if (title.isEmpty) {
       title = type.defaultTitle;
     }
@@ -80,12 +87,13 @@ class CalloutSyntax extends md.BlockSyntax {
       parser.advance();
     }
 
-    // 3. The node of the callout, with its 3 attributes. It has no
+    // 3. The node of the callout, with its 4 attributes. It has no
     // children: CalloutBuilder draws the body itself, from its text.
     final element = md.Element.empty(calloutTag);
     element.attributes[calloutTypeAttribute] = type.name;
     element.attributes[calloutTitleAttribute] = title;
     element.attributes[calloutBodyAttribute] = lines.join('\n');
+    element.attributes[calloutFoldAttribute] = fold;
     return element;
   }
 }

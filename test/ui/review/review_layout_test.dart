@@ -23,6 +23,7 @@ class _BrokenCards extends CardRepository {
   Future<List<model.Card>> getDueCards({
     required DateTime before,
     int? subjectId,
+    List<int>? courseIds,
   }) async => throw Exception('Simulated load failure');
 }
 

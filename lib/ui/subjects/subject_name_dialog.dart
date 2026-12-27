@@ -4,7 +4,8 @@ import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 
-/// Dialog asking for the name of a subject (to create or rename it).
+/// Dialog asking for the name of a subject (to create or rename it), or for
+/// another short name: see [fieldLabel].
 ///
 /// Calls [onConfirm] with the typed name and closes only if it worked.
 /// Otherwise the message is shown under the field, and the user can correct
@@ -19,6 +20,7 @@ class SubjectNameDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.onConfirm,
     this.initialName = '',
+    this.fieldLabel = 'Nom de la matière',
   });
 
   final String title;
@@ -31,6 +33,9 @@ class SubjectNameDialog extends StatefulWidget {
 
   /// Text already in the field (the current name when renaming).
   final String initialName;
+
+  /// Text above the field.
+  final String fieldLabel;
 
   @override
   State<SubjectNameDialog> createState() => _SubjectNameDialogState();
@@ -87,7 +92,7 @@ class _SubjectNameDialogState extends State<SubjectNameDialog> {
             // Kept outside InputDecoration so the label stays at a constant
             // AppText.small size (DESIGN.md section 7).
             Text(
-              'Nom de la matière',
+              widget.fieldLabel,
               style: AppText.small.copyWith(
                 color: _error != null ? colors.error : colors.inkSoft,
               ),

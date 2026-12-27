@@ -39,9 +39,17 @@ class _ControllableCardRepository extends CardRepository {
   int deleteCalls = 0;
 
   @override
-  Future<List<Card>> getDueCards({int? subjectId, required DateTime before}) {
+  Future<List<Card>> getDueCards({
+    int? subjectId,
+    List<int>? courseIds,
+    required DateTime before,
+  }) {
     if (failLoad) throw Exception('Simulated load failure');
-    return super.getDueCards(subjectId: subjectId, before: before);
+    return super.getDueCards(
+      subjectId: subjectId,
+      courseIds: courseIds,
+      before: before,
+    );
   }
 
   @override
@@ -1133,5 +1141,61 @@ void main() {
       expect(next.currentCard!.reviewState.step, 1);
       next.dispose();
     });
+  });
+
+  test('applyEdit replaces the content in the queue and in the last answer, '
+      'without touching the review states', () async {
+    final now = DateTime(2026, 12, 21, 9);
+    await insertCard(courseId: groupsCourse, front: 'Q1');
+    await insertCard(courseId: groupsCourse, front: 'Q2');
+    await insertCard(courseId: groupsCourse, front: 'Q3');
+    final vm = await startSession(clock: () => now);
+    vm.showAnswer();
+    await vm.answer(ReviewGrade.again); // Q1 waits for its next step.
+    final all = await cards.watchCardsOfCourse(groupsCourse).first;
+    final first = all.first;
+    expect(first.reviewState.phase, CardPhase.learning);
+    expect(vm.currentCard!.front, 'Q2');
+
+    // A card in its steps, then a card still to come. The review state of the
+    // edited card is ignored: here, a wrong one for Q1.
+    vm
+      ..applyEdit(
+        vm.currentCard!.copyWith(id: first.id, front: 'Q1 neuve', back: 'R1'),
+      )
+      ..applyEdit(all.last.copyWith(front: 'Q3 neuve'));
+    expect(vm.currentCard!.front, 'Q2');
+    expect(vm.state, ReviewSessionState.question);
+    expect(vm.remaining, 3);
+
+    // The card on screen, with its answer visible.
+    vm
+      ..showAnswer()
+      ..applyEdit(vm.currentCard!.copyWith(front: 'Q2 neuve'));
+    expect(vm.currentCard!.front, 'Q2 neuve');
+    expect(vm.state, ReviewSessionState.answer);
+    await vm.answer(ReviewGrade.easy);
+    expect(vm.currentCard!.front, 'Q3 neuve');
+    vm.showAnswer();
+    await vm.answer(ReviewGrade.easy);
+    expect(vm.currentCard!.front, 'Q1 neuve');
+    expect(vm.currentCard!.reviewState, first.reviewState);
+
+    // Edited while it is on screen, in the middle of its steps.
+    vm.applyEdit(vm.currentCard!.copyWith(front: 'Q1 bis'));
+    expect(vm.currentCard!.front, 'Q1 bis');
+    expect(vm.currentCard!.reviewState, first.reviewState);
+
+    // Edited while it is the last answer, on the summary: undo shows it.
+    vm.showAnswer();
+    await vm.answer(ReviewGrade.easy);
+    expect(vm.state, ReviewSessionState.finished);
+    vm.applyEdit((await cards.getCard(first.id)).copyWith(front: 'Q1 encore'));
+    expect(await vm.undoLastAnswer(), isNull);
+    expect(vm.state, ReviewSessionState.answer);
+    expect(vm.currentCard!.front, 'Q1 encore');
+    expect(vm.currentCard!.reviewState, first.reviewState);
+    expect((await cards.getCard(first.id)).reviewState, first.reviewState);
+    vm.dispose();
   });
 }
