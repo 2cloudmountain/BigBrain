@@ -91,6 +91,41 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('renames a course from its menu, also in its text', (
+    tester,
+  ) async {
+    final app = TestApp();
+    final subject = await app.subjects.addSubject('Algèbre');
+    await app.courses.addCourse(
+      subjectId: subject,
+      title: 'Groupes',
+      content: '# Groupes\n\nTexte',
+    );
+    await app.open(tester, Routes.subjectCourses(subject));
+
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Renommer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Titre du cours'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), ' ');
+    await tester.tap(find.widgetWithText(FilledButton, 'Renommer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Le titre ne peut pas être vide.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Anneaux');
+    await tester.tap(find.widgetWithText(FilledButton, 'Renommer'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Anneaux'), findsOneWidget);
+    expect(
+      (await app.db.select(app.db.courses).get()).single.content,
+      '# Anneaux\n\nTexte',
+    );
+    await app.close(tester);
+  });
+
   testWidgets('empty state keeps subject header and shows message on paper', (
     tester,
   ) async {

@@ -296,6 +296,7 @@ void main() {
               card: _makeCard(),
               menu: CardOptionsMenu(
                 isSuspended: false,
+                onEdit: () {},
                 onToggleSuspended: () => toggleCalls++,
                 onDelete: () => deleteCalls++,
               ),

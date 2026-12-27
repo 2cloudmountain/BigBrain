@@ -91,6 +91,22 @@ class CoursesViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Changes the title of [course], also at the top of its text.
+  /// Returns null if it worked, otherwise the message to show. The Stream then
+  /// brings the list with the new title.
+  Future<String?> renameCourse(CourseSummary course, String title) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty) return 'Le titre ne peut pas être vide.';
+    if (cleanTitle == course.title) return null;
+    try {
+      await _courseRepository.renameCourse(course.id, cleanTitle);
+      return null;
+    } catch (error) {
+      debugPrint('CoursesViewModel.renameCourse: $error');
+      return 'Impossible d’enregistrer le titre.';
+    }
+  }
+
   /// Deletes a course, with its cards and their history (cascade).
   /// The screen asks for confirmation BEFORE calling this method.
   /// Returns null if it worked, otherwise the message to show. The Stream then

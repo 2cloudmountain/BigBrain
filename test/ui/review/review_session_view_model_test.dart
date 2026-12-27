@@ -998,4 +998,44 @@ void main() {
     expect(await db.select(db.reviews).get(), hasLength(3));
     vm.dispose();
   });
+
+  test('applyEdit replaces the content in the queue and in the last answer, '
+      'without touching the review states', () async {
+    final now = DateTime(2026, 12, 21, 9);
+    await insertCard(courseId: groupsCourse, front: 'Q1');
+    await insertCard(courseId: groupsCourse, front: 'Q2');
+    final vm = await startSession(clock: () => now);
+    vm.showAnswer();
+    await vm.answer(ReviewGrade.again); // Q1 goes to the end of the queue.
+    final first = (await db.select(db.cards).get()).first;
+    expect(vm.currentCard!.front, 'Q2');
+
+    // The review state of the edited card is ignored: here, a wrong one.
+    vm.applyEdit(
+      vm.currentCard!.copyWith(id: first.id, front: 'Q1 neuve', back: 'R1'),
+    );
+    expect(vm.currentCard!.front, 'Q2');
+    expect(vm.state, ReviewSessionState.question);
+    expect(vm.remaining, 2);
+
+    vm.showAnswer();
+    await vm.answer(ReviewGrade.easy);
+    expect(vm.currentCard!.front, 'Q1 neuve');
+    expect(vm.currentCard!.reviewState.intervalDays, first.intervalDays);
+
+    // Edited while it is the last answer, on the summary: undo shows it.
+    vm.showAnswer();
+    await vm.answer(ReviewGrade.good);
+    expect(vm.state, ReviewSessionState.finished);
+    vm.applyEdit((await cards.getCard(first.id)).copyWith(front: 'Q1 encore'));
+    expect(await vm.undoLastAnswer(), isNull);
+    expect(vm.state, ReviewSessionState.answer);
+    expect(vm.currentCard!.front, 'Q1 encore');
+    expect(vm.currentCard!.reviewState.intervalDays, first.intervalDays);
+    expect(
+      (await db.select(db.cards).get()).first.intervalDays,
+      first.intervalDays,
+    );
+    vm.dispose();
+  });
 }

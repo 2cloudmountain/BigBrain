@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 
 import '../ui/browse/browse_screen.dart';
+import '../ui/card_editor/card_editor_screen.dart';
 import '../ui/cards/cards_screen.dart';
 import '../ui/core/not_found_screen.dart';
 import '../ui/core/shell_screen.dart';
@@ -41,6 +42,11 @@ abstract final class Routes {
 
   /// Browse the cards of one course, e.g. /cards/courses/7.
   static String browseCourse(int courseId) => '$cards/courses/$courseId';
+
+  /// Editor of one card, e.g. /edit-card/12?subject=3. Open it with push: its
+  /// result is the edited card, or null. [subjectId] only gives the color.
+  static String editCard(int cardId, {int? subjectId}) =>
+      '/edit-card/$cardId${subjectId == null ? '' : '?subject=$subjectId'}';
 
   /// Review session for one subject, e.g. /review/subjects/3.
   static String reviewSubject(int subjectId) => '$review/subjects/$subjectId';
@@ -177,6 +183,18 @@ final GoRouter router = GoRouter(
         final id = int.tryParse(state.pathParameters['generationId']!);
         if (id == null) return const NotFoundScreen();
         return GenerationScreen(key: ValueKey(id), generationId: id);
+      },
+    ),
+    GoRoute(
+      path: '/edit-card/:cardId',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['cardId']!);
+        if (id == null) return const NotFoundScreen();
+        return CardEditorScreen(
+          key: ValueKey(id),
+          cardId: id,
+          subjectId: int.tryParse(state.uri.queryParameters['subject'] ?? ''),
+        );
       },
     ),
     GoRoute(
