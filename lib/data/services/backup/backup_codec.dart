@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../domain/models/card_flag.dart';
+import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
 import '../../../domain/models/review_grade.dart';
 import '../database/app_database.dart';
@@ -54,7 +55,10 @@ class BackupException implements Exception {
 /// Version of the file format, independent from the version of the database.
 /// To increase when an older app could no longer read the file; [decodeBackup]
 /// must then still read the older formats.
-const backupFormat = 1;
+///
+/// - 1: cards scheduled with SM-2.
+/// - 2: cards scheduled with FSRS (their old SM-2 values are kept).
+const backupFormat = 2;
 
 const _appName = 'big_brain';
 
@@ -93,6 +97,12 @@ List<int> encodeBackup(Backup backup) => utf8.encode(
           'intervalDays': c.intervalDays,
           'easeFactor': c.easeFactor,
           'dueAt': c.dueAt.toUtc().toIso8601String(),
+          'phase': c.phase.name,
+          'step': c.step,
+          'scheduledDays': c.scheduledDays,
+          'stability': c.stability,
+          'difficulty': c.difficulty,
+          'lastReviewedAt': c.lastReviewedAt?.toUtc().toIso8601String(),
         },
     ],
     'reviews': [
@@ -104,6 +114,7 @@ List<int> encodeBackup(Backup backup) => utf8.encode(
           'grade': r.grade,
           'intervalBeforeDays': r.intervalBeforeDays,
           'intervalAfterDays': r.intervalAfterDays,
+          'phaseBefore': r.phaseBefore?.name,
         },
     ],
   }),
@@ -123,10 +134,13 @@ Backup decodeBackup(List<int> bytes) {
     throw const BackupException(BackupProblem.unreadable);
   }
   final format = json['format'];
-  if (format is int && format > backupFormat) {
+  if (format is! int || format < 1) throw _damaged('format');
+  if (format > backupFormat) {
     throw const BackupException(BackupProblem.tooRecent);
   }
-  if (format != backupFormat) throw _damaged('format');
+  // As in the migration of the database: the cards of an old file become new
+  // cards, and keep their content, their history and their SM-2 values.
+  final hasFsrs = format >= 2;
 
   final subjects = _readList(json, 'subjects', (s) {
     final name = s.text('name');
@@ -144,10 +158,12 @@ Backup decodeBackup(List<int> bytes) {
       createdAt: c.date('createdAt'),
     ),
   );
-  final cards = _readList(
-    json,
-    'cards',
-    (c) => CardRow(
+  final cards = _readList(json, 'cards', (c) {
+    final phase = hasFsrs
+        ? c.oneOf('phase', CardPhase.values)
+        : CardPhase.newCard;
+    final isNew = phase == CardPhase.newCard;
+    return CardRow(
       id: c.id('id'),
       courseId: c.id('courseId'),
       type: c.oneOf('type', CardType.values),
@@ -160,8 +176,14 @@ Backup decodeBackup(List<int> bytes) {
       intervalDays: c.count('intervalDays'),
       easeFactor: c.factor('easeFactor'),
       dueAt: c.date('dueAt'),
-    ),
-  );
+      phase: phase,
+      step: isNew ? 0 : c.count('step'),
+      scheduledDays: isNew ? 0 : c.count('scheduledDays'),
+      stability: isNew ? null : c.factor('stability'),
+      difficulty: isNew ? null : c.difficulty('difficulty'),
+      lastReviewedAt: isNew ? null : c.date('lastReviewedAt'),
+    );
+  });
   final reviews = _readList(json, 'reviews', (r) {
     final grade = r.value<int>('grade');
     if (!ReviewGrade.values.any((g) => g.quality == grade)) {
@@ -174,6 +196,10 @@ Backup decodeBackup(List<int> bytes) {
       grade: grade,
       intervalBeforeDays: r.count('intervalBeforeDays'),
       intervalAfterDays: r.count('intervalAfterDays'),
+      // null for a review made with SM-2.
+      phaseBefore: hasFsrs && r.value<String?>('phaseBefore') != null
+          ? r.oneOf('phaseBefore', CardPhase.values)
+          : null,
     );
   });
 
@@ -255,6 +281,13 @@ class _Fields {
     final number = value<num>(key).toDouble();
     // 1e999 is valid JSON, and read as infinity.
     if (!number.isFinite || number <= 0) throw _damaged('$_where.$key');
+    return number;
+  }
+
+  /// FSRS only works with a difficulty from 1 to 10.
+  double difficulty(String key) {
+    final number = factor(key);
+    if (number < 1 || number > 10) throw _damaged('$_where.$key');
     return number;
   }
 

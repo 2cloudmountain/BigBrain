@@ -38,8 +38,8 @@ class ShellViewModel extends ChangeNotifier {
   /// Number of cards to review today (0 hides the badge).
   int get reviewCount => _reviewCount;
 
-  /// Re-subscribes with fresh day bounds if the local calendar day has changed
-  /// (for instance when the user reopens the app after midnight).
+  /// Re-subscribes with fresh day bounds if the review day has changed
+  /// (for instance when the user reopens the app the next morning).
   void refreshIfDayChanged() {
     if (_isDisposed) return;
     final today = ReviewDay.of(clock());

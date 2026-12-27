@@ -1,16 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/domain/models/card.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/models/review_state.dart';
 
 void main() {
-  final initialState = ReviewState(
-    repetitions: 0,
-    intervalDays: 0,
-    easeFactor: 2.5,
-    dueAt: DateTime.utc(2026, 12, 21),
-  );
+  final initialState = ReviewState(dueAt: DateTime.utc(2026, 12, 21));
 
   final sampleCard = Card(
     id: 1,
@@ -40,7 +36,7 @@ void main() {
 
   test('copyWith replaces only the provided fields', () {
     final nextState = initialState.copyWith(
-      repetitions: 1,
+      phase: CardPhase.review,
       intervalDays: 1,
       dueAt: DateTime.utc(2026, 12, 22),
     );

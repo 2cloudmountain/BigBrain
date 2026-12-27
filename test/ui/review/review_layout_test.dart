@@ -2,7 +2,7 @@ import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/domain/models/card.dart' as model;
 import 'package:big_brain/domain/scheduling/scheduler.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/art_panel.dart';
 import 'package:big_brain/ui/core/design/colored_header.dart';
@@ -65,7 +65,8 @@ void main() {
         expect(block.height, greaterThanOrEqualTo(100));
       }
 
-      await tester.tap(find.text('Bien'));
+      // "Facile" ends the learning steps: this card does not come back.
+      await tester.tap(find.text('Facile'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Afficher la réponse'));
       await tester.pumpAndSettle();
@@ -108,7 +109,7 @@ void main() {
         providers: [
           Provider<CardRepository>.value(value: _BrokenCards(app.db)),
           Provider<SettingsRepository>.value(value: SettingsRepository(app.db)),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
         ],
         child: MaterialApp(
           theme: lightTheme,

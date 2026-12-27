@@ -4,6 +4,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import '../../../domain/models/ai_call.dart';
 import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/card_flag.dart';
+import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
 import 'tables.dart';
 
@@ -34,7 +35,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -70,6 +71,18 @@ class AppDatabase extends _$AppDatabase {
           FROM generations g, json_each(g.calls) c
           ORDER BY g.id, c.key
         ''');
+      }
+      if (from < 5) {
+        // FSRS replaces SM-2. Only new columns, whose default values make
+        // every card a new card: the user chose to start again from zero.
+        // Nothing is erased, not even the SM-2 progress.
+        await m.addColumn(cards, cards.phase);
+        await m.addColumn(cards, cards.step);
+        await m.addColumn(cards, cards.scheduledDays);
+        await m.addColumn(cards, cards.stability);
+        await m.addColumn(cards, cards.difficulty);
+        await m.addColumn(cards, cards.lastReviewedAt);
+        await m.addColumn(reviews, reviews.phaseBefore);
       }
       // Drift also writes the version, but after the transaction: stopped just
       // between the two, the app would try to create the same table again.

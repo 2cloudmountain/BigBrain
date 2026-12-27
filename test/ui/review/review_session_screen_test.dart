@@ -13,7 +13,7 @@ import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/flash_card.dart';
 import 'package:big_brain/ui/core/theme.dart';
@@ -64,7 +64,7 @@ void main() {
           providers: [
             Provider<CardRepository>.value(value: cards),
             Provider<SettingsRepository>.value(value: SettingsRepository(db)),
-            Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            Provider<Scheduler>.value(value: const FsrsScheduler()),
           ],
           child: MaterialApp(
             theme: lightTheme,
@@ -92,12 +92,16 @@ void main() {
         find.textContaining('Réponse 1', findRichText: true),
         findsOneWidget,
       );
-      // Each grade button displays two lines: French label + "<days> j".
+      // Each grade button displays two lines: French label + delay.
       expect(find.text('À revoir'), findsOneWidget);
       expect(find.text('Difficile'), findsOneWidget);
       expect(find.text('Bien'), findsOneWidget);
       expect(find.text('Facile'), findsOneWidget);
-      expect(find.text('1 j'), findsNWidgets(4));
+      for (final delay in ['1 min', '6 min', '10 min']) {
+        expect(find.text(delay), findsOneWidget);
+      }
+      // About 8 days: the exact number depends on the card.
+      expect(find.textContaining(RegExp(r'^\d+ j$')), findsOneWidget);
 
       // Answer Card 1 with "À revoir": stays at 2 restantes, moves to Card 2.
       await tester.tap(find.text('À revoir'));
@@ -117,8 +121,8 @@ void main() {
         findsOneWidget,
       );
 
-      // Answer Card 2 with "Bien": 1 restante, Card 1 comes back.
-      await tester.tap(find.text('Bien'));
+      // Answer Card 2 with "Facile": 1 restante, Card 1 comes back.
+      await tester.tap(find.text('Facile'));
       await tester.pumpAndSettle();
 
       expect(find.text('1 restante'), findsOneWidget);
@@ -183,7 +187,7 @@ void main() {
             Provider<SubjectRepository>.value(value: subjects),
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
-            Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            Provider<Scheduler>.value(value: const FsrsScheduler()),
             ...generationProviders(db),
           ],
           child: const BigBrainApp(),
@@ -225,7 +229,7 @@ void main() {
 
       await tester.tap(find.text('Afficher la réponse'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bien'));
+      await tester.tap(find.text('Facile'));
       await tester.pumpAndSettle();
 
       expect(find.text('Session terminée'), findsOneWidget);
@@ -279,7 +283,7 @@ void main() {
         providers: [
           Provider<CardRepository>.value(value: cards),
           Provider<SettingsRepository>.value(value: SettingsRepository(db)),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
         ],
         child: MaterialApp(
           theme: darkTheme,
@@ -342,7 +346,7 @@ void main() {
           Provider<SubjectRepository>.value(value: subjects),
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
           ...generationProviders(db),
         ],
         child: const BigBrainApp(),

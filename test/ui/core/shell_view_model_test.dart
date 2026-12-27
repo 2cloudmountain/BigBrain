@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:big_brain/domain/models/memory_state.dart';
+import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/settings_repository.dart';
@@ -84,9 +86,9 @@ void main() {
     await cards.saveReview(
       card: loaded.first,
       newState: ReviewState(
-        repetitions: 1,
+        phase: CardPhase.review,
         intervalDays: 1,
-        easeFactor: 2.5,
+        memory: const MemoryState(stability: 1, difficulty: 5),
         dueAt: DateTime(2026, 12, 22, 10, 0).toUtc(),
       ),
       grade: ReviewGrade.good,

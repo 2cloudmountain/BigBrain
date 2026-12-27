@@ -10,7 +10,7 @@ import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/domain/use_cases/course_generator.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/app_colors.dart';
@@ -255,7 +255,7 @@ void main() {
               },
             ),
           ),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
         ],
         child: const BigBrainApp(),
       ),

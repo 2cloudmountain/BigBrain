@@ -189,11 +189,7 @@ void main() {
     expect(afterReviews, equals(beforeReviews));
     expect(afterRows, hasLength(beforeRows.length));
     for (var i = 0; i < beforeRows.length; i++) {
-      expect(afterRows[i].repetitions, beforeRows[i].repetitions);
-      expect(afterRows[i].intervalDays, beforeRows[i].intervalDays);
-      expect(afterRows[i].easeFactor, beforeRows[i].easeFactor);
-      expect(afterRows[i].dueAt, beforeRows[i].dueAt);
-      expect(afterRows[i].suspended, beforeRows[i].suspended);
+      expect(afterRows[i], beforeRows[i]);
     }
   });
 

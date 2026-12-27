@@ -1,3 +1,5 @@
+import 'package:big_brain/domain/models/memory_state.dart';
+import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/app.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/settings_repository.dart';
@@ -9,7 +11,7 @@ import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/models/review_grade.dart';
 import 'package:big_brain/domain/models/review_state.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/shell_screen.dart';
 import 'package:big_brain/ui/core/theme.dart';
@@ -43,7 +45,7 @@ void main() {
             Provider<SubjectRepository>.value(value: subjects),
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
-            Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            Provider<Scheduler>.value(value: const FsrsScheduler()),
             ...generationProviders(db),
           ],
           child: const BigBrainApp(),
@@ -100,7 +102,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Afficher la réponse'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bien'));
+      await tester.tap(find.text('Facile'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Retour'));
@@ -117,7 +119,7 @@ void main() {
     },
   );
 
-  testWidgets('Fiches badge refreshes on app resume after midnight', (
+  testWidgets('Fiches badge refreshes on app resume the next morning', (
     WidgetTester tester,
   ) async {
     final db = AppDatabase(
@@ -146,9 +148,9 @@ void main() {
     await cards.saveReview(
       card: card,
       newState: ReviewState(
-        repetitions: 1,
+        phase: CardPhase.review,
         intervalDays: 1,
-        easeFactor: 2.5,
+        memory: const MemoryState(stability: 1, difficulty: 5),
         dueAt: DateTime(2026, 12, 22, 10, 0).toUtc(),
       ),
       grade: ReviewGrade.good,
@@ -196,7 +198,7 @@ void main() {
 
     expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
 
-    // Simulate app going to background, clock crossing midnight, then resuming.
+    // Simulate app going to background, a night going by, then resuming.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

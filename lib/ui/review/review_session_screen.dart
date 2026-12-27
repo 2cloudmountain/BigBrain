@@ -23,6 +23,7 @@ import '../core/design/word_fit.dart';
 import '../core/flash_card.dart';
 import '../core/snack_bars.dart';
 import '../core/tap_guard.dart';
+import 'format_delay.dart';
 import 'review_session_view_model.dart';
 
 /// Full-screen spaced repetition review session (outside the bottom tab bar).
@@ -276,7 +277,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
           for (final grade in ReviewGrade.values)
             (
               label: _gradeLabel(grade),
-              detail: '${_viewModel.previewIntervalDays(grade)} j',
+              detail: formatDelay(_viewModel.previewDelay(grade)),
               background: _gradeColors(grade, colors).$1,
               foreground: _gradeColors(grade, colors).$2,
               onPressed: _viewModel.isSaving ? null : () => _answer(grade),

@@ -692,6 +692,72 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
     requiredDuringInsert: true,
   );
   @override
+  late final GeneratedColumnWithTypeConverter<CardPhase, String> phase =
+      GeneratedColumn<String>(
+        'phase',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(CardPhase.newCard.name),
+      ).withConverter<CardPhase>($CardsTable.$converterphase);
+  static const VerificationMeta _stepMeta = const VerificationMeta('step');
+  @override
+  late final GeneratedColumn<int> step = GeneratedColumn<int>(
+    'step',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _scheduledDaysMeta = const VerificationMeta(
+    'scheduledDays',
+  );
+  @override
+  late final GeneratedColumn<int> scheduledDays = GeneratedColumn<int>(
+    'scheduled_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _stabilityMeta = const VerificationMeta(
+    'stability',
+  );
+  @override
+  late final GeneratedColumn<double> stability = GeneratedColumn<double>(
+    'stability',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _difficultyMeta = const VerificationMeta(
+    'difficulty',
+  );
+  @override
+  late final GeneratedColumn<double> difficulty = GeneratedColumn<double>(
+    'difficulty',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastReviewedAtMeta = const VerificationMeta(
+    'lastReviewedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastReviewedAt =
+      GeneratedColumn<DateTime>(
+        'last_reviewed_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     courseId,
@@ -705,6 +771,12 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
     intervalDays,
     easeFactor,
     dueAt,
+    phase,
+    step,
+    scheduledDays,
+    stability,
+    difficulty,
+    lastReviewedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -791,6 +863,42 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
     } else if (isInserting) {
       context.missing(_dueAtMeta);
     }
+    if (data.containsKey('step')) {
+      context.handle(
+        _stepMeta,
+        step.isAcceptableOrUnknown(data['step']!, _stepMeta),
+      );
+    }
+    if (data.containsKey('scheduled_days')) {
+      context.handle(
+        _scheduledDaysMeta,
+        scheduledDays.isAcceptableOrUnknown(
+          data['scheduled_days']!,
+          _scheduledDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('stability')) {
+      context.handle(
+        _stabilityMeta,
+        stability.isAcceptableOrUnknown(data['stability']!, _stabilityMeta),
+      );
+    }
+    if (data.containsKey('difficulty')) {
+      context.handle(
+        _difficultyMeta,
+        difficulty.isAcceptableOrUnknown(data['difficulty']!, _difficultyMeta),
+      );
+    }
+    if (data.containsKey('last_reviewed_at')) {
+      context.handle(
+        _lastReviewedAtMeta,
+        lastReviewedAt.isAcceptableOrUnknown(
+          data['last_reviewed_at']!,
+          _lastReviewedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -852,6 +960,32 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}due_at'],
       )!,
+      phase: $CardsTable.$converterphase.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}phase'],
+        )!,
+      ),
+      step: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}step'],
+      )!,
+      scheduledDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}scheduled_days'],
+      )!,
+      stability: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}stability'],
+      ),
+      difficulty: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}difficulty'],
+      ),
+      lastReviewedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_reviewed_at'],
+      ),
     );
   }
 
@@ -864,6 +998,8 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, CardRow> {
       const EnumNameConverter<CardType>(CardType.values);
   static JsonTypeConverter2<CardFlag, String, String> $converterflag =
       const EnumNameConverter<CardFlag>(CardFlag.values);
+  static JsonTypeConverter2<CardPhase, String, String> $converterphase =
+      const EnumNameConverter<CardPhase>(CardPhase.values);
 }
 
 class CardRow extends DataClass implements Insertable<CardRow> {
@@ -888,17 +1024,28 @@ class CardRow extends DataClass implements Insertable<CardRow> {
   /// A suspended card stays in the database but is never reviewed.
   final bool suspended;
 
-  /// Number of successful reviews in a row (0 for a new card).
+  /// SM-2, the algorithm used before version 5 of the database, had the three
+  /// columns below. Nothing reads or changes them any more, except the backups:
+  /// they only keep the old progress.
   final int repetitions;
-
-  /// Days to wait before the next review.
   final int intervalDays;
-
-  /// SM-2 ease factor: the bigger, the faster the intervals grow.
   final double easeFactor;
 
-  /// Date (UTC) from which the card must be reviewed again.
+  /// Date (UTC) from which the card must be reviewed again. Means nothing for
+  /// a new card.
   final DateTime dueAt;
+  final CardPhase phase;
+  final int step;
+
+  /// Days between the last review and the next one: ReviewState.intervalDays.
+  final int scheduledDays;
+
+  /// Both null for a new card, both filled afterwards.
+  final double? stability;
+  final double? difficulty;
+
+  /// Date (UTC) of the last answer given with FSRS.
+  final DateTime? lastReviewedAt;
   const CardRow({
     required this.id,
     required this.courseId,
@@ -912,6 +1059,12 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     required this.intervalDays,
     required this.easeFactor,
     required this.dueAt,
+    required this.phase,
+    required this.step,
+    required this.scheduledDays,
+    this.stability,
+    this.difficulty,
+    this.lastReviewedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -932,6 +1085,20 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     map['interval_days'] = Variable<int>(intervalDays);
     map['ease_factor'] = Variable<double>(easeFactor);
     map['due_at'] = Variable<DateTime>(dueAt);
+    {
+      map['phase'] = Variable<String>($CardsTable.$converterphase.toSql(phase));
+    }
+    map['step'] = Variable<int>(step);
+    map['scheduled_days'] = Variable<int>(scheduledDays);
+    if (!nullToAbsent || stability != null) {
+      map['stability'] = Variable<double>(stability);
+    }
+    if (!nullToAbsent || difficulty != null) {
+      map['difficulty'] = Variable<double>(difficulty);
+    }
+    if (!nullToAbsent || lastReviewedAt != null) {
+      map['last_reviewed_at'] = Variable<DateTime>(lastReviewedAt);
+    }
     return map;
   }
 
@@ -949,6 +1116,18 @@ class CardRow extends DataClass implements Insertable<CardRow> {
       intervalDays: Value(intervalDays),
       easeFactor: Value(easeFactor),
       dueAt: Value(dueAt),
+      phase: Value(phase),
+      step: Value(step),
+      scheduledDays: Value(scheduledDays),
+      stability: stability == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stability),
+      difficulty: difficulty == null && nullToAbsent
+          ? const Value.absent()
+          : Value(difficulty),
+      lastReviewedAt: lastReviewedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastReviewedAt),
     );
   }
 
@@ -974,6 +1153,14 @@ class CardRow extends DataClass implements Insertable<CardRow> {
       intervalDays: serializer.fromJson<int>(json['intervalDays']),
       easeFactor: serializer.fromJson<double>(json['easeFactor']),
       dueAt: serializer.fromJson<DateTime>(json['dueAt']),
+      phase: $CardsTable.$converterphase.fromJson(
+        serializer.fromJson<String>(json['phase']),
+      ),
+      step: serializer.fromJson<int>(json['step']),
+      scheduledDays: serializer.fromJson<int>(json['scheduledDays']),
+      stability: serializer.fromJson<double?>(json['stability']),
+      difficulty: serializer.fromJson<double?>(json['difficulty']),
+      lastReviewedAt: serializer.fromJson<DateTime?>(json['lastReviewedAt']),
     );
   }
   @override
@@ -996,6 +1183,14 @@ class CardRow extends DataClass implements Insertable<CardRow> {
       'intervalDays': serializer.toJson<int>(intervalDays),
       'easeFactor': serializer.toJson<double>(easeFactor),
       'dueAt': serializer.toJson<DateTime>(dueAt),
+      'phase': serializer.toJson<String>(
+        $CardsTable.$converterphase.toJson(phase),
+      ),
+      'step': serializer.toJson<int>(step),
+      'scheduledDays': serializer.toJson<int>(scheduledDays),
+      'stability': serializer.toJson<double?>(stability),
+      'difficulty': serializer.toJson<double?>(difficulty),
+      'lastReviewedAt': serializer.toJson<DateTime?>(lastReviewedAt),
     };
   }
 
@@ -1012,6 +1207,12 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     int? intervalDays,
     double? easeFactor,
     DateTime? dueAt,
+    CardPhase? phase,
+    int? step,
+    int? scheduledDays,
+    Value<double?> stability = const Value.absent(),
+    Value<double?> difficulty = const Value.absent(),
+    Value<DateTime?> lastReviewedAt = const Value.absent(),
   }) => CardRow(
     id: id ?? this.id,
     courseId: courseId ?? this.courseId,
@@ -1025,6 +1226,14 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     intervalDays: intervalDays ?? this.intervalDays,
     easeFactor: easeFactor ?? this.easeFactor,
     dueAt: dueAt ?? this.dueAt,
+    phase: phase ?? this.phase,
+    step: step ?? this.step,
+    scheduledDays: scheduledDays ?? this.scheduledDays,
+    stability: stability.present ? stability.value : this.stability,
+    difficulty: difficulty.present ? difficulty.value : this.difficulty,
+    lastReviewedAt: lastReviewedAt.present
+        ? lastReviewedAt.value
+        : this.lastReviewedAt,
   );
   CardRow copyWithCompanion(CardsCompanion data) {
     return CardRow(
@@ -1046,6 +1255,18 @@ class CardRow extends DataClass implements Insertable<CardRow> {
           ? data.easeFactor.value
           : this.easeFactor,
       dueAt: data.dueAt.present ? data.dueAt.value : this.dueAt,
+      phase: data.phase.present ? data.phase.value : this.phase,
+      step: data.step.present ? data.step.value : this.step,
+      scheduledDays: data.scheduledDays.present
+          ? data.scheduledDays.value
+          : this.scheduledDays,
+      stability: data.stability.present ? data.stability.value : this.stability,
+      difficulty: data.difficulty.present
+          ? data.difficulty.value
+          : this.difficulty,
+      lastReviewedAt: data.lastReviewedAt.present
+          ? data.lastReviewedAt.value
+          : this.lastReviewedAt,
     );
   }
 
@@ -1063,7 +1284,13 @@ class CardRow extends DataClass implements Insertable<CardRow> {
           ..write('repetitions: $repetitions, ')
           ..write('intervalDays: $intervalDays, ')
           ..write('easeFactor: $easeFactor, ')
-          ..write('dueAt: $dueAt')
+          ..write('dueAt: $dueAt, ')
+          ..write('phase: $phase, ')
+          ..write('step: $step, ')
+          ..write('scheduledDays: $scheduledDays, ')
+          ..write('stability: $stability, ')
+          ..write('difficulty: $difficulty, ')
+          ..write('lastReviewedAt: $lastReviewedAt')
           ..write(')'))
         .toString();
   }
@@ -1082,6 +1309,12 @@ class CardRow extends DataClass implements Insertable<CardRow> {
     intervalDays,
     easeFactor,
     dueAt,
+    phase,
+    step,
+    scheduledDays,
+    stability,
+    difficulty,
+    lastReviewedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1098,7 +1331,13 @@ class CardRow extends DataClass implements Insertable<CardRow> {
           other.repetitions == this.repetitions &&
           other.intervalDays == this.intervalDays &&
           other.easeFactor == this.easeFactor &&
-          other.dueAt == this.dueAt);
+          other.dueAt == this.dueAt &&
+          other.phase == this.phase &&
+          other.step == this.step &&
+          other.scheduledDays == this.scheduledDays &&
+          other.stability == this.stability &&
+          other.difficulty == this.difficulty &&
+          other.lastReviewedAt == this.lastReviewedAt);
 }
 
 class CardsCompanion extends UpdateCompanion<CardRow> {
@@ -1114,6 +1353,12 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
   final Value<int> intervalDays;
   final Value<double> easeFactor;
   final Value<DateTime> dueAt;
+  final Value<CardPhase> phase;
+  final Value<int> step;
+  final Value<int> scheduledDays;
+  final Value<double?> stability;
+  final Value<double?> difficulty;
+  final Value<DateTime?> lastReviewedAt;
   const CardsCompanion({
     this.id = const Value.absent(),
     this.courseId = const Value.absent(),
@@ -1127,6 +1372,12 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     this.intervalDays = const Value.absent(),
     this.easeFactor = const Value.absent(),
     this.dueAt = const Value.absent(),
+    this.phase = const Value.absent(),
+    this.step = const Value.absent(),
+    this.scheduledDays = const Value.absent(),
+    this.stability = const Value.absent(),
+    this.difficulty = const Value.absent(),
+    this.lastReviewedAt = const Value.absent(),
   });
   CardsCompanion.insert({
     this.id = const Value.absent(),
@@ -1141,6 +1392,12 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     this.intervalDays = const Value.absent(),
     this.easeFactor = const Value.absent(),
     required DateTime dueAt,
+    this.phase = const Value.absent(),
+    this.step = const Value.absent(),
+    this.scheduledDays = const Value.absent(),
+    this.stability = const Value.absent(),
+    this.difficulty = const Value.absent(),
+    this.lastReviewedAt = const Value.absent(),
   }) : courseId = Value(courseId),
        type = Value(type),
        context = Value(context),
@@ -1160,6 +1417,12 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     Expression<int>? intervalDays,
     Expression<double>? easeFactor,
     Expression<DateTime>? dueAt,
+    Expression<String>? phase,
+    Expression<int>? step,
+    Expression<int>? scheduledDays,
+    Expression<double>? stability,
+    Expression<double>? difficulty,
+    Expression<DateTime>? lastReviewedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1174,6 +1437,12 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
       if (intervalDays != null) 'interval_days': intervalDays,
       if (easeFactor != null) 'ease_factor': easeFactor,
       if (dueAt != null) 'due_at': dueAt,
+      if (phase != null) 'phase': phase,
+      if (step != null) 'step': step,
+      if (scheduledDays != null) 'scheduled_days': scheduledDays,
+      if (stability != null) 'stability': stability,
+      if (difficulty != null) 'difficulty': difficulty,
+      if (lastReviewedAt != null) 'last_reviewed_at': lastReviewedAt,
     });
   }
 
@@ -1190,6 +1459,12 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     Value<int>? intervalDays,
     Value<double>? easeFactor,
     Value<DateTime>? dueAt,
+    Value<CardPhase>? phase,
+    Value<int>? step,
+    Value<int>? scheduledDays,
+    Value<double?>? stability,
+    Value<double?>? difficulty,
+    Value<DateTime?>? lastReviewedAt,
   }) {
     return CardsCompanion(
       id: id ?? this.id,
@@ -1204,6 +1479,12 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
       intervalDays: intervalDays ?? this.intervalDays,
       easeFactor: easeFactor ?? this.easeFactor,
       dueAt: dueAt ?? this.dueAt,
+      phase: phase ?? this.phase,
+      step: step ?? this.step,
+      scheduledDays: scheduledDays ?? this.scheduledDays,
+      stability: stability ?? this.stability,
+      difficulty: difficulty ?? this.difficulty,
+      lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
     );
   }
 
@@ -1250,6 +1531,26 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
     if (dueAt.present) {
       map['due_at'] = Variable<DateTime>(dueAt.value);
     }
+    if (phase.present) {
+      map['phase'] = Variable<String>(
+        $CardsTable.$converterphase.toSql(phase.value),
+      );
+    }
+    if (step.present) {
+      map['step'] = Variable<int>(step.value);
+    }
+    if (scheduledDays.present) {
+      map['scheduled_days'] = Variable<int>(scheduledDays.value);
+    }
+    if (stability.present) {
+      map['stability'] = Variable<double>(stability.value);
+    }
+    if (difficulty.present) {
+      map['difficulty'] = Variable<double>(difficulty.value);
+    }
+    if (lastReviewedAt.present) {
+      map['last_reviewed_at'] = Variable<DateTime>(lastReviewedAt.value);
+    }
     return map;
   }
 
@@ -1267,7 +1568,13 @@ class CardsCompanion extends UpdateCompanion<CardRow> {
           ..write('repetitions: $repetitions, ')
           ..write('intervalDays: $intervalDays, ')
           ..write('easeFactor: $easeFactor, ')
-          ..write('dueAt: $dueAt')
+          ..write('dueAt: $dueAt, ')
+          ..write('phase: $phase, ')
+          ..write('step: $step, ')
+          ..write('scheduledDays: $scheduledDays, ')
+          ..write('stability: $stability, ')
+          ..write('difficulty: $difficulty, ')
+          ..write('lastReviewedAt: $lastReviewedAt')
           ..write(')'))
         .toString();
   }
@@ -1345,6 +1652,15 @@ class $ReviewsTable extends Reviews with TableInfo<$ReviewsTable, ReviewRow> {
     requiredDuringInsert: true,
   );
   @override
+  late final GeneratedColumnWithTypeConverter<CardPhase?, String> phaseBefore =
+      GeneratedColumn<String>(
+        'phase_before',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<CardPhase?>($ReviewsTable.$converterphaseBeforen);
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     cardId,
@@ -1352,6 +1668,7 @@ class $ReviewsTable extends Reviews with TableInfo<$ReviewsTable, ReviewRow> {
     grade,
     intervalBeforeDays,
     intervalAfterDays,
+    phaseBefore,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1447,6 +1764,12 @@ class $ReviewsTable extends Reviews with TableInfo<$ReviewsTable, ReviewRow> {
         DriftSqlType.int,
         data['${effectivePrefix}interval_after_days'],
       )!,
+      phaseBefore: $ReviewsTable.$converterphaseBeforen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}phase_before'],
+        ),
+      ),
     );
   }
 
@@ -1454,6 +1777,11 @@ class $ReviewsTable extends Reviews with TableInfo<$ReviewsTable, ReviewRow> {
   $ReviewsTable createAlias(String alias) {
     return $ReviewsTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<CardPhase, String, String> $converterphaseBefore =
+      const EnumNameConverter<CardPhase>(CardPhase.values);
+  static JsonTypeConverter2<CardPhase?, String?, String?>
+  $converterphaseBeforen = JsonTypeConverter2.asNullable($converterphaseBefore);
 }
 
 class ReviewRow extends DataClass implements Insertable<ReviewRow> {
@@ -1465,11 +1793,14 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
   /// When the review happened (UTC).
   final DateTime reviewedAt;
 
-  /// SM-2 quality score of the grade chosen by the user (1, 3, 4 or 5;
-  /// see ReviewGrade.quality).
+  /// The grade chosen by the user (1, 3, 4 or 5; see ReviewGrade.quality).
   final int grade;
   final int intervalBeforeDays;
   final int intervalAfterDays;
+
+  /// Phase of the card before the answer; null for the reviews made with SM-2,
+  /// before version 5 of the database.
+  final CardPhase? phaseBefore;
   const ReviewRow({
     required this.id,
     required this.cardId,
@@ -1477,6 +1808,7 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
     required this.grade,
     required this.intervalBeforeDays,
     required this.intervalAfterDays,
+    this.phaseBefore,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1487,6 +1819,11 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
     map['grade'] = Variable<int>(grade);
     map['interval_before_days'] = Variable<int>(intervalBeforeDays);
     map['interval_after_days'] = Variable<int>(intervalAfterDays);
+    if (!nullToAbsent || phaseBefore != null) {
+      map['phase_before'] = Variable<String>(
+        $ReviewsTable.$converterphaseBeforen.toSql(phaseBefore),
+      );
+    }
     return map;
   }
 
@@ -1498,6 +1835,9 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
       grade: Value(grade),
       intervalBeforeDays: Value(intervalBeforeDays),
       intervalAfterDays: Value(intervalAfterDays),
+      phaseBefore: phaseBefore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phaseBefore),
     );
   }
 
@@ -1513,6 +1853,9 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
       grade: serializer.fromJson<int>(json['grade']),
       intervalBeforeDays: serializer.fromJson<int>(json['intervalBeforeDays']),
       intervalAfterDays: serializer.fromJson<int>(json['intervalAfterDays']),
+      phaseBefore: $ReviewsTable.$converterphaseBeforen.fromJson(
+        serializer.fromJson<String?>(json['phaseBefore']),
+      ),
     );
   }
   @override
@@ -1525,6 +1868,9 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
       'grade': serializer.toJson<int>(grade),
       'intervalBeforeDays': serializer.toJson<int>(intervalBeforeDays),
       'intervalAfterDays': serializer.toJson<int>(intervalAfterDays),
+      'phaseBefore': serializer.toJson<String?>(
+        $ReviewsTable.$converterphaseBeforen.toJson(phaseBefore),
+      ),
     };
   }
 
@@ -1535,6 +1881,7 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
     int? grade,
     int? intervalBeforeDays,
     int? intervalAfterDays,
+    Value<CardPhase?> phaseBefore = const Value.absent(),
   }) => ReviewRow(
     id: id ?? this.id,
     cardId: cardId ?? this.cardId,
@@ -1542,6 +1889,7 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
     grade: grade ?? this.grade,
     intervalBeforeDays: intervalBeforeDays ?? this.intervalBeforeDays,
     intervalAfterDays: intervalAfterDays ?? this.intervalAfterDays,
+    phaseBefore: phaseBefore.present ? phaseBefore.value : this.phaseBefore,
   );
   ReviewRow copyWithCompanion(ReviewsCompanion data) {
     return ReviewRow(
@@ -1557,6 +1905,9 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
       intervalAfterDays: data.intervalAfterDays.present
           ? data.intervalAfterDays.value
           : this.intervalAfterDays,
+      phaseBefore: data.phaseBefore.present
+          ? data.phaseBefore.value
+          : this.phaseBefore,
     );
   }
 
@@ -1568,7 +1919,8 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
           ..write('reviewedAt: $reviewedAt, ')
           ..write('grade: $grade, ')
           ..write('intervalBeforeDays: $intervalBeforeDays, ')
-          ..write('intervalAfterDays: $intervalAfterDays')
+          ..write('intervalAfterDays: $intervalAfterDays, ')
+          ..write('phaseBefore: $phaseBefore')
           ..write(')'))
         .toString();
   }
@@ -1581,6 +1933,7 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
     grade,
     intervalBeforeDays,
     intervalAfterDays,
+    phaseBefore,
   );
   @override
   bool operator ==(Object other) =>
@@ -1591,7 +1944,8 @@ class ReviewRow extends DataClass implements Insertable<ReviewRow> {
           other.reviewedAt == this.reviewedAt &&
           other.grade == this.grade &&
           other.intervalBeforeDays == this.intervalBeforeDays &&
-          other.intervalAfterDays == this.intervalAfterDays);
+          other.intervalAfterDays == this.intervalAfterDays &&
+          other.phaseBefore == this.phaseBefore);
 }
 
 class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
@@ -1601,6 +1955,7 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
   final Value<int> grade;
   final Value<int> intervalBeforeDays;
   final Value<int> intervalAfterDays;
+  final Value<CardPhase?> phaseBefore;
   const ReviewsCompanion({
     this.id = const Value.absent(),
     this.cardId = const Value.absent(),
@@ -1608,6 +1963,7 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
     this.grade = const Value.absent(),
     this.intervalBeforeDays = const Value.absent(),
     this.intervalAfterDays = const Value.absent(),
+    this.phaseBefore = const Value.absent(),
   });
   ReviewsCompanion.insert({
     this.id = const Value.absent(),
@@ -1616,6 +1972,7 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
     required int grade,
     required int intervalBeforeDays,
     required int intervalAfterDays,
+    this.phaseBefore = const Value.absent(),
   }) : cardId = Value(cardId),
        reviewedAt = Value(reviewedAt),
        grade = Value(grade),
@@ -1628,6 +1985,7 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
     Expression<int>? grade,
     Expression<int>? intervalBeforeDays,
     Expression<int>? intervalAfterDays,
+    Expression<String>? phaseBefore,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1637,6 +1995,7 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
       if (intervalBeforeDays != null)
         'interval_before_days': intervalBeforeDays,
       if (intervalAfterDays != null) 'interval_after_days': intervalAfterDays,
+      if (phaseBefore != null) 'phase_before': phaseBefore,
     });
   }
 
@@ -1647,6 +2006,7 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
     Value<int>? grade,
     Value<int>? intervalBeforeDays,
     Value<int>? intervalAfterDays,
+    Value<CardPhase?>? phaseBefore,
   }) {
     return ReviewsCompanion(
       id: id ?? this.id,
@@ -1655,6 +2015,7 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
       grade: grade ?? this.grade,
       intervalBeforeDays: intervalBeforeDays ?? this.intervalBeforeDays,
       intervalAfterDays: intervalAfterDays ?? this.intervalAfterDays,
+      phaseBefore: phaseBefore ?? this.phaseBefore,
     );
   }
 
@@ -1679,6 +2040,11 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
     if (intervalAfterDays.present) {
       map['interval_after_days'] = Variable<int>(intervalAfterDays.value);
     }
+    if (phaseBefore.present) {
+      map['phase_before'] = Variable<String>(
+        $ReviewsTable.$converterphaseBeforen.toSql(phaseBefore.value),
+      );
+    }
     return map;
   }
 
@@ -1690,7 +2056,8 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
           ..write('reviewedAt: $reviewedAt, ')
           ..write('grade: $grade, ')
           ..write('intervalBeforeDays: $intervalBeforeDays, ')
-          ..write('intervalAfterDays: $intervalAfterDays')
+          ..write('intervalAfterDays: $intervalAfterDays, ')
+          ..write('phaseBefore: $phaseBefore')
           ..write(')'))
         .toString();
   }
@@ -3979,6 +4346,12 @@ typedef $$CardsTableCreateCompanionBuilder = CardsCompanion Function({
   Value<int> intervalDays,
   Value<double> easeFactor,
   required DateTime dueAt,
+  Value<CardPhase> phase,
+  Value<int> step,
+  Value<int> scheduledDays,
+  Value<double?> stability,
+  Value<double?> difficulty,
+  Value<DateTime?> lastReviewedAt,
 });
 typedef $$CardsTableUpdateCompanionBuilder = CardsCompanion Function({
   Value<int> id,
@@ -3993,6 +4366,12 @@ typedef $$CardsTableUpdateCompanionBuilder = CardsCompanion Function({
   Value<int> intervalDays,
   Value<double> easeFactor,
   Value<DateTime> dueAt,
+  Value<CardPhase> phase,
+  Value<int> step,
+  Value<int> scheduledDays,
+  Value<double?> stability,
+  Value<double?> difficulty,
+  Value<DateTime?> lastReviewedAt,
 });
 
 final class $$CardsTableReferences
@@ -4098,6 +4477,37 @@ class $$CardsTableFilterComposer extends Composer<_$AppDatabase, $CardsTable> {
 
   ColumnFilters<DateTime> get dueAt => $composableBuilder(
     column: $table.dueAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<CardPhase, CardPhase, String> get phase =>
+      $composableBuilder(
+        column: $table.phase,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get step => $composableBuilder(
+    column: $table.step,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get scheduledDays => $composableBuilder(
+    column: $table.scheduledDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stability => $composableBuilder(
+    column: $table.stability,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get difficulty => $composableBuilder(
+    column: $table.difficulty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4214,6 +4624,36 @@ class $$CardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get phase => $composableBuilder(
+    column: $table.phase,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get step => $composableBuilder(
+    column: $table.step,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get scheduledDays => $composableBuilder(
+    column: $table.scheduledDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get stability => $composableBuilder(
+    column: $table.stability,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get difficulty => $composableBuilder(
+    column: $table.difficulty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CoursesTableOrderingComposer get courseId {
     final $$CoursesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4285,6 +4725,30 @@ class $$CardsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get dueAt =>
       $composableBuilder(column: $table.dueAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<CardPhase, String> get phase =>
+      $composableBuilder(column: $table.phase, builder: (column) => column);
+
+  GeneratedColumn<int> get step =>
+      $composableBuilder(column: $table.step, builder: (column) => column);
+
+  GeneratedColumn<int> get scheduledDays => $composableBuilder(
+    column: $table.scheduledDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get stability =>
+      $composableBuilder(column: $table.stability, builder: (column) => column);
+
+  GeneratedColumn<double> get difficulty => $composableBuilder(
+    column: $table.difficulty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastReviewedAt => $composableBuilder(
+    column: $table.lastReviewedAt,
+    builder: (column) => column,
+  );
 
   $$CoursesTableAnnotationComposer get courseId {
     final $$CoursesTableAnnotationComposer composer = $composerBuilder(
@@ -4375,6 +4839,12 @@ class $$CardsTableTableManager
                 Value<int> intervalDays = const Value.absent(),
                 Value<double> easeFactor = const Value.absent(),
                 Value<DateTime> dueAt = const Value.absent(),
+                Value<CardPhase> phase = const Value.absent(),
+                Value<int> step = const Value.absent(),
+                Value<int> scheduledDays = const Value.absent(),
+                Value<double?> stability = const Value.absent(),
+                Value<double?> difficulty = const Value.absent(),
+                Value<DateTime?> lastReviewedAt = const Value.absent(),
               }) => CardsCompanion(
                 id: id,
                 courseId: courseId,
@@ -4388,6 +4858,12 @@ class $$CardsTableTableManager
                 intervalDays: intervalDays,
                 easeFactor: easeFactor,
                 dueAt: dueAt,
+                phase: phase,
+                step: step,
+                scheduledDays: scheduledDays,
+                stability: stability,
+                difficulty: difficulty,
+                lastReviewedAt: lastReviewedAt,
               ),
           createCompanionCallback:
               ({
@@ -4403,6 +4879,12 @@ class $$CardsTableTableManager
                 Value<int> intervalDays = const Value.absent(),
                 Value<double> easeFactor = const Value.absent(),
                 required DateTime dueAt,
+                Value<CardPhase> phase = const Value.absent(),
+                Value<int> step = const Value.absent(),
+                Value<int> scheduledDays = const Value.absent(),
+                Value<double?> stability = const Value.absent(),
+                Value<double?> difficulty = const Value.absent(),
+                Value<DateTime?> lastReviewedAt = const Value.absent(),
               }) => CardsCompanion.insert(
                 id: id,
                 courseId: courseId,
@@ -4416,6 +4898,12 @@ class $$CardsTableTableManager
                 intervalDays: intervalDays,
                 easeFactor: easeFactor,
                 dueAt: dueAt,
+                phase: phase,
+                step: step,
+                scheduledDays: scheduledDays,
+                stability: stability,
+                difficulty: difficulty,
+                lastReviewedAt: lastReviewedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -4508,6 +4996,7 @@ typedef $$ReviewsTableCreateCompanionBuilder = ReviewsCompanion Function({
   required int grade,
   required int intervalBeforeDays,
   required int intervalAfterDays,
+  Value<CardPhase?> phaseBefore,
 });
 typedef $$ReviewsTableUpdateCompanionBuilder = ReviewsCompanion Function({
   Value<int> id,
@@ -4516,6 +5005,7 @@ typedef $$ReviewsTableUpdateCompanionBuilder = ReviewsCompanion Function({
   Value<int> grade,
   Value<int> intervalBeforeDays,
   Value<int> intervalAfterDays,
+  Value<CardPhase?> phaseBefore,
 });
 
 final class $$ReviewsTableReferences
@@ -4572,6 +5062,12 @@ class $$ReviewsTableFilterComposer
   ColumnFilters<int> get intervalAfterDays => $composableBuilder(
     column: $table.intervalAfterDays,
     builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<CardPhase?, CardPhase, String>
+  get phaseBefore => $composableBuilder(
+    column: $table.phaseBefore,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
   $$CardsTableFilterComposer get cardId {
@@ -4632,6 +5128,11 @@ class $$ReviewsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get phaseBefore => $composableBuilder(
+    column: $table.phaseBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CardsTableOrderingComposer get cardId {
     final $$CardsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4685,6 +5186,12 @@ class $$ReviewsTableAnnotationComposer
     column: $table.intervalAfterDays,
     builder: (column) => column,
   );
+
+  GeneratedColumnWithTypeConverter<CardPhase?, String> get phaseBefore =>
+      $composableBuilder(
+        column: $table.phaseBefore,
+        builder: (column) => column,
+      );
 
   $$CardsTableAnnotationComposer get cardId {
     final $$CardsTableAnnotationComposer composer = $composerBuilder(
@@ -4744,6 +5251,7 @@ class $$ReviewsTableTableManager
                 Value<int> grade = const Value.absent(),
                 Value<int> intervalBeforeDays = const Value.absent(),
                 Value<int> intervalAfterDays = const Value.absent(),
+                Value<CardPhase?> phaseBefore = const Value.absent(),
               }) => ReviewsCompanion(
                 id: id,
                 cardId: cardId,
@@ -4751,6 +5259,7 @@ class $$ReviewsTableTableManager
                 grade: grade,
                 intervalBeforeDays: intervalBeforeDays,
                 intervalAfterDays: intervalAfterDays,
+                phaseBefore: phaseBefore,
               ),
           createCompanionCallback:
               ({
@@ -4760,6 +5269,7 @@ class $$ReviewsTableTableManager
                 required int grade,
                 required int intervalBeforeDays,
                 required int intervalAfterDays,
+                Value<CardPhase?> phaseBefore = const Value.absent(),
               }) => ReviewsCompanion.insert(
                 id: id,
                 cardId: cardId,
@@ -4767,6 +5277,7 @@ class $$ReviewsTableTableManager
                 grade: grade,
                 intervalBeforeDays: intervalBeforeDays,
                 intervalAfterDays: intervalAfterDays,
+                phaseBefore: phaseBefore,
               ),
           withReferenceMapper: (p0) => p0
               .map(

@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/card.dart';
 import '../../domain/models/card_draft.dart';
+import '../../domain/models/card_phase.dart';
+import '../../domain/models/memory_state.dart';
 import '../../domain/models/review_grade.dart';
 import '../../domain/models/review_state.dart';
 import '../../domain/text/french_order.dart';
@@ -96,12 +98,12 @@ class CardRepository {
   }
 
   /// Due cards whose `dueAt` is strictly before [before] (typically the end of
-  /// the phone's local calendar day, converted to UTC), ordered by `dueAt`
+  /// the review day, see ReviewDay), ordered by `dueAt`
   /// then card id.
   ///
-  /// A card is due when it is not suspended, has already been reviewed at least
-  /// once (`intervalDays > 0` — a new card has `intervalDays == 0`, and after
-  /// any review SM-2 always sets `intervalDays >= 1`), and `dueAt < before`.
+  /// A card is due when it is not suspended, has already been answered at least
+  /// once (it is no longer in [CardPhase.newCard]), and `dueAt < before`. This
+  /// includes the cards still in their learning steps.
   ///
   /// When [subjectId] is provided, only cards belonging to courses of that
   /// subject are returned.
@@ -137,9 +139,8 @@ class CardRepository {
   /// New (never reviewed), non-suspended cards, in the order they were added
   /// (course after course, as in Anki), capped at [limit].
   ///
-  /// A card is considered new when `intervalDays == 0`: after any review (even
-  /// "again"), SM-2 produces an interval of at least 1 day, so this condition
-  /// matches cards never reviewed before.
+  /// The history does not matter: a card reviewed with SM-2, before FSRS, is
+  /// new again.
   ///
   /// Returns an empty list if [limit] is 0 or negative.
   Future<List<Card>> getNewCards({int? subjectId, required int limit}) async {
@@ -161,10 +162,9 @@ class CardRepository {
   /// Number of new cards reviewed for the first time from [start] (included)
   /// to [end] (excluded): the bounds of today.
   ///
-  /// Because a new card has `intervalDays == 0` before its first answer and
-  /// `>= 1` afterwards, each new card creates exactly one row in `reviews` with
-  /// `intervalBeforeDays == 0`. Counting those rows within the local day tells
-  /// us how many new cards have already been introduced today.
+  /// Each new card creates exactly one row in `reviews` whose `phaseBefore` is
+  /// [CardPhase.newCard]: its first answer. The next learning steps and the old
+  /// reviews made with SM-2 (`phaseBefore` null) do not count.
   ///
   /// [end] matters if the phone's clock was once set ahead by mistake: without
   /// it, reviews dated in the future would count every day until that date.
@@ -289,6 +289,7 @@ class CardRepository {
               grade: grade.quality,
               intervalBeforeDays: card.reviewState.intervalDays,
               intervalAfterDays: newState.intervalDays,
+              phaseBefore: Value(card.reviewState.phase),
             ),
           );
     });
@@ -312,9 +313,12 @@ class CardRepository {
   Future<void> _writeReviewState(int cardId, ReviewState state) async {
     await (_db.update(_db.cards)..where((c) => c.id.equals(cardId))).write(
       CardsCompanion(
-        repetitions: Value(state.repetitions),
-        intervalDays: Value(state.intervalDays),
-        easeFactor: Value(state.easeFactor),
+        phase: Value(state.phase),
+        step: Value(state.step),
+        scheduledDays: Value(state.intervalDays),
+        stability: Value(state.memory?.stability),
+        difficulty: Value(state.memory?.difficulty),
+        lastReviewedAt: Value(state.lastReviewedAt?.toUtc()),
         dueAt: Value(state.dueAt.toUtc()),
       ),
     );
@@ -322,12 +326,12 @@ class CardRepository {
 
   static Expression<bool> _isDueCard($CardsTable c, DateTime beforeUtc) {
     return c.suspended.equals(false) &
-        c.intervalDays.isBiggerThanValue(0) &
+        c.phase.equalsValue(CardPhase.newCard).not() &
         c.dueAt.isSmallerThanValue(beforeUtc);
   }
 
   static Expression<bool> _isNewCard($CardsTable c) {
-    return c.suspended.equals(false) & c.intervalDays.equals(0);
+    return c.suspended.equals(false) & c.phase.equalsValue(CardPhase.newCard);
   }
 
   static Expression<bool> _isNewCardReview(
@@ -335,12 +339,14 @@ class CardRepository {
     DateTime startUtc,
     DateTime endUtc,
   ) {
-    return r.intervalBeforeDays.equals(0) &
+    return r.phaseBefore.equalsValue(CardPhase.newCard) &
         r.reviewedAt.isBiggerOrEqualValue(startUtc) &
         r.reviewedAt.isSmallerThanValue(endUtc);
   }
 
   static Card _toCard(CardRow row) {
+    final stability = row.stability;
+    final difficulty = row.difficulty;
     return Card(
       id: row.id,
       courseId: row.courseId,
@@ -351,9 +357,13 @@ class CardRepository {
       flag: row.flag,
       suspended: row.suspended,
       reviewState: ReviewState(
-        repetitions: row.repetitions,
-        intervalDays: row.intervalDays,
-        easeFactor: row.easeFactor,
+        phase: row.phase,
+        step: row.step,
+        intervalDays: row.scheduledDays,
+        memory: stability == null || difficulty == null
+            ? null
+            : MemoryState(stability: stability, difficulty: difficulty),
+        lastReviewedAt: row.lastReviewedAt,
         dueAt: row.dueAt,
       ),
     );

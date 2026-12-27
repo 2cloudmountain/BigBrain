@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_type.dart';
@@ -72,9 +73,10 @@ void main() {
     expect(card.type, CardType.memorize);
     expect(card.flag, CardFlag.none);
     expect(card.suspended, isFalse);
-    expect(card.repetitions, 0);
-    expect(card.intervalDays, 0);
-    expect(card.easeFactor, 2.5);
+    expect(card.phase, CardPhase.newCard);
+    expect((card.step, card.scheduledDays), (0, 0));
+    expect((card.stability, card.difficulty), (null, null));
+    expect(card.lastReviewedAt, isNull);
   });
 
   test('deleting a subject deletes its courses, cards and reviews', () async {

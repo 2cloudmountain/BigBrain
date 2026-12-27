@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
 import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
@@ -64,6 +66,12 @@ void main() {
           intervalDays: 15,
           easeFactor: 2.3600000000000003,
           dueAt: DateTime.utc(2027, 1, 9),
+          phase: CardPhase.relearning,
+          step: 0,
+          scheduledDays: 4,
+          stability: 4.1000000000000005,
+          difficulty: 6.25,
+          lastReviewedAt: DateTime.utc(2026, 12, 25, 10, 0, 1, 2, 3),
         ),
         CardRow(
           id: 8,
@@ -78,6 +86,9 @@ void main() {
           intervalDays: 0,
           easeFactor: 2.5,
           dueAt: DateTime.utc(2026, 12, 25),
+          phase: CardPhase.newCard,
+          step: 0,
+          scheduledDays: 0,
         ),
       ])
       ..insert(
@@ -89,6 +100,19 @@ void main() {
           grade: 4,
           intervalBeforeDays: 6,
           intervalAfterDays: 15,
+          phaseBefore: CardPhase.review,
+        ),
+      )
+      // Made with SM-2, before FSRS.
+      ..insert(
+        db.reviews,
+        ReviewRow(
+          id: 10,
+          cardId: 7,
+          reviewedAt: DateTime.utc(2026, 12, 19, 10),
+          grade: 1,
+          intervalBeforeDays: 0,
+          intervalAfterDays: 1,
         ),
       );
   });
@@ -273,8 +297,55 @@ void main() {
     });
   });
 
+  test('a file of format 1 (SM-2): everything is kept, and the cards are new '
+      'again', () async {
+    await fill();
+    final before = await contentOf(db);
+    await chooseChanged((json) {
+      json['format'] = 1;
+      for (final card in json['cards'] as List) {
+        for (final key in [
+          'phase',
+          'step',
+          'scheduledDays',
+          'stability',
+          'difficulty',
+          'lastReviewedAt',
+        ]) {
+          (card as Json).remove(key);
+        }
+      }
+      for (final review in json['reviews'] as List) {
+        (review as Json).remove('phaseBefore');
+      }
+    });
+
+    await backups.restore((await backups.choose())!);
+
+    expect(await contentOf(db), [
+      for (final row in before)
+        if (row is CardRow)
+          row.copyWith(
+            phase: CardPhase.newCard,
+            step: 0,
+            scheduledDays: 0,
+            stability: const Value(null),
+            difficulty: const Value(null),
+            lastReviewedAt: const Value(null),
+          )
+        else if (row is ReviewRow)
+          row.copyWith(phaseBefore: const Value(null))
+        else
+          row,
+    ]);
+    // Only the card which is not suspended.
+    final cards = CardRepository(db);
+    expect(await cards.getNewCards(limit: 10), hasLength(1));
+    expect(await cards.getDueCards(before: DateTime.utc(2100)), isEmpty);
+  });
+
   test('made by a more recent version', () async {
-    await chooseChanged((json) => json['format'] = 2);
+    await chooseChanged((json) => json['format'] = 3);
     await expectLater(backups.choose(), throwsProblem(BackupProblem.tooRecent));
   });
 
@@ -289,6 +360,16 @@ void main() {
       'unknown card type': (j) => j['cards'][0]['type'] = 'other',
       'negative interval': (j) => j['cards'][0]['intervalDays'] = -1,
       'null ease factor': (j) => j['cards'][0]['easeFactor'] = 0,
+      'unknown phase': (j) => j['cards'][0]['phase'] = 'other',
+      'phase missing': (j) => (j['cards'][0] as Json).remove('phase'),
+      'negative step': (j) => j['cards'][0]['step'] = -1,
+      'reviewed without stability': (j) => j['cards'][0]['stability'] = null,
+      'null stability': (j) => j['cards'][0]['stability'] = 0,
+      'difficulty above 10': (j) => j['cards'][0]['difficulty'] = 10.5,
+      'reviewed without a date': (j) => j['cards'][0]['lastReviewedAt'] = null,
+      'unknown phase in history': (j) =>
+          j['reviews'][0]['phaseBefore'] = 'other',
+      'format 0': (j) => j['format'] = 0,
       'unknown grade': (j) => j['reviews'][0]['grade'] = 2,
       'date without Z': (j) =>
           j['courses'][0]['createdAt'] = '2026-12-25T10:00:00',

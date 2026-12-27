@@ -43,7 +43,7 @@ class _ShellScreenState extends State<ShellScreen> {
       context.read<SettingsRepository>(),
       clock: widget.clock,
     );
-    // Day bounds go stale after midnight while the app sits in the background:
+    // Day bounds go stale the next morning while the app sits in the background:
     // re-check whenever the app comes back to the foreground.
     _lifecycleListener = AppLifecycleListener(
       onResume: _viewModel.refreshIfDayChanged,

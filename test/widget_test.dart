@@ -11,7 +11,7 @@ import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 
 import 'helpers/test_app.dart';
@@ -37,7 +37,7 @@ Future<AppDatabase> pumpApp(WidgetTester tester) async {
         Provider<CourseRepository>.value(value: CourseRepository(db)),
         Provider<CardRepository>.value(value: CardRepository(db)),
         Provider<AiRepository>.value(value: testAiRepository()),
-        Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        Provider<Scheduler>.value(value: const FsrsScheduler()),
         ...generationProviders(db),
       ],
       child: const BigBrainApp(),

@@ -43,7 +43,7 @@ void main() {
     expect(find.text('1 restante'), findsOneWidget);
     expect(await app.db.select(app.db.reviews).get(), isEmpty);
 
-    await tester.tap(find.text('Bien'));
+    await tester.tap(find.text('Facile'));
     await tester.pumpAndSettle();
     expect(find.text('Session terminée'), findsOneWidget);
     await app.close(tester);

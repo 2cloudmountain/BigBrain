@@ -10,10 +10,11 @@ import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
+import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/models/review_grade.dart';
 import 'package:big_brain/domain/models/review_state.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/ui/review/review_session_view_model.dart';
 
 import '../courses/courses_view_model_test.dart' show changeUntil;
@@ -128,7 +129,7 @@ void main() {
   late int ringsCourse;
   late int sequencesCourse;
 
-  const scheduler = Sm2Scheduler();
+  const scheduler = FsrsScheduler();
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
@@ -164,12 +165,11 @@ void main() {
     required int courseId,
     required String front,
     String back = 'Réponse',
-    int repetitions = 0,
     int intervalDays = 0,
-    double easeFactor = 2.5,
     DateTime? dueAt,
     bool suspended = false,
   }) {
+    final due = (dueAt ?? DateTime.utc(2026, 12, 21)).toUtc();
     return db
         .into(db.cards)
         .insert(
@@ -180,10 +180,19 @@ void main() {
             front: front,
             back: back,
             suspended: Value(suspended),
-            repetitions: Value(repetitions),
-            intervalDays: Value(intervalDays),
-            easeFactor: Value(easeFactor),
-            dueAt: (dueAt ?? DateTime.utc(2026, 12, 21)).toUtc(),
+            dueAt: due,
+            // More than 0: a known card, reviewed on time.
+            phase: Value(
+              intervalDays > 0 ? CardPhase.review : CardPhase.newCard,
+            ),
+            scheduledDays: Value(intervalDays),
+            stability: Value(intervalDays > 0 ? intervalDays.toDouble() : null),
+            difficulty: Value(intervalDays > 0 ? 5 : null),
+            lastReviewedAt: Value(
+              intervalDays > 0
+                  ? due.subtract(Duration(days: intervalDays))
+                  : null,
+            ),
           ),
         );
   }
@@ -209,8 +218,8 @@ void main() {
     return vm;
   }
 
-  test('queue order: due cards first (including due later today), then new '
-      'cards; excludes suspended and future due cards', () async {
+  test('queue order: new cards among the due ones (including due later '
+      'today); excludes suspended and future due cards', () async {
     // Local 09:00 on 2026-12-21.
     final now = DateTime(2026, 12, 21, 9, 0);
 
@@ -218,7 +227,6 @@ void main() {
     await insertCard(
       courseId: groupsCourse,
       front: 'Due yesterday',
-      repetitions: 1,
       intervalDays: 1,
       dueAt: DateTime(2026, 12, 20, 15, 0),
     );
@@ -226,7 +234,6 @@ void main() {
     await insertCard(
       courseId: groupsCourse,
       front: 'Due tonight',
-      repetitions: 1,
       intervalDays: 1,
       dueAt: DateTime(2026, 12, 21, 20, 0),
     );
@@ -234,7 +241,6 @@ void main() {
     await insertCard(
       courseId: groupsCourse,
       front: 'Due tomorrow',
-      repetitions: 1,
       intervalDays: 1,
       dueAt: DateTime(2026, 12, 22, 8, 0),
     );
@@ -242,7 +248,6 @@ void main() {
     await insertCard(
       courseId: groupsCourse,
       front: 'Suspended due',
-      repetitions: 1,
       intervalDays: 1,
       dueAt: DateTime(2026, 12, 19, 10, 0),
       suspended: true,
@@ -267,13 +272,13 @@ void main() {
     while (vm.state != ReviewSessionState.finished) {
       seen.add(vm.currentCard!.front);
       vm.showAnswer();
-      await vm.answer(ReviewGrade.good);
+      await vm.answer(ReviewGrade.easy);
     }
 
     expect(seen, [
       'Due yesterday',
-      'Due tonight',
       'New Groupes',
+      'Due tonight',
       'New Anneaux',
     ]);
     vm.dispose();
@@ -297,23 +302,34 @@ void main() {
     final session1 = await startSession(clock: () => currentTime);
     expect(session1.remaining, 20);
 
-    // Answer 5 new cards today.
+    // Answer 5 new cards today. Their next step is in 10 minutes: the other new
+    // cards come first.
     for (var i = 0; i < 5; i++) {
       session1.showAnswer();
       await session1.answer(ReviewGrade.good);
     }
+    expect(session1.remaining, 20);
     session1.dispose();
 
-    // Second session the same day: only 15 new cards remain for today
-    // (the 5 answered cards are now due tomorrow, not today).
+    // Second session the same day: 15 new cards remain for today, plus the 5
+    // cards in the middle of their steps. Finishing the steps does not use up
+    // the limit.
+    currentTime = DateTime(2026, 12, 21, 11, 0);
     final session2 = await startSession(clock: () => currentTime);
+    expect(session2.remaining, 20);
+    for (var i = 0; i < 5; i++) {
+      expect(session2.currentCard!.reviewState.phase, CardPhase.learning);
+      session2.showAnswer();
+      await session2.answer(ReviewGrade.good);
+    }
     expect(session2.remaining, 15);
+    expect(session2.currentCard!.reviewState.phase, CardPhase.newCard);
     session2.dispose();
 
-    // Next day: the 5 previously reviewed cards are now DUE (due tomorrow at
-    // 10:00 < endOfTomorrow), AND the daily new-card cap resets to 20 (so all
-    // 20 remaining new cards are also included -> 5 due + 20 new = 25).
-    currentTime = DateTime(2026, 12, 22, 10, 0);
+    // Two days later: the 5 cards are now DUE, AND the daily new-card cap is
+    // back to 20 (so all 20 remaining new cards are also included -> 5 due +
+    // 20 new = 25).
+    currentTime = DateTime(2026, 12, 23, 10, 0);
     final nextDaySession = await startSession(clock: () => currentTime);
     expect(nextDaySession.remaining, 25);
     nextDaySession.dispose();
@@ -328,8 +344,8 @@ void main() {
     capped.dispose();
   });
 
-  test('again puts the card back at the end of the queue with its updated '
-      'reviewState and session finishes only when answered otherwise', () async {
+  test('again puts the card back in the queue with its updated reviewState '
+      'and session finishes only when the steps are over', () async {
     final now = DateTime(2026, 12, 21, 10, 0);
     final id1 = await insertCard(courseId: ringsCourse, front: 'Card 1');
     final id2 = await insertCard(courseId: ringsCourse, front: 'Card 2');
@@ -338,8 +354,8 @@ void main() {
     expect(vm.currentCard!.id, id1);
     expect(vm.remaining, 2);
 
-    // Answer Card 1 with "again": it goes to the back of the queue with its
-    // new ReviewState (intervalDays == 1, easeFactor == 1.96).
+    // Answer Card 1 with "again": it comes back in 1 minute, with
+    // its new ReviewState.
     vm.showAnswer();
     await vm.answer(ReviewGrade.again);
 
@@ -347,37 +363,48 @@ void main() {
     expect(vm.currentCard!.id, id2);
     expect(vm.remaining, 2);
 
-    // Answer Card 2 with "good".
+    // Answer Card 2 with "easy": no steps.
     vm.showAnswer();
-    await vm.answer(ReviewGrade.good);
+    await vm.answer(ReviewGrade.easy);
 
     // Card 1 is back, carrying the updated ReviewState from the "again" answer.
     expect(vm.state, ReviewSessionState.question);
     expect(vm.currentCard!.id, id1);
-    expect(vm.currentCard!.reviewState.intervalDays, 1);
-    expect(vm.currentCard!.reviewState.easeFactor, closeTo(1.96, 1e-9));
+    expect(vm.currentCard!.reviewState.phase, CardPhase.learning);
+    expect(
+      vm.currentCard!.reviewState.dueAt,
+      now.add(const Duration(minutes: 1)).toUtc(),
+    );
     expect(vm.remaining, 1);
 
-    // Answer Card 1 with "hard": now the session finishes.
-    vm.showAnswer();
-    await vm.answer(ReviewGrade.hard);
+    // Card 1 again: "hard" repeats the step, "good" goes to the second one,
+    // and "good" again ends the session.
+    for (final grade in [
+      ReviewGrade.hard,
+      ReviewGrade.good,
+      ReviewGrade.good,
+    ]) {
+      expect(vm.currentCard!.id, id1);
+      vm.showAnswer();
+      await vm.answer(grade);
+    }
 
     expect(vm.state, ReviewSessionState.finished);
     expect(vm.remaining, 0);
     expect(vm.currentCard, isNull);
 
-    // Summary: 2 distinct cards, 3 total answers.
+    // Summary: 2 distinct cards, 5 total answers.
     expect(vm.distinctCardsReviewed, 2);
-    expect(vm.totalAnswers, 3);
+    expect(vm.totalAnswers, 5);
     expect(vm.gradeCounts, {
       ReviewGrade.again: 1,
       ReviewGrade.hard: 1,
-      ReviewGrade.good: 1,
-      ReviewGrade.easy: 0,
+      ReviewGrade.good: 2,
+      ReviewGrade.easy: 1,
     });
 
-    // Only 2 new cards were introduced today (Card 1's second answer had
-    // intervalBeforeDays == 1, so it was not double-counted).
+    // Only 2 new cards were introduced today (the next answers of
+    // Card 1 are not counted).
     final startOfToday = DateTime(now.year, now.month, now.day).toUtc();
     final endOfToday = startOfToday.add(const Duration(days: 1));
     expect(
@@ -393,9 +420,7 @@ void main() {
     final cardId = await insertCard(
       courseId: groupsCourse,
       front: 'Q',
-      repetitions: 1,
       intervalDays: 1,
-      easeFactor: 2.5,
       dueAt: DateTime(2026, 12, 21, 9, 0),
     );
 
@@ -409,6 +434,7 @@ void main() {
       beforeState,
       ReviewGrade.good,
       now,
+      cardId: cardId,
     );
     final savedCard =
         (await cards.watchCardsOfCourse(groupsCourse).first).single;
@@ -422,44 +448,52 @@ void main() {
     expect(row.reviewedAt, now.toUtc());
     expect(row.grade, ReviewGrade.good.quality);
     expect(row.intervalBeforeDays, 1);
-    expect(row.intervalAfterDays, 6);
+    expect(row.intervalAfterDays, expectedState.intervalDays);
+    expect(row.phaseBefore, CardPhase.review);
     vm.dispose();
   });
 
-  test(
-    'previewIntervalDays matches what answer() saves and saves nothing',
-    () async {
-      final now = DateTime(2026, 12, 21, 10, 0);
-      await insertCard(
-        courseId: groupsCourse,
-        front: 'Reviewed twice',
-        repetitions: 2,
-        intervalDays: 6,
-        easeFactor: 2.5,
-        dueAt: DateTime(2026, 12, 21, 8, 0),
-      );
+  test('previewDelay matches what answer() saves, for each grade and phase, '
+      'and saves nothing', () async {
+    final now = DateTime(2026, 12, 21, 10, 0);
+    for (final intervalDays in [0, 6, 90]) {
+      for (final grade in ReviewGrade.values) {
+        final id = await insertCard(
+          courseId: groupsCourse,
+          front: 'Card',
+          intervalDays: intervalDays,
+          dueAt: DateTime(2026, 12, 21, 8, 0),
+        );
+        final vm = await startSession(clock: () => now);
+        // At most: the first answer, then two learning steps.
+        while (vm.state != ReviewSessionState.finished) {
+          vm.showAnswer();
+          final previews = {
+            for (final g in ReviewGrade.values) g: vm.previewDelay(g),
+          };
+          expect(previews.values, everyElement(greaterThan(Duration.zero)));
+          final reviews = await db.select(db.reviews).get();
+          expect(reviews, hasLength(vm.totalAnswers));
 
-      final vm = await startSession(clock: () => now);
-      vm.showAnswer();
+          final answer = vm.totalAnswers == 0 ? grade : ReviewGrade.good;
+          await vm.answer(answer);
 
-      final previews = {
-        for (final grade in ReviewGrade.values)
-          grade: vm.previewIntervalDays(grade),
-      };
-      expect(previews[ReviewGrade.again], 1);
-      expect(previews[ReviewGrade.hard], 15);
-      expect(previews[ReviewGrade.good], 15);
-      expect(previews[ReviewGrade.easy], 15);
-
-      // Calling previewIntervalDays must not write anything to the database.
-      expect(await db.select(db.reviews).get(), isEmpty);
-
-      await vm.answer(ReviewGrade.good);
-      final saved = (await cards.watchCardsOfCourse(groupsCourse).first).single;
-      expect(saved.reviewState.intervalDays, previews[ReviewGrade.good]);
-      vm.dispose();
-    },
-  );
+          final state = (await cards.watchCardsOfCourse(groupsCourse).first)
+              .single
+              .reviewState;
+          expect(
+            previews[answer],
+            state.phase.hasSteps
+                ? state.dueAt.difference(now)
+                : Duration(days: state.intervalDays),
+          );
+        }
+        vm.dispose();
+        await cards.deleteCard(id);
+        await db.delete(db.reviews).go();
+      }
+    }
+  });
 
   test('reviewed cards do not come back before their due date, and come back '
       'once the clock moves past it', () async {
@@ -467,7 +501,7 @@ void main() {
     await insertCard(courseId: groupsCourse, front: 'C1');
     await insertCard(courseId: groupsCourse, front: 'C2');
 
-    // First session: answer both cards "good" -> interval 1 day (due Dec 22).
+    // First session: "good" for the two steps -> interval 2 days (due Dec 23).
     final session1 = await startSession(clock: () => currentTime);
     while (session1.state != ReviewSessionState.finished) {
       session1.showAnswer();
@@ -482,9 +516,8 @@ void main() {
     expect(sameDay.remaining, 0);
     sameDay.dispose();
 
-    // Next day morning (before the exact 10:00 due time, still same local day):
-    // both cards are due again!
-    currentTime = DateTime(2026, 12, 22, 8, 0);
+    // On the due day, before the exact 10:00 due time: both cards are due again!
+    currentTime = DateTime(2026, 12, 23, 8, 0);
     final nextDay = await startSession(clock: () => currentTime);
     expect(nextDay.state, ReviewSessionState.question);
     expect(nextDay.remaining, 2);
@@ -498,7 +531,6 @@ void main() {
       await insertCard(
         courseId: groupsCourse,
         front: 'Alg due',
-        repetitions: 1,
         intervalDays: 1,
         dueAt: DateTime(2026, 12, 20, 10, 0),
       );
@@ -506,7 +538,6 @@ void main() {
       await insertCard(
         courseId: sequencesCourse,
         front: 'Ana due',
-        repetitions: 1,
         intervalDays: 1,
         dueAt: DateTime(2026, 12, 20, 10, 0),
       );
@@ -517,7 +548,7 @@ void main() {
       while (vm.state != ReviewSessionState.finished) {
         fronts.add(vm.currentCard!.front);
         vm.showAnswer();
-        await vm.answer(ReviewGrade.good);
+        await vm.answer(ReviewGrade.easy);
       }
 
       expect(fronts, ['Ana due', 'Ana new']);
@@ -543,7 +574,7 @@ void main() {
     expect(vm.saveError, "Impossible d'enregistrer la réponse.");
 
     // Retrying succeeds and finishes the session cleanly.
-    await vm.answer(ReviewGrade.good);
+    await vm.answer(ReviewGrade.easy);
     expect(vm.state, ReviewSessionState.finished);
     expect(vm.saveError, isNull);
     expect(vm.totalAnswers, 1);
@@ -560,11 +591,11 @@ void main() {
     vm.showAnswer();
 
     repo.pendingSave = Completer<void>();
-    final firstCall = vm.answer(ReviewGrade.good);
+    final firstCall = vm.answer(ReviewGrade.easy);
     expect(vm.isSaving, isTrue);
 
     // Second call while saving must be ignored.
-    await vm.answer(ReviewGrade.easy);
+    await vm.answer(ReviewGrade.good);
     expect(repo.saveCalls, 1);
 
     repo.pendingSave!.complete();
@@ -671,8 +702,7 @@ void main() {
       await vm.suspendCurrentCard();
       expect(vm.currentCard!.id, id2);
       final updatedState = vm.currentCard!.reviewState;
-      expect(updatedState.intervalDays, 1);
-      expect(updatedState.easeFactor, closeTo(1.96, 1e-9));
+      expect(updatedState.phase, CardPhase.learning);
 
       final suspended2Again = await vm.suspendCurrentCard();
       expect(vm.state, ReviewSessionState.finished);
@@ -698,9 +728,9 @@ void main() {
       // Answer Card 1 with "again" so it has a review row and moves to end.
       vm.showAnswer();
       await vm.answer(ReviewGrade.again);
-      // Answer Card 2 with "good" so Card 1 is back in front.
+      // Answer Card 2 with "easy" so Card 1 is back in front.
       vm.showAnswer();
-      await vm.answer(ReviewGrade.good);
+      await vm.answer(ReviewGrade.easy);
       expect(vm.currentCard!.id, id1);
       final stateBeforeDelete = vm.currentCard!.reviewState;
       final reviewsBefore = await (db.select(
@@ -800,7 +830,7 @@ void main() {
         // and transition to question with Card 1.
         vm.showAnswer();
         repo.pendingSave = Completer<void>();
-        final answerFuture = vm.answer(ReviewGrade.good);
+        final answerFuture = vm.answer(ReviewGrade.easy);
         expect(vm.isSaving, isTrue);
 
         expect(await vm.undoSuspend(suspended1.card!), isNull);
@@ -830,7 +860,7 @@ void main() {
         repo.pendingSave = Completer<void>();
         repo.pendingRestore = Completer<void>();
 
-        final answerCard3 = vm2.answer(ReviewGrade.good);
+        final answerCard3 = vm2.answer(ReviewGrade.easy);
         final undoCard1 = vm2.undoDelete(del1.deleted!, del1.card!);
 
         // Answer finishes FIRST -> session temporarily finished.
@@ -919,7 +949,7 @@ void main() {
 
       expect(vm.state, ReviewSessionState.answer);
       expect(vm.currentCard!.id, before.id);
-      // Not twice in the queue ("again" had put it at the end).
+      // Not twice in the queue ("again" had put it back for its next step).
       expect(vm.remaining, 2);
       expect(vm.totalAnswers, 0);
       expect(vm.distinctCardsReviewed, 0);
@@ -929,10 +959,49 @@ void main() {
       final saved = (await cards.watchCardsOfCourse(groupsCourse).first).first;
       expect(saved.reviewState, before.reviewState);
 
-      // Graded again: the cancelled failure left no trace on the ease.
+      // Graded again: the cancelled failure left no trace.
       await vm.answer(ReviewGrade.again);
-      final row = (await db.select(db.cards).get()).first;
-      expect(row.easeFactor, closeTo(1.96, 1e-9));
+      final after = (await cards.watchCardsOfCourse(groupsCourse).first).first;
+      expect(
+        after.reviewState,
+        scheduler.schedule(
+          before.reviewState,
+          ReviewGrade.again,
+          now,
+          cardId: before.id,
+        ),
+      );
+      vm.dispose();
+    });
+
+    test('works in the middle of the steps', () async {
+      final vm = await start(cards, count: 1);
+      await grade(vm, ReviewGrade.good);
+      final before = vm.currentCard!;
+      expect(before.reviewState.step, 1);
+
+      // Each answer changes the step or ends the steps.
+      for (final choice in [ReviewGrade.again, ReviewGrade.good]) {
+        await grade(vm, choice);
+        expect(await vm.undoLastAnswer(), isNull);
+        expect(vm.state, ReviewSessionState.answer);
+        expect(vm.remaining, 1);
+        expect(vm.currentCard!.reviewState, before.reviewState);
+        final saved =
+            (await cards.watchCardsOfCourse(groupsCourse).first).single;
+        expect(saved.reviewState, before.reviewState);
+      }
+      vm.dispose();
+    });
+
+    test('the card that had come on screen is not lost', () async {
+      final vm = await start(cards);
+      await grade(vm, ReviewGrade.good);
+      final other = vm.currentCard!.id;
+      await vm.undoLastAnswer();
+      expect(vm.currentCard!.id, isNot(other));
+      await vm.answer(ReviewGrade.easy);
+      expect(vm.currentCard!.id, other);
       vm.dispose();
     });
 
@@ -982,20 +1051,87 @@ void main() {
     });
   });
 
-  test('only the first "again" of the session lowers the ease', () async {
-    await insertCard(courseId: groupsCourse, front: 'Card');
-    final vm = await startSession(
-      repository: cards,
-      clock: () => DateTime(2026, 12, 21, 10),
-    );
+  test('each "again" of the session counts', () async {
+    await insertCard(courseId: groupsCourse, front: 'Card', intervalDays: 100);
+    final vm = await startSession(clock: () => DateTime(2026, 12, 21, 10));
+    var stability = 100.0;
     for (var i = 0; i < 3; i++) {
       vm.showAnswer();
       await vm.answer(ReviewGrade.again);
+      final row = (await db.select(db.cards).get()).single;
+      expect(row.phase, CardPhase.relearning);
+      expect(row.stability, lessThan(stability));
+      stability = row.stability!;
     }
-    final row = (await db.select(db.cards).get()).single;
-    expect(row.easeFactor, closeTo(2.5 - 0.54, 1e-9));
-    // The history still keeps the 3 answers.
     expect(await db.select(db.reviews).get(), hasLength(3));
     vm.dispose();
+  });
+
+  group('learning steps', () {
+    test(
+      'a card comes back when its delay is over, before the others',
+      () async {
+        var time = DateTime(2026, 12, 21, 10);
+        final id = await insertCard(courseId: groupsCourse, front: 'Card 1');
+        for (var i = 2; i <= 4; i++) {
+          await insertCard(courseId: groupsCourse, front: 'Card $i');
+        }
+        final vm = await startSession(clock: () => time);
+        Future<void> grade(ReviewGrade grade) {
+          vm.showAnswer();
+          return vm.answer(grade);
+        }
+
+        await grade(ReviewGrade.again); // Back in 1 minute.
+        time = time.add(const Duration(seconds: 30));
+        expect(vm.currentCard!.front, 'Card 2');
+        await grade(ReviewGrade.easy);
+        expect(vm.currentCard!.front, 'Card 3');
+        time = time.add(const Duration(seconds: 31));
+        await grade(ReviewGrade.easy);
+        expect(vm.currentCard!.id, id);
+        expect(vm.remaining, 2);
+        vm.dispose();
+      },
+    );
+
+    test('closing the session keeps the step and its time', () async {
+      var time = DateTime(2026, 12, 21, 10);
+      await insertCard(courseId: groupsCourse, front: 'Card');
+      final first = await startSession(clock: () => time);
+      first.showAnswer();
+      await first.answer(ReviewGrade.good);
+      final state = first.currentCard!.reviewState;
+      first.dispose();
+
+      // Even the next day.
+      for (final later in [
+        const Duration(minutes: 2),
+        const Duration(days: 1),
+      ]) {
+        time = DateTime(2026, 12, 21, 10).add(later);
+        final next = await startSession(clock: () => time);
+        expect(next.currentCard!.reviewState, state);
+        expect(state.step, 1);
+        expect(state.dueAt, DateTime(2026, 12, 21, 10, 10).toUtc());
+        next.dispose();
+      }
+    });
+
+    test('a step that ends after 4 in the morning waits for the next '
+        'day', () async {
+      var time = DateTime(2026, 12, 22, 3, 55);
+      await insertCard(courseId: groupsCourse, front: 'Card');
+      final vm = await startSession(clock: () => time);
+      vm.showAnswer();
+      await vm.answer(ReviewGrade.good);
+      expect(vm.state, ReviewSessionState.finished);
+      vm.dispose();
+
+      time = DateTime(2026, 12, 22, 9);
+      final next = await startSession(clock: () => time);
+      expect(next.currentCard!.reviewState.step, 1);
+      next.dispose();
+    });
   });
 }

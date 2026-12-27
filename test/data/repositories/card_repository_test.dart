@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:big_brain/domain/models/memory_state.dart';
+import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card.dart';
@@ -71,9 +73,10 @@ void main() {
       expect(cards[0].suspended, isFalse);
 
       final state = cards[0].reviewState;
-      expect(state.repetitions, 0);
+      expect(state.phase, CardPhase.newCard);
       expect(state.intervalDays, 0);
-      expect(state.easeFactor, 2.5);
+      expect(state.memory, isNull);
+      expect(state.lastReviewedAt, isNull);
       // Due right away, stored in UTC.
       expect(state.dueAt.isUtc, isTrue);
       expect(state.dueAt.isBefore(before), isFalse);
@@ -225,8 +228,10 @@ void main() {
                 front: front,
                 back: 'Back',
                 suspended: Value(suspended),
-                intervalDays: Value(intervalDays),
-                repetitions: Value(intervalDays > 0 ? 1 : 0),
+                phase: Value(
+                  intervalDays > 0 ? CardPhase.review : CardPhase.newCard,
+                ),
+                scheduledDays: Value(intervalDays),
                 dueAt: dueAt,
               ),
             );
@@ -273,7 +278,7 @@ void main() {
         intervalDays: 3,
         dueAt: DateTime.utc(2026, 12, 23, 10, 0),
       );
-      // New card (intervalDays == 0) with past dueAt: excluded (not due).
+      // New card with past dueAt: excluded (not due).
       await insertCard(
         targetCourseId: courseId,
         front: 'New card',
@@ -382,11 +387,11 @@ void main() {
       ]);
 
       final ringsCards = await repository.watchCardsOfCourse(ringsCourse).first;
-      // Mark A2 suspended and A3 reviewed (intervalDays = 1).
+      // Mark A2 suspended and A3 reviewed.
       await (db.update(db.cards)..where((c) => c.id.equals(ringsCards[1].id)))
           .write(const CardsCompanion(suspended: Value(true)));
       await (db.update(db.cards)..where((c) => c.id.equals(ringsCards[2].id)))
-          .write(const CardsCompanion(intervalDays: Value(1)));
+          .write(const CardsCompanion(phase: Value(CardPhase.review)));
 
       // limit 0 -> empty list.
       expect(await repository.getNewCards(limit: 0), isEmpty);
@@ -422,6 +427,7 @@ void main() {
               grade: ReviewGrade.good.quality,
               intervalBeforeDays: 0,
               intervalAfterDays: 1,
+              phaseBefore: const Value(CardPhase.newCard),
             ),
           );
       // Exact boundary at since: included.
@@ -434,6 +440,7 @@ void main() {
               grade: ReviewGrade.again.quality,
               intervalBeforeDays: 0,
               intervalAfterDays: 1,
+              phaseBefore: const Value(CardPhase.newCard),
             ),
           );
       // Today's second review of the same card (intervalBeforeDays == 1): excluded.
@@ -458,6 +465,7 @@ void main() {
               grade: ReviewGrade.easy.quality,
               intervalBeforeDays: 0,
               intervalAfterDays: 1,
+              phaseBefore: const Value(CardPhase.newCard),
             ),
           );
 
@@ -474,6 +482,7 @@ void main() {
                 grade: ReviewGrade.good.quality,
                 intervalBeforeDays: 0,
                 intervalAfterDays: 1,
+                phaseBefore: const Value(CardPhase.newCard),
               ),
             );
       }
@@ -492,9 +501,9 @@ void main() {
 
         final reviewedAt = DateTime.utc(2026, 12, 21, 10, 0);
         final nextState = ReviewState(
-          repetitions: 1,
+          phase: CardPhase.review,
           intervalDays: 1,
-          easeFactor: 2.5,
+          memory: const MemoryState(stability: 1, difficulty: 5),
           dueAt: DateTime.utc(2026, 12, 22, 10, 0),
         );
 
@@ -519,6 +528,7 @@ void main() {
         expect(row.grade, ReviewGrade.good.quality);
         expect(row.intervalBeforeDays, 0);
         expect(row.intervalAfterDays, 1);
+        expect(row.phaseBefore, CardPhase.newCard);
       },
     );
 
@@ -533,19 +543,14 @@ void main() {
         back: 'A',
         flag: CardFlag.none,
         suspended: false,
-        reviewState: ReviewState(
-          repetitions: 0,
-          intervalDays: 0,
-          easeFactor: 2.5,
-          dueAt: DateTime.utc(2026, 12, 21),
-        ),
+        reviewState: ReviewState(dueAt: DateTime.utc(2026, 12, 21)),
       );
 
       await expectLater(
         repository.saveReview(
           card: missingCard,
           newState: missingCard.reviewState.copyWith(
-            repetitions: 1,
+            phase: CardPhase.review,
             intervalDays: 1,
             dueAt: DateTime.utc(2026, 12, 22),
           ),
@@ -578,9 +583,9 @@ void main() {
           repository.saveReview(
             card: card,
             newState: ReviewState(
-              repetitions: 1,
+              phase: CardPhase.review,
               intervalDays: 6,
-              easeFactor: 2.6,
+              memory: const MemoryState(stability: 6, difficulty: 5),
               dueAt: DateTime.utc(2026, 12, 27, 10, 0),
             ),
             grade: ReviewGrade.easy,
@@ -608,9 +613,9 @@ void main() {
       final newCard = initialCards[1];
 
       final reviewedState = ReviewState(
-        repetitions: 2,
+        phase: CardPhase.review,
         intervalDays: 6,
-        easeFactor: 2.6,
+        memory: const MemoryState(stability: 6, difficulty: 5),
         dueAt: DateTime.utc(2026, 12, 21, 10, 0),
       );
       await repository.saveReview(
@@ -660,9 +665,9 @@ void main() {
       // Give card1 two reviews and card2 one review so we verify card2 is
       // untouched by card1's deletion.
       final state1 = ReviewState(
-        repetitions: 1,
+        phase: CardPhase.review,
         intervalDays: 1,
-        easeFactor: 2.5,
+        memory: const MemoryState(stability: 1, difficulty: 5),
         dueAt: DateTime.utc(2026, 12, 20, 9, 0),
       );
       await repository.saveReview(
@@ -672,9 +677,9 @@ void main() {
         reviewedAt: DateTime.utc(2026, 12, 19, 9, 0),
       );
       final state2 = ReviewState(
-        repetitions: 2,
+        phase: CardPhase.review,
         intervalDays: 6,
-        easeFactor: 2.6,
+        memory: const MemoryState(stability: 6, difficulty: 5),
         dueAt: DateTime.utc(2026, 12, 26, 9, 0),
       );
       await repository.saveReview(
@@ -771,8 +776,10 @@ void main() {
                 front: front,
                 back: 'Back',
                 suspended: Value(suspended),
-                repetitions: Value(intervalDays > 0 ? 1 : 0),
-                intervalDays: Value(intervalDays),
+                phase: Value(
+                  intervalDays > 0 ? CardPhase.review : CardPhase.newCard,
+                ),
+                scheduledDays: Value(intervalDays),
                 dueAt: dueAt ?? DateTime.utc(2026, 12, 21, 8, 0),
               ),
             );
@@ -827,7 +834,7 @@ void main() {
       expect(emissions.last, 3);
 
       // saveReview on New 1 (moves dueAt to tomorrow, inserts review with
-      // intervalBeforeDays == 0 -> quota drops to 1): 1 due + 1 new = 2.
+      // phaseBefore newCard -> quota drops to 1): 1 due + 1 new = 2.
       final allCards = await repository.watchCardsOfCourse(courseId).first;
       final newCard1 = allCards.firstWhere((c) => c.id == newId1);
       expect(
@@ -835,9 +842,9 @@ void main() {
           () => repository.saveReview(
             card: newCard1,
             newState: ReviewState(
-              repetitions: 1,
+              phase: CardPhase.review,
               intervalDays: 1,
-              easeFactor: 2.5,
+              memory: const MemoryState(stability: 1, difficulty: 5),
               dueAt: DateTime.utc(2026, 12, 22, 10, 0),
             ),
             grade: ReviewGrade.good,
@@ -878,6 +885,7 @@ void main() {
                   grade: ReviewGrade.good.quality,
                   intervalBeforeDays: 0,
                   intervalAfterDays: 1,
+                  phaseBefore: const Value(CardPhase.newCard),
                 ),
               ),
         ),
@@ -897,8 +905,8 @@ void main() {
             context: 'Test',
             front: front,
             back: 'Back',
-            repetitions: const Value(1),
-            intervalDays: const Value(1),
+            phase: const Value(CardPhase.review),
+            scheduledDays: const Value(1),
             dueAt: dueAt,
           ),
         );
@@ -958,6 +966,7 @@ void main() {
               grade: ReviewGrade.good.quality,
               intervalBeforeDays: 0,
               intervalAfterDays: 1,
+              phaseBefore: const Value(CardPhase.newCard),
             ),
           );
     }
@@ -971,6 +980,32 @@ void main() {
         .first;
 
     expect(count, 1);
+  });
+
+  test('only the first answer of a new card counts in the daily limit: not its '
+      'next steps, nor the history made with SM-2', () async {
+    final id = await insertReviewedCard('Card', DateTime.utc(2026, 12, 21));
+    for (final phase in [null, ...CardPhase.values]) {
+      await db
+          .into(db.reviews)
+          .insert(
+            ReviewsCompanion.insert(
+              cardId: id,
+              reviewedAt: DateTime.utc(2026, 12, 21, 9),
+              grade: ReviewGrade.good.quality,
+              intervalBeforeDays: 0,
+              intervalAfterDays: 0,
+              phaseBefore: Value(phase),
+            ),
+          );
+    }
+    expect(
+      await repository.countNewCardsReviewedBetween(
+        DateTime.utc(2026, 12, 21),
+        DateTime.utc(2026, 12, 22),
+      ),
+      1,
+    );
   });
 
   test('undoReview throws and changes nothing if the review is gone', () async {

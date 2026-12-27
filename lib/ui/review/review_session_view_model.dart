@@ -1,4 +1,3 @@
-import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -8,6 +7,7 @@ import '../../data/repositories/settings_repository.dart';
 import '../../domain/models/card.dart' as model;
 import '../../domain/models/review_grade.dart';
 import '../../domain/scheduling/review_day.dart';
+import '../../domain/scheduling/review_queue.dart';
 import '../../domain/scheduling/scheduler.dart';
 
 /// Current step of a review session.
@@ -38,14 +38,13 @@ typedef _LastAnswer = ({
   ReviewGrade grade,
   int reviewId,
   bool isFirstAnswer,
-  bool isFirstFailure,
 });
 
 /// ViewModel of a spaced repetition review session.
 ///
-/// Loads due cards (due before the end of the local calendar day) followed by
-/// new cards up to the daily limit of the settings, keeps the queue in
-/// memory, and saves each answer through [CardRepository.saveReview].
+/// Loads the due cards (due before the end of the review day) and the new ones
+/// up to the daily limit of the settings, keeps them in a [ReviewQueue], and
+/// saves each answer through [CardRepository.saveReview].
 class ReviewSessionViewModel extends ChangeNotifier {
   /// Starts loading the session queue right away.
   ///
@@ -73,11 +72,8 @@ class ReviewSessionViewModel extends ChangeNotifier {
   /// Clock used to compute "today" and timestamps (defaults to [DateTime.now]).
   final DateTime Function() clock;
 
-  final Queue<model.Card> _queue = Queue<model.Card>();
+  final ReviewQueue _queue = ReviewQueue();
   final Set<int> _reviewedCardIds = <int>{};
-
-  /// Cards graded "again" at least once during this session.
-  final Set<int> _failedCardIds = <int>{};
   final Map<ReviewGrade, int> _gradeCounts = {
     for (final grade in ReviewGrade.values) grade: 0,
   };
@@ -102,8 +98,8 @@ class ReviewSessionViewModel extends ChangeNotifier {
   /// Error message from the last failed save (for a SnackBar), or null.
   String? get saveError => _saveError;
 
-  /// Card currently on screen, or null when the queue is empty.
-  model.Card? get currentCard => _queue.isEmpty ? null : _queue.first;
+  /// Card currently on screen, or null when there is nothing left to show.
+  model.Card? get currentCard => _queue.current;
 
   /// Side of the current card to show. On the answer step, the user can turn
   /// the card back to read the question again before grading.
@@ -120,7 +116,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
   int get distinctCardsReviewed => _reviewedCardIds.length;
 
   /// Total number of answers given during this session (counting repeats of
-  /// cards marked "again").
+  /// cards in their learning steps).
   int get totalAnswers => _totalAnswers;
 
   /// Read-only count of answers per [ReviewGrade].
@@ -151,17 +147,26 @@ class ReviewSessionViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Computes the next interval (in days) that [grade] would give to the
-  /// current card right now, without saving anything.
+  /// Computes after how long [grade] would bring the current card back, without
+  /// saving anything: minutes for a learning step, else whole days.
   ///
   /// Used to display previews like "Bien" / "6 j" on the answer buttons before
   /// the user chooses.
-  int previewIntervalDays(ReviewGrade grade) {
+  Duration previewDelay(ReviewGrade grade) {
     final card = currentCard;
     if (card == null) {
       throw StateError('No current card to preview.');
     }
-    return _scheduler.schedule(card.reviewState, grade, clock()).intervalDays;
+    final now = clock();
+    final next = _scheduler.schedule(
+      card.reviewState,
+      grade,
+      now,
+      cardId: card.id,
+    );
+    return next.phase.hasSteps
+        ? next.dueAt.difference(now)
+        : Duration(days: next.intervalDays);
   }
 
   /// Records the user's [grade] for the current card and advances the queue.
@@ -169,16 +174,16 @@ class ReviewSessionViewModel extends ChangeNotifier {
   /// Only runs in [ReviewSessionState.answer] and ignores concurrent calls
   /// while [isSaving] is true (prevents double taps).
   ///
-  /// If [grade] is [ReviewGrade.again], the card is put back at the end of the
-  /// queue with its updated [ReviewState] so it is asked again later in the
-  /// same session.
+  /// If the card has learning steps left, it is put back in the queue with its
+  /// updated state so it is asked again later in the same session. Its step is
+  /// saved too: if the session is closed, the next one continues from there.
   ///
   /// If saving fails, the card stays on screen in [ReviewSessionState.answer]
   /// and [saveError] is set so the UI can show a SnackBar.
   Future<void> answer(ReviewGrade grade) async {
     if (_state != ReviewSessionState.answer || _isSaving) return;
 
-    final card = _queue.first;
+    final card = _queue.current!;
     _isSaving = true;
     _saveError = null;
     notifyListeners();
@@ -188,7 +193,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
       card.reviewState,
       grade,
       now,
-      alreadyFailed: _failedCardIds.contains(card.id),
+      cardId: card.id,
     );
 
     final int reviewId;
@@ -212,25 +217,25 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
     // Set.add returns true if the card was not in the set yet.
     final isFirstAnswer = _reviewedCardIds.add(card.id);
-    final isFirstFailure =
-        grade == ReviewGrade.again && _failedCardIds.add(card.id);
     _lastAnswer = (
       card: card,
       grade: grade,
       reviewId: reviewId,
       isFirstAnswer: isFirstAnswer,
-      isFirstFailure: isFirstFailure,
     );
     _totalAnswers++;
     _gradeCounts[grade] = _gradeCounts[grade]! + 1;
 
-    _removeCardFromQueue(card.id);
-    if (grade == ReviewGrade.again) {
-      _queue.addLast(card.copyWith(reviewState: newState));
+    _queue.remove(card.id);
+    // A step that ends after the review day is for tomorrow's session.
+    if (newState.phase.hasSteps &&
+        newState.dueAt.isBefore(ReviewDay.of(now).end)) {
+      _queue.addAnswered(card.copyWith(reviewState: newState), now);
     }
+    _queue.showNext(clock());
 
     _isSaving = false;
-    _state = _queue.isEmpty
+    _state = _queue.current == null
         ? ReviewSessionState.finished
         : ReviewSessionState.question;
     notifyListeners();
@@ -263,14 +268,12 @@ class ReviewSessionViewModel extends ChangeNotifier {
     if (_isDisposed) return null;
 
     if (last.isFirstAnswer) _reviewedCardIds.remove(last.card.id);
-    if (last.isFirstFailure) _failedCardIds.remove(last.card.id);
     _gradeCounts[last.grade] = _gradeCounts[last.grade]! - 1;
     _totalAnswers--;
     _lastAnswer = null;
 
-    // After "again", the card is also at the end of the queue.
-    _removeCardFromQueue(last.card.id);
-    _queue.addFirst(last.card);
+    // Also removes the card from its new place in the queue, if it has one.
+    _queue.showAgain(last.card);
     _isSaving = false;
     _state = ReviewSessionState.answer;
     _isQuestionShownAgain = false;
@@ -287,11 +290,11 @@ class ReviewSessionViewModel extends ChangeNotifier {
     if ((_state != ReviewSessionState.question &&
             _state != ReviewSessionState.answer) ||
         _isSaving ||
-        _queue.isEmpty) {
+        _queue.current == null) {
       return (card: null, error: null);
     }
 
-    final card = _queue.first;
+    final card = _queue.current!;
     _isSaving = true;
     _saveError = null;
     notifyListeners();
@@ -312,7 +315,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
     }
 
     _forgetLastAnswerOf(card.id);
-    _removeCardFromQueue(card.id);
+    _queue.remove(card.id);
     _isSaving = false;
     _state = _nextStateAfterRemoval();
     notifyListeners();
@@ -349,11 +352,11 @@ class ReviewSessionViewModel extends ChangeNotifier {
     if ((_state != ReviewSessionState.question &&
             _state != ReviewSessionState.answer) ||
         _isSaving ||
-        _queue.isEmpty) {
+        _queue.current == null) {
       return (deleted: null, card: null, error: null);
     }
 
-    final card = _queue.first;
+    final card = _queue.current!;
     _isSaving = true;
     _saveError = null;
     notifyListeners();
@@ -379,7 +382,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
     }
 
     _forgetLastAnswerOf(card.id);
-    _removeCardFromQueue(card.id);
+    _queue.remove(card.id);
     _isSaving = false;
     _state = _nextStateAfterRemoval();
     notifyListeners();
@@ -404,20 +407,6 @@ class ReviewSessionViewModel extends ChangeNotifier {
     return null;
   }
 
-  /// Removes the specific [cardId] from [_queue] instead of blindly calling
-  /// `removeFirst`, so no concurrent queue update can ever drop the wrong card.
-  void _removeCardFromQueue(int cardId) {
-    if (_queue.isEmpty) return;
-    if (_queue.first.id == cardId) {
-      _queue.removeFirst();
-      return;
-    }
-    final remaining = _queue.where((c) => c.id != cardId).toList();
-    _queue
-      ..clear()
-      ..addAll(remaining);
-  }
-
   /// To call after [cardId] was suspended or deleted: its last answer can no
   /// longer be cancelled.
   void _forgetLastAnswerOf(int cardId) {
@@ -425,19 +414,18 @@ class ReviewSessionViewModel extends ChangeNotifier {
   }
 
   ReviewSessionState _nextStateAfterRemoval() {
-    if (_queue.isNotEmpty) return ReviewSessionState.question;
+    _queue.showNext(clock());
+    if (_queue.current != null) return ReviewSessionState.question;
     return _totalAnswers > 0
         ? ReviewSessionState.finished
         : ReviewSessionState.empty;
   }
 
   void _requeueCard(model.Card card) {
-    if (!_queue.any((c) => c.id == card.id)) {
-      _queue.addLast(card);
-    }
-    if (_state == ReviewSessionState.finished ||
-        _state == ReviewSessionState.empty) {
-      _state = ReviewSessionState.question;
+    _queue.add(card);
+    if (_queue.current == null) {
+      _queue.showNext(clock());
+      if (_queue.current != null) _state = ReviewSessionState.question;
     }
     notifyListeners();
   }
@@ -463,12 +451,9 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
       if (_isDisposed) return;
 
-      _queue
-        ..clear()
-        ..addAll(dueCards)
-        ..addAll(newCards);
+      _queue.fill(due: dueCards, fresh: newCards, now: clock());
 
-      _state = _queue.isEmpty
+      _state = _queue.current == null
           ? ReviewSessionState.empty
           : ReviewSessionState.question;
     } catch (error) {

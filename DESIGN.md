@@ -191,7 +191,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Fiche** : pas de carte. Étiquette et menu, contexte `small`, 20 d'espace, texte `reading`, consigne centrée en bas.
 
-**Boutons de note** : quatre blocs égaux collés entre eux et aux bords, hauteur minimale 100, couleurs de la section 2. Nom 17 en 600, délai 16 dessous. Avec une grande police, deux rangées de deux (`GradeBlocks`).
+**Boutons de note** : quatre blocs égaux collés entre eux et aux bords, hauteur minimale 100, couleurs de la section 2. Nom 17 en 600, délai 16 dessous : « 10 min », « 6 j », « 1,5 mois », « 1,1 an » (`formatDelay`). Avec une grande police, deux rangées de deux (`GradeBlocks`).
 
 **Encadré dans un cours** : barre verticale de 8 à gauche, pas de fond, marge 14, titre en `strong` avec icône. info et abstract `blue` ; important et warning `coral` ; tip et question `apricot` ; note et success `ink`. L'icône et le titre restent en `ink` : l'aplat seul ne serait pas assez contrasté.
 

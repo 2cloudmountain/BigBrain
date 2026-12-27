@@ -28,12 +28,7 @@ model.Card _makeCard({
     back: back,
     flag: flag,
     suspended: suspended,
-    reviewState: ReviewState(
-      repetitions: 0,
-      intervalDays: 0,
-      easeFactor: 2.5,
-      dueAt: DateTime.utc(2026, 12, 21),
-    ),
+    reviewState: ReviewState(dueAt: DateTime.utc(2026, 12, 21)),
   );
 }
 

@@ -25,8 +25,8 @@ import 'data/services/backup/backup_files.dart';
 import 'data/services/database/app_database.dart';
 import 'data/services/files/generation_files.dart';
 import 'data/services/files/page_picker.dart';
+import 'domain/scheduling/fsrs_scheduler.dart';
 import 'domain/scheduling/scheduler.dart';
-import 'domain/scheduling/sm2_scheduler.dart';
 import 'domain/use_cases/course_generator.dart';
 
 /// Entry point: Dart always starts with the main function.
@@ -127,7 +127,7 @@ Future<void> main() async {
             const BackupFiles(getTemporaryDirectory),
           ),
         ),
-        Provider<Scheduler>.value(value: const Sm2Scheduler()),
+        Provider<Scheduler>.value(value: const FsrsScheduler()),
       ],
       child: const BigBrainApp(),
     ),

@@ -12,7 +12,7 @@ import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/domain/use_cases/course_generator.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -108,7 +108,7 @@ class TestApp {
           Provider<BackupRepository>.value(
             value: BackupRepository(db, backupFiles),
           ),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
         ],
         child: const BigBrainApp(),
       ),

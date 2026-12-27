@@ -12,7 +12,7 @@ import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
-import 'package:big_brain/domain/scheduling/sm2_scheduler.dart';
+import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/colored_header.dart';
 
@@ -59,7 +59,7 @@ void main() {
             Provider<SubjectRepository>.value(value: subjects),
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
-            Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            Provider<Scheduler>.value(value: const FsrsScheduler()),
             ...generationProviders(db),
           ],
           child: const BigBrainApp(),
@@ -136,7 +136,7 @@ void main() {
           Provider<SubjectRepository>.value(value: subjects),
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
           ...generationProviders(db),
         ],
         child: const BigBrainApp(),
@@ -187,7 +187,7 @@ void main() {
           Provider<SubjectRepository>.value(value: subjects),
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
           ...generationProviders(db),
         ],
         child: const BigBrainApp(),
@@ -273,7 +273,7 @@ void main() {
             Provider<SubjectRepository>.value(value: subjects),
             Provider<CourseRepository>.value(value: courses),
             Provider<CardRepository>.value(value: cards),
-            Provider<Scheduler>.value(value: const Sm2Scheduler()),
+            Provider<Scheduler>.value(value: const FsrsScheduler()),
             ...generationProviders(db),
           ],
           child: const BigBrainApp(),
@@ -361,7 +361,7 @@ void main() {
           Provider<SubjectRepository>.value(value: subjects),
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
           ...generationProviders(db),
         ],
         child: const BigBrainApp(),
@@ -426,7 +426,7 @@ void main() {
           Provider<SubjectRepository>.value(value: subjects),
           Provider<CourseRepository>.value(value: courses),
           Provider<CardRepository>.value(value: cards),
-          Provider<Scheduler>.value(value: const Sm2Scheduler()),
+          Provider<Scheduler>.value(value: const FsrsScheduler()),
           ...generationProviders(db),
         ],
         child: const BigBrainApp(),

@@ -6,6 +6,7 @@ import '../../../domain/models/ai_call.dart';
 import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/ai_request.dart';
 import '../../../domain/models/card_flag.dart';
+import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
 
 // Each class below describes one SQL table. Drift reads these classes and
@@ -77,17 +78,32 @@ class Cards extends Table {
 
   // --- Review state: only the CURRENT state, the history is in Reviews. ---
 
-  /// Number of successful reviews in a row (0 for a new card).
+  /// SM-2, the algorithm used before version 5 of the database, had the three
+  /// columns below. Nothing reads or changes them any more, except the backups:
+  /// they only keep the old progress.
   IntColumn get repetitions => integer().withDefault(const Constant(0))();
-
-  /// Days to wait before the next review.
   IntColumn get intervalDays => integer().withDefault(const Constant(0))();
-
-  /// SM-2 ease factor: the bigger, the faster the intervals grow.
   RealColumn get easeFactor => real().withDefault(const Constant(2.5))();
 
-  /// Date (UTC) from which the card must be reviewed again.
+  /// Date (UTC) from which the card must be reviewed again. Means nothing for
+  /// a new card.
   DateTimeColumn get dueAt => dateTime()();
+
+  // The columns below are the state of FSRS: see ReviewState.
+
+  TextColumn get phase =>
+      textEnum<CardPhase>().withDefault(Constant(CardPhase.newCard.name))();
+  IntColumn get step => integer().withDefault(const Constant(0))();
+
+  /// Days between the last review and the next one: ReviewState.intervalDays.
+  IntColumn get scheduledDays => integer().withDefault(const Constant(0))();
+
+  /// Both null for a new card, both filled afterwards.
+  RealColumn get stability => real().nullable()();
+  RealColumn get difficulty => real().nullable()();
+
+  /// Date (UTC) of the last answer given with FSRS.
+  DateTimeColumn get lastReviewedAt => dateTime().nullable()();
 }
 
 /// History: one row each time a card is reviewed. Never modified afterwards.
@@ -103,12 +119,15 @@ class Reviews extends Table {
   /// When the review happened (UTC).
   DateTimeColumn get reviewedAt => dateTime()();
 
-  /// SM-2 quality score of the grade chosen by the user (1, 3, 4 or 5;
-  /// see ReviewGrade.quality).
+  /// The grade chosen by the user (1, 3, 4 or 5; see ReviewGrade.quality).
   IntColumn get grade => integer()();
 
   IntColumn get intervalBeforeDays => integer()();
   IntColumn get intervalAfterDays => integer()();
+
+  /// Phase of the card before the answer; null for the reviews made with SM-2,
+  /// before version 5 of the database.
+  TextColumn get phaseBefore => textEnum<CardPhase>().nullable()();
 }
 
 /// One course being written by the AI, or already written.

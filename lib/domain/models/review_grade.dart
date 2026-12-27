@@ -1,7 +1,6 @@
 /// Answer chosen by the user after flipping a card during a review session.
 ///
-/// Each value holds its SM-2 quality score ([quality]), from 1 (forgotten) to
-/// 5 (effortless). French button labels belong to the UI (step 2.3), not here.
+/// French button labels belong to the UI, not here.
 enum ReviewGrade {
   /// Did not remember the answer (UI button: "À revoir").
   again(1),
@@ -17,6 +16,10 @@ enum ReviewGrade {
 
   const ReviewGrade(this.quality);
 
-  /// SM-2 quality score (q) used by the scheduler.
+  /// Number saved in the history and in the backups. It is the SM-2 score of
+  /// the first versions of the app, kept so that old rows stay readable.
   final int quality;
+
+  /// Number of this grade in the FSRS formulas: 1, 2, 3 or 4.
+  int get fsrsRating => index + 1;
 }
