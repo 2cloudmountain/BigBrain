@@ -41,12 +41,8 @@ class BrowseViewModel extends ChangeNotifier {
     _subscription = _cardRepository
         .watchCardsOfCourse(courseId)
         .listen(_onCards, onError: _onError);
-    _listenToTitle(
-      courseRepository
-          .getCourse(courseId)
-          .asStream()
-          .map((course) => course.title),
-    );
+    // A Stream, as for a subject: the course can be renamed meanwhile.
+    _listenToTitle(courseRepository.watchCourseTitle(courseId));
   }
 
   final CardRepository _cardRepository;

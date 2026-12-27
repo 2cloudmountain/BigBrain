@@ -1016,4 +1016,60 @@ void main() {
     final cards = await repository.watchCardsOfSubject(1).first;
     expect(cards.map((card) => card.front), ['b', 'c', 'd', 'a']);
   });
+
+  test('updateCardContent keeps the review state, history and the other '
+      'cards', () async {
+    await repository.addCards(courseId, drafts);
+    final before = await db.select(db.cards).get();
+    final cardId = before.first.id;
+    final reviewedAt = DateTime.utc(2026, 12, 1);
+    await repository.saveReview(
+      card: await repository.getCard(cardId),
+      newState: ReviewState(
+        repetitions: 2,
+        intervalDays: 6,
+        easeFactor: 2.3,
+        dueAt: DateTime.utc(2026, 12, 7),
+      ),
+      grade: ReviewGrade.good,
+      reviewedAt: reviewedAt,
+    );
+    await repository.setSuspended(cardId, true);
+    final reviewed = (await db.select(db.cards).get()).first;
+    final reviews = await db.select(db.reviews).get();
+
+    await repository.updateCardContent(
+      cardId,
+      const CardDraft(
+        type: CardType.understand,
+        context: '',
+        front: r'Neuf $x$',
+        back: 'Verso neuf',
+        flag: CardFlag.uncertain,
+      ),
+    );
+
+    final after = await db.select(db.cards).get();
+    // The whole row: any other column that changed would fail here.
+    expect(
+      after.first,
+      reviewed.copyWith(
+        type: CardType.understand,
+        context: '',
+        front: r'Neuf $x$',
+        back: 'Verso neuf',
+        flag: CardFlag.uncertain,
+      ),
+    );
+    expect(after.last, before.last);
+    expect(await db.select(db.reviews).get(), reviews);
+  });
+
+  test('getCard and updateCardContent throw if the card is gone', () async {
+    await expectLater(repository.getCard(99), throwsStateError);
+    await expectLater(
+      repository.updateCardContent(99, drafts.first),
+      throwsStateError,
+    );
+  });
 }

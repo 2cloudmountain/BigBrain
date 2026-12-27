@@ -264,6 +264,29 @@ class CardRepository {
     );
   }
 
+  /// One card. Throws a [StateError] if it does not exist.
+  Future<Card> getCard(int id) => (_db.select(
+    _db.cards,
+  )..where((c) => c.id.equals(id))).getSingle().then(_toCard);
+
+  /// Changes the text, type and flag of one card. Its review state and its
+  /// history stay the same.
+  ///
+  /// Throws a [StateError] if the card does not exist.
+  Future<void> updateCardContent(int cardId, CardDraft content) async {
+    final updatedRows =
+        await (_db.update(_db.cards)..where((c) => c.id.equals(cardId))).write(
+          CardsCompanion(
+            type: Value(content.type),
+            context: Value(content.context),
+            front: Value(content.front),
+            back: Value(content.back),
+            flag: Value(content.flag),
+          ),
+        );
+    if (updatedRows == 0) throw StateError('Card $cardId not found.');
+  }
+
   /// Suspends or reactivates one card without changing its review state.
   Future<void> setSuspended(int cardId, bool suspended) async {
     await (_db.update(_db.cards)..where((c) => c.id.equals(cardId))).write(

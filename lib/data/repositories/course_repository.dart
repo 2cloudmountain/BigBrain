@@ -42,6 +42,15 @@ class CourseRepository {
     );
   }
 
+  /// Title of one course, or null if it does not exist. Emits again when the
+  /// course is renamed.
+  Stream<String?> watchCourseTitle(int id) {
+    final query = _db.selectOnly(_db.courses)
+      ..addColumns([_db.courses.title])
+      ..where(_db.courses.id.equals(id));
+    return query.watchSingleOrNull().map((row) => row?.read(_db.courses.title));
+  }
+
   /// One course with its full content (for the reader of step 1.4).
   Future<Course> getCourse(int id) {
     return (_db.select(

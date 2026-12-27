@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Choices of [CardOptionsMenu].
-enum CardMenuAction { toggleSuspended, delete }
+enum CardMenuAction { edit, toggleSuspended, delete }
 
 /// Shared three-dot menu shown in the top-right corner of a [FlashCard].
 ///
@@ -11,6 +11,7 @@ class CardOptionsMenu extends StatelessWidget {
   const CardOptionsMenu({
     super.key,
     required this.isSuspended,
+    required this.onEdit,
     required this.onToggleSuspended,
     required this.onDelete,
     this.enabled = true,
@@ -19,6 +20,9 @@ class CardOptionsMenu extends StatelessWidget {
   /// Current suspension state of the card (switches between "Suspendre" and
   /// "Réactiver").
   final bool isSuspended;
+
+  /// Called when the user selects "Modifier".
+  final VoidCallback onEdit;
 
   /// Called when the user selects "Suspendre" or "Réactiver".
   final VoidCallback onToggleSuspended;
@@ -36,6 +40,8 @@ class CardOptionsMenu extends StatelessWidget {
       enabled: enabled,
       onSelected: (action) {
         switch (action) {
+          case CardMenuAction.edit:
+            onEdit();
           case CardMenuAction.toggleSuspended:
             onToggleSuspended();
           case CardMenuAction.delete:
@@ -43,6 +49,10 @@ class CardOptionsMenu extends StatelessWidget {
         }
       },
       itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: CardMenuAction.edit,
+          child: Text('Modifier'),
+        ),
         PopupMenuItem(
           value: CardMenuAction.toggleSuspended,
           child: Text(isSuspended ? 'Réactiver' : 'Suspendre'),

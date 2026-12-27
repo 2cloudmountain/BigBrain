@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../domain/models/card.dart' as model;
 import '../../domain/models/review_grade.dart';
 import '../../domain/scheduling/scheduler.dart';
 import '../../routing/router.dart';
@@ -103,6 +104,16 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final error = await _viewModel.undoLastAnswer();
     if (error != null) showMessage(messenger, error);
+  }
+
+  Future<void> _editCard(int cardId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final edited = await context.push<model.Card>(
+      Routes.editCard(cardId, subjectId: widget.subjectId),
+    );
+    if (edited == null) return;
+    if (mounted) _viewModel.applyEdit(edited);
+    showMessage(messenger, 'Fiche modifiée');
   }
 
   Future<void> _suspendCard() async {
@@ -230,6 +241,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
         menu: CardOptionsMenu(
           isSuspended: card.suspended,
           enabled: !_viewModel.isSaving,
+          onEdit: () => _editCard(card.id),
           onToggleSuspended: _suspendCard,
           onDelete: _deleteCard,
         ),

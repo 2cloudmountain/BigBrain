@@ -126,4 +126,25 @@ void main() {
     );
     await check;
   });
+
+  test('renameCourse changes the title and the first line, and is seen by '
+      'watchCourseTitle', () async {
+    final id = await repository.addCourse(
+      subjectId: algebra,
+      title: 'Ancien',
+      content: '# Ancien\n\nTexte',
+    );
+    final titles = expectLater(
+      repository.watchCourseTitle(id),
+      emitsInOrder(['Ancien', 'Neuf']),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    await repository.renameCourse(id, 'Neuf');
+
+    await titles;
+    final course = await repository.getCourse(id);
+    expect((course.title, course.content), ('Neuf', '# Neuf\n\nTexte'));
+    expect(await repository.watchCourseTitle(999).first, isNull);
+  });
 }

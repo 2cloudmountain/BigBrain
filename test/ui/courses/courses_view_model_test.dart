@@ -90,4 +90,32 @@ void main() {
     expect(viewModel.subjectName, isNull);
     viewModel.dispose();
   });
+
+  test(
+    'renameCourse trims, refuses an empty title and reports errors',
+    () async {
+      final viewModel = CoursesViewModel(algebra, courses, subjects);
+      await changeUntil(viewModel, () => !viewModel.isLoading);
+      final course = viewModel.courses.single;
+
+      expect(
+        await viewModel.renameCourse(course, '  '),
+        'Le titre ne peut pas être vide.',
+      );
+
+      final change = changeUntil(
+        viewModel,
+        () => viewModel.courses.single.title == 'Anneaux',
+      );
+      expect(await viewModel.renameCourse(course, ' Anneaux '), isNull);
+      await change;
+
+      await courses.deleteCourse(course.id);
+      expect(
+        await viewModel.renameCourse(course, 'Corps'),
+        'Impossible d’enregistrer le titre.',
+      );
+      viewModel.dispose();
+    },
+  );
 }

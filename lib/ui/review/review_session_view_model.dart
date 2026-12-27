@@ -288,6 +288,38 @@ class ReviewSessionViewModel extends ChangeNotifier {
     return null;
   }
 
+  /// Shows the new content of [edited], a card just saved by the card editor.
+  ///
+  /// Only the content is replaced, in the queue and in the last answer: the
+  /// review states, the order and the current step stay the same.
+  void applyEdit(model.Card edited) {
+    model.Card update(model.Card card) => card.id != edited.id
+        ? card
+        : card.copyWith(
+            type: edited.type,
+            context: edited.context,
+            front: edited.front,
+            back: edited.back,
+            flag: edited.flag,
+          );
+
+    final updated = _queue.map(update).toList();
+    _queue
+      ..clear()
+      ..addAll(updated);
+    final last = _lastAnswer;
+    if (last != null) {
+      _lastAnswer = (
+        card: update(last.card),
+        grade: last.grade,
+        reviewId: last.reviewId,
+        isFirstAnswer: last.isFirstAnswer,
+        isFirstFailure: last.isFirstFailure,
+      );
+    }
+    notifyListeners();
+  }
+
   /// Suspends the current card in the database and removes it from the queue.
   ///
   /// Does not count as an answer. Ignored while [isSaving] is true or when no
