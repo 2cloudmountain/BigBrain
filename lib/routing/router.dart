@@ -9,6 +9,7 @@ import '../ui/course_reader/course_reader_screen.dart';
 import '../ui/courses/courses_screen.dart';
 import '../ui/generation/generation_screen.dart';
 import '../ui/new_course/new_course_screen.dart';
+import '../ui/review/course_selection_screen.dart';
 import '../ui/review/review_session_screen.dart';
 import '../ui/settings/settings_screen.dart';
 import '../ui/subjects/subjects_screen.dart';
@@ -44,6 +45,15 @@ abstract final class Routes {
 
   /// Review session for one subject, e.g. /review/subjects/3.
   static String reviewSubject(int subjectId) => '$review/subjects/$subjectId';
+
+  /// Choice of several courses to review, e.g. /review/subjects/3/courses.
+  static String chooseCoursesToReview(int subjectId) =>
+      '${reviewSubject(subjectId)}/courses';
+
+  /// Review session for some courses of one subject, e.g.
+  /// /review/subjects/3/courses/7,9.
+  static String reviewCourses(int subjectId, List<int> courseIds) =>
+      '${chooseCoursesToReview(subjectId)}/${courseIds.join(',')}';
 }
 
 /// The app's router: it maps each path to a screen.
@@ -189,6 +199,30 @@ final GoRouter router = GoRouter(
         final id = int.tryParse(state.pathParameters['subjectId']!);
         if (id == null) return const NotFoundScreen();
         return ReviewSessionScreen(key: ValueKey(id), subjectId: id);
+      },
+    ),
+    GoRoute(
+      path: '${Routes.review}/subjects/:subjectId/courses',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['subjectId']!);
+        if (id == null) return const NotFoundScreen();
+        return CourseSelectionScreen(key: ValueKey(id), subjectId: id);
+      },
+    ),
+    GoRoute(
+      path: '${Routes.review}/subjects/:subjectId/courses/:courseIds',
+      builder: (context, state) {
+        final subjectId = int.tryParse(state.pathParameters['subjectId']!);
+        final list = state.pathParameters['courseIds']!;
+        final courseIds = list.split(',').map(int.tryParse).toList();
+        if (subjectId == null || courseIds.contains(null)) {
+          return const NotFoundScreen();
+        }
+        return ReviewSessionScreen(
+          key: ValueKey('$subjectId/$list'),
+          subjectId: subjectId,
+          courseIds: courseIds.nonNulls.toList(),
+        );
       },
     ),
   ],

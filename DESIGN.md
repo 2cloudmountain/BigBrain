@@ -169,9 +169,11 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Bande de matière** : pleine largeur, hauteur 92 (84 à partir de 6 matières), aplat de la matière. Nom `band` à gauche (marge 20), puis menu ou flèche de 48, puis tableau carré collé à droite. Aucun filet, aucun écart.
 
-**Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600 (`ExpandableSubjectBand`).
+**Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600 (`ExpandableSubjectBand`). Une ligne peut finir par un bouton d'icône de 48 pour une seconde action (« Réviser ce cours »), séparé du texte de 8.
 
 **Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes. Une icône au début est centrée dans une colonne de 40, comme les cercles d'état. Si la ligne ouvre un autre écran, elle finit par un chevron, ou par le menu « Options » si elle en a un (`ReadingRow`).
+
+**Ligne à cocher** : ligne de lecture avec une case au début, pour choisir plusieurs éléments. Case carrée à angles droits, contour `ink` de 2 ; cochée : fond `ink`, coche `paper`. Toute la ligne se touche (`CheckRow`).
 
 **Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. Si un mot ne tient pas à côté du cercle (grande police), le cercle et la flèche passent au-dessus et le texte prend toute la largeur. C'est aussi l'indicateur de chargement de toute l'app.
 

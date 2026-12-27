@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/models/card.dart';
 import '../../domain/models/card_draft.dart';
+import '../../domain/models/review_counts.dart';
 import '../../domain/models/review_grade.dart';
 import '../../domain/models/review_state.dart';
 import '../../domain/text/french_order.dart';
@@ -104,13 +105,15 @@ class CardRepository {
   /// any review SM-2 always sets `intervalDays >= 1`), and `dueAt < before`.
   ///
   /// When [subjectId] is provided, only cards belonging to courses of that
-  /// subject are returned.
+  /// subject are returned. When [courseIds] is provided, only cards of those
+  /// courses are returned; ids of deleted courses are ignored.
   Future<List<Card>> getDueCards({
     int? subjectId,
+    List<int>? courseIds,
     required DateTime before,
   }) async {
     final beforeUtc = before.toUtc();
-    if (subjectId == null) {
+    if (subjectId == null && courseIds == null) {
       final query = _db.select(_db.cards)
         ..where((c) => _isDueCard(c, beforeUtc))
         ..orderBy([
@@ -123,8 +126,7 @@ class CardRepository {
 
     final query = _db.select(_db.cards).join([_courseOfCard()])
       ..where(
-        _isDueCard(_db.cards, beforeUtc) &
-            _db.courses.subjectId.equals(subjectId),
+        _isDueCard(_db.cards, beforeUtc) & _isInReview(subjectId, courseIds),
       )
       ..orderBy([
         OrderingTerm.asc(_db.cards.dueAt),
@@ -141,17 +143,18 @@ class CardRepository {
   /// "again"), SM-2 produces an interval of at least 1 day, so this condition
   /// matches cards never reviewed before.
   ///
+  /// [subjectId] and [courseIds] filter the cards as in [getDueCards].
+  ///
   /// Returns an empty list if [limit] is 0 or negative.
-  Future<List<Card>> getNewCards({int? subjectId, required int limit}) async {
+  Future<List<Card>> getNewCards({
+    int? subjectId,
+    List<int>? courseIds,
+    required int limit,
+  }) async {
     if (limit <= 0) return const [];
 
-    var predicate = _isNewCard(_db.cards);
-    if (subjectId != null) {
-      predicate = predicate & _db.courses.subjectId.equals(subjectId);
-    }
-
     final query = _db.select(_db.cards).join([_courseOfCard()])
-      ..where(predicate)
+      ..where(_isNewCard(_db.cards) & _isInReview(subjectId, courseIds))
       ..orderBy([OrderingTerm.asc(_db.cards.id)])
       ..limit(limit);
     final rows = await query.get();
@@ -221,6 +224,44 @@ class CardRepository {
           final remainingQuota = math.max(0, newCardsPerDay - introduced);
           return due + math.min(availableNew, remainingQuota);
         });
+  }
+
+  /// Watches what each course of [subjectId] has to review today, with the
+  /// same conditions as [getDueCards], [getNewCards] and
+  /// [countNewCardsReviewedBetween].
+  Stream<SubjectReviewCounts> watchSubjectReviewCounts({
+    required int subjectId,
+    required DateTime startOfToday,
+    required DateTime endOfToday,
+  }) {
+    final endUtc = endOfToday.toUtc();
+    final courseId = _db.cards.courseId;
+    final due = _db.cards.id.count(filter: _isDueCard(_db.cards, endUtc));
+    final newCards = _db.cards.id.count(filter: _isNewCard(_db.cards));
+    final introducedToday = subqueryExpression<int>(
+      _db.selectOnly(_db.reviews)
+        ..addColumns([_db.reviews.id.count()])
+        ..where(_isNewCardReview(_db.reviews, startOfToday.toUtc(), endUtc)),
+    );
+    final query = _db.selectOnly(_db.cards).join([_courseOfCard()])
+      ..addColumns([courseId, due, newCards, introducedToday])
+      ..where(_db.courses.subjectId.equals(subjectId))
+      ..groupBy([courseId]);
+    return query.watch().map(
+      (rows) => SubjectReviewCounts(
+        byCourse: {
+          for (final row in rows)
+            row.read(courseId)!: (
+              due: row.read(due) ?? 0,
+              newCards: row.read(newCards) ?? 0,
+            ),
+        },
+        // No row means no card at all: the limit does not matter.
+        newCardsIntroducedToday: rows.isEmpty
+            ? 0
+            : rows.first.read(introducedToday) ?? 0,
+      ),
+    );
   }
 
   /// Suspends or reactivates one card without changing its review state.
@@ -324,6 +365,14 @@ class CardRepository {
     return c.suspended.equals(false) &
         c.intervalDays.isBiggerThanValue(0) &
         c.dueAt.isSmallerThanValue(beforeUtc);
+  }
+
+  /// Filter of a review session. The query must be joined to the courses.
+  Expression<bool> _isInReview(int? subjectId, List<int>? courseIds) {
+    return Expression.and([
+      if (subjectId != null) _db.courses.subjectId.equals(subjectId),
+      if (courseIds != null) _db.cards.courseId.isIn(courseIds),
+    ], ifEmpty: const Constant(true));
   }
 
   static Expression<bool> _isNewCard($CardsTable c) {

@@ -38,9 +38,17 @@ class _ControllableCardRepository extends CardRepository {
   int deleteCalls = 0;
 
   @override
-  Future<List<Card>> getDueCards({int? subjectId, required DateTime before}) {
+  Future<List<Card>> getDueCards({
+    int? subjectId,
+    List<int>? courseIds,
+    required DateTime before,
+  }) {
     if (failLoad) throw Exception('Simulated load failure');
-    return super.getDueCards(subjectId: subjectId, before: before);
+    return super.getDueCards(
+      subjectId: subjectId,
+      courseIds: courseIds,
+      before: before,
+    );
   }
 
   @override

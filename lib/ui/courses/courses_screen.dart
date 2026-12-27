@@ -18,7 +18,7 @@ import '../core/snack_bars.dart';
 import 'courses_view_model.dart';
 
 /// Choices of the menu of a course.
-enum _CourseAction { delete }
+enum _CourseAction { review, delete }
 
 /// Courses of one subject (opened by tapping a subject).
 ///
@@ -199,11 +199,15 @@ class _CoursesScreenState extends State<CoursesScreen> {
       icon: const Icon(Icons.more_vert),
       onSelected: (action) {
         switch (action) {
+          case _CourseAction.review:
+            // push: closing the session returns to this list.
+            context.push(Routes.reviewCourses(widget.subjectId, [course.id]));
           case _CourseAction.delete:
             _deleteCourse(course);
         }
       },
       itemBuilder: (context) => const [
+        PopupMenuItem(value: _CourseAction.review, child: Text('Réviser')),
         PopupMenuItem(value: _CourseAction.delete, child: Text('Supprimer')),
       ],
     );

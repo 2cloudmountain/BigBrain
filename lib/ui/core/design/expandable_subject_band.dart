@@ -13,11 +13,15 @@ class BandChoice {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.action,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+
+  /// Icon button at the end of the row, for a second action.
+  final Widget? action;
 }
 
 /// Subject band that unfolds vertically on tap to reveal its choices on the
@@ -214,29 +218,42 @@ class _UnfoldedChoiceRow extends StatelessWidget {
           top: BorderSide(color: dividerColor, width: AppSizes.hairline),
         ),
       ),
-      child: InkWell(
-        onTap: choice.onTap,
-        borderRadius: BorderRadius.zero,
-        overlayColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.pressed)) {
-            return AppColors.onFlat.withValues(alpha: 0.08);
-          }
-          return Colors.transparent;
-        }),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: minHeight),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSizes.pageMargin,
-              vertical: AppSizes.spaceM,
-            ),
-            child: Row(
-              children: [
-                Icon(choice.icon, size: iconSize, color: AppColors.onFlat),
-                const SizedBox(width: AppSizes.spaceM),
-                Expanded(child: Text(choice.label, style: textStyle)),
-              ],
-            ),
+      child: Row(
+        children: [
+          Expanded(child: _buildLabel(textStyle)),
+          if (choice.action != null) ...[
+            const SizedBox(width: AppSizes.spaceS),
+            choice.action!,
+            const SizedBox(width: AppSizes.spaceS),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLabel(TextStyle textStyle) {
+    return InkWell(
+      onTap: choice.onTap,
+      borderRadius: BorderRadius.zero,
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.pressed)) {
+          return AppColors.onFlat.withValues(alpha: 0.08);
+        }
+        return Colors.transparent;
+      }),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.pageMargin,
+            vertical: AppSizes.spaceM,
+          ),
+          child: Row(
+            children: [
+              Icon(choice.icon, size: iconSize, color: AppColors.onFlat),
+              const SizedBox(width: AppSizes.spaceM),
+              Expanded(child: Text(choice.label, style: textStyle)),
+            ],
           ),
         ),
       ),
