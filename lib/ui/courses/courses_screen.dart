@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
-import '../../domain/models/course.dart';
+import '../../domain/models/course_summary.dart';
 import '../../routing/router.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
@@ -182,7 +182,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
     );
   }
 
-  Widget _buildCourseRow(Course course) {
+  Widget _buildCourseRow(CourseSummary course) {
     return ReadingRow(
       title: course.title,
       trailing: _buildOptionsMenu(course),
@@ -193,7 +193,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
     );
   }
 
-  Widget _buildOptionsMenu(Course course) {
+  Widget _buildOptionsMenu(CourseSummary course) {
     return PopupMenuButton<_CourseAction>(
       tooltip: 'Options',
       icon: const Icon(Icons.more_vert),
@@ -210,7 +210,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
   }
 
   /// Asks for confirmation, then deletes.
-  Future<void> _deleteCourse(Course course) async {
+  Future<void> _deleteCourse(CourseSummary course) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

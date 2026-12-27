@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
-import 'package:big_brain/domain/models/course.dart';
+import 'package:big_brain/domain/models/course_summary.dart';
 import 'package:big_brain/domain/models/subject.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/cards/cards_screen.dart';
@@ -23,7 +23,7 @@ import '../../helpers/test_app.dart';
 void main() {
   testWidgets('loading and error states follow DESIGN.md', (tester) async {
     final subjectsController = StreamController<List<Subject>>();
-    final coursesController = StreamController<List<Course>>();
+    final coursesController = StreamController<List<CourseSummary>>();
     addTearDown(subjectsController.close);
     addTearDown(coursesController.close);
 
@@ -165,10 +165,10 @@ class _FakeSubjectRepo implements SubjectRepository {
 class _FakeCourseRepo implements CourseRepository {
   _FakeCourseRepo(this._stream);
 
-  final Stream<List<Course>> _stream;
+  final Stream<List<CourseSummary>> _stream;
 
   @override
-  Stream<List<Course>> watchAllCourses() => _stream;
+  Stream<List<CourseSummary>> watchAllCourses() => _stream;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

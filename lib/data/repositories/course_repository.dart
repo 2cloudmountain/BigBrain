@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/generation/ai_answers.dart';
 import '../../domain/models/course.dart';
+import '../../domain/models/course_summary.dart';
 import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
 
@@ -12,16 +13,33 @@ class CourseRepository {
 
   final AppDatabase _db;
 
-  /// All courses of every subject, sorted by title. Emits a new list each
-  /// time the courses table changes.
-  Stream<List<Course>> watchAllCourses() {
-    return _db.select(_db.courses).watch().map(_toSortedCourses);
-  }
+  /// All courses of every subject, sorted by title, without their text. Emits
+  /// a new list each time the courses table changes.
+  Stream<List<CourseSummary>> watchAllCourses() => _watchSummaries();
 
-  /// Courses of one subject, sorted by title. Emits a new list each time
-  /// the courses table changes.
-  Stream<List<Course>> watchCoursesOfSubject(int subjectId) {
-    return _db.watchCoursesOfSubject(subjectId).map(_toSortedCourses);
+  /// Courses of one subject, sorted by title, without their text. Emits a new
+  /// list each time the courses table changes.
+  Stream<List<CourseSummary>> watchCoursesOfSubject(int subjectId) =>
+      _watchSummaries(subjectId: subjectId);
+
+  /// selectOnly reads only the columns named here: the text of the courses
+  /// stays in the database.
+  Stream<List<CourseSummary>> _watchSummaries({int? subjectId}) {
+    final courses = _db.courses;
+    final query = _db.selectOnly(courses)
+      ..addColumns([courses.id, courses.subjectId, courses.title]);
+    if (subjectId != null) query.where(courses.subjectId.equals(subjectId));
+    return query.watch().map(
+      // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
+      (rows) => [
+        for (final row in rows)
+          CourseSummary(
+            id: row.read(courses.id)!,
+            subjectId: row.read(courses.subjectId)!,
+            title: row.read(courses.title)!,
+          ),
+      ]..sort((a, b) => compareFrench(a.title, b.title)),
+    );
   }
 
   /// One course with its full content (for the reader of step 1.4).
@@ -64,12 +82,6 @@ class CourseRepository {
   /// Deletes a course. Its cards and reviews are deleted too (cascade).
   Future<void> deleteCourse(int id) async {
     await (_db.delete(_db.courses)..where((c) => c.id.equals(id))).go();
-  }
-
-  /// Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
-  static List<Course> _toSortedCourses(List<CourseRow> rows) {
-    return rows.map(_toCourse).toList()
-      ..sort((a, b) => compareFrench(a.title, b.title));
   }
 
   static Course _toCourse(CourseRow row) {

@@ -49,7 +49,7 @@ class _BackupRowsState extends State<BackupRows> {
         context: context,
         builder: (context) => _ConfirmImportDialog(backup),
       );
-      if (confirmed != true) return;
+      if (confirmed != true) return _viewModel.forgetChosen();
       error = await _viewModel.restore();
     }
     showMessage(messenger, error ?? 'Sauvegarde importée.');

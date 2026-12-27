@@ -528,22 +528,43 @@ class _PageRow extends StatelessWidget {
   }
 }
 
-class _Thumbnail extends StatelessWidget {
+class _Thumbnail extends StatefulWidget {
   const _Thumbnail(this.file);
 
   final AiFile file;
 
   @override
+  State<_Thumbnail> createState() => _ThumbnailState();
+}
+
+class _ThumbnailState extends State<_Thumbnail> {
+  ImageProvider? _image;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width =
+        AppSizes.thumbnailWidth * MediaQuery.devicePixelRatioOf(context);
+    _image?.evict();
+    // Decoded small: a full page would take 14 MB of memory.
+    _image = ResizeImage(MemoryImage(widget.file.bytes), width: width.round());
+  }
+
+  @override
+  void dispose() {
+    // Flutter keeps the images already shown, and with them the whole photo.
+    // The page is removed or the screen closed: no longer needed.
+    _image?.evict();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Image.memory(
-      file.bytes,
+    return Image(
+      image: _image!,
       width: AppSizes.thumbnailWidth,
       height: AppSizes.thumbnailHeight,
       fit: BoxFit.cover,
-      // Decoded small: a full page would take 14 MB of memory.
-      cacheWidth:
-          (AppSizes.thumbnailWidth * MediaQuery.devicePixelRatioOf(context))
-              .round(),
       // "Page 1" next to it is enough for a screen reader.
       excludeFromSemantics: true,
     );

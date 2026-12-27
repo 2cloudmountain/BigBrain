@@ -42,8 +42,15 @@ class BackupViewModel extends ChangeNotifier {
 
   /// Replaces all the data by [chosen]. Returns null if it worked, otherwise
   /// the message to show.
-  Future<String?> restore() =>
-      _run(BackupTask.importing, () => _repository.restore(_chosen!));
+  Future<String?> restore() {
+    final backup = _chosen!;
+    forgetChosen();
+    return _run(BackupTask.importing, () => _repository.restore(backup));
+  }
+
+  /// To call when the user gives up. The settings screen stays alive behind
+  /// the other tabs: it would keep the whole backup in memory.
+  void forgetChosen() => _chosen = null;
 
   Future<String?> _run(BackupTask task, Future<void> Function() action) async {
     if (_task != null) return null;

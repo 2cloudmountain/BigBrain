@@ -124,6 +124,25 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('photos leave the image cache with their page', (tester) async {
+    final cache = PaintingBinding.instance.imageCache..clear();
+    final app = TestApp();
+    await app.subjects.addSubject('Algèbre');
+    app.picker.photos = [testPhoto(1), testPhoto(2)];
+    await openNewCourse(tester, app);
+    await tester.tap(find.text('Galerie'));
+    await tester.pumpAndSettle();
+    int cached() => cache.currentSize + cache.pendingImageCount;
+    expect(cached(), 2);
+
+    await tester.tap(find.byTooltip('Retirer la page 1'));
+    await tester.pumpAndSettle();
+    expect(cached(), 1);
+
+    await app.close(tester);
+    expect(cached(), 0);
+  });
+
   testWidgets('without any subject, the field says what to do', (tester) async {
     final app = TestApp();
     await app.open(tester, Routes.newCourse);

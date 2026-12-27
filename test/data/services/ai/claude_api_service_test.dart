@@ -54,6 +54,10 @@ void main() {
       expect(sent.single.method, 'POST');
       expect('${sent.single.url}', 'https://api.anthropic.com/v1/messages');
       expect(sent.single.headers['x-api-key'], testKey);
+      expect(
+        sent.single.headers['content-type'],
+        'application/json; charset=utf-8',
+      );
       expect(sent.single.headers['anthropic-version'], '2026-10-21');
       expect(
         sent.single.headers['anthropic-beta'],

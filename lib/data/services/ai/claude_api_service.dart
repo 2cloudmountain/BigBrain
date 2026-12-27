@@ -100,18 +100,20 @@ class ClaudeApiService implements AiService {
     final key = await _readKey();
     if (key == null) throw const AiException(AiErrorKind.missingKey);
     if (!isWellFormedKey(key)) throw const AiException(AiErrorKind.invalidKey);
-    final encoded = jsonEncode(body);
+    // Straight to bytes, without making a String first: with a large PDF, that
+    // String would be one more copy of the whole file in memory.
+    final encoded = JsonUtf8Encoder().convert(body);
 
     for (var attempt = 0; ; attempt++) {
       // A request can only be sent once: a new one for each attempt.
       final request = http.Request('POST', _url)
         ..headers.addAll({
-          'content-type': 'application/json',
+          'content-type': 'application/json; charset=utf-8',
           'x-api-key': key,
           'anthropic-version': '2026-10-21',
           'anthropic-beta': ?beta,
         })
-        ..body = encoded;
+        ..bodyBytes = encoded;
       final response = await _client.send(request).timeout(_startTimeout);
       if (response.statusCode == 200) return response;
 

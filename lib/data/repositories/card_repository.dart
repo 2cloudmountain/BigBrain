@@ -38,25 +38,39 @@ class CardRepository {
   /// Cards of all courses of one subject, sorted by course title then by
   /// card id. Suspended cards are included (used by Browse mode).
   Stream<List<Card>> watchCardsOfSubject(int subjectId) {
-    final query = _db.select(_db.cards).join([
-      innerJoin(_db.courses, _db.courses.id.equalsExp(_db.cards.courseId)),
-    ])..where(_db.courses.subjectId.equals(subjectId));
+    final query = _db.select(_db.cards).join([_courseOfCard()])
+      ..addColumns([_db.courses.title])
+      ..where(_db.courses.subjectId.equals(subjectId));
     return query.watch().map((rows) {
-      // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
-      final sorted = [
+      final entries = [
         for (final row in rows)
           (
-            title: row.readTable(_db.courses).title,
+            title: row.read(_db.courses.title)!,
             card: _toCard(row.readTable(_db.cards)),
           ),
       ];
-      sorted.sort((a, b) {
-        final byTitle = compareFrench(a.title, b.title);
+      // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
+      // Comparing titles is slow and many cards share the same one: each title
+      // is ranked once, then the cards only compare numbers.
+      final titles = {for (final entry in entries) entry.title}.toList()
+        ..sort(compareFrench);
+      final rankOf = {for (final (rank, title) in titles.indexed) title: rank};
+      entries.sort((a, b) {
+        final byTitle = rankOf[a.title]!.compareTo(rankOf[b.title]!);
         return byTitle != 0 ? byTitle : a.card.id.compareTo(b.card.id);
       });
-      return [for (final entry in sorted) entry.card];
+      return [for (final entry in entries) entry.card];
     });
   }
+
+  /// Links each card to its course, to filter by subject. useColumns: false
+  /// because the course itself is not needed: without it, its whole text would
+  /// be read again with every card.
+  Join _courseOfCard() => innerJoin(
+    _db.courses,
+    _db.courses.id.equalsExp(_db.cards.courseId),
+    useColumns: false,
+  );
 
   /// Saves new cards for a course. They are due right away: a new card
   /// is shown at the next review session.
@@ -107,21 +121,15 @@ class CardRepository {
       return rows.map(_toCard).toList();
     }
 
-    final query =
-        _db.select(_db.cards).join([
-            innerJoin(
-              _db.courses,
-              _db.courses.id.equalsExp(_db.cards.courseId),
-            ),
-          ])
-          ..where(
-            _isDueCard(_db.cards, beforeUtc) &
-                _db.courses.subjectId.equals(subjectId),
-          )
-          ..orderBy([
-            OrderingTerm.asc(_db.cards.dueAt),
-            OrderingTerm.asc(_db.cards.id),
-          ]);
+    final query = _db.select(_db.cards).join([_courseOfCard()])
+      ..where(
+        _isDueCard(_db.cards, beforeUtc) &
+            _db.courses.subjectId.equals(subjectId),
+      )
+      ..orderBy([
+        OrderingTerm.asc(_db.cards.dueAt),
+        OrderingTerm.asc(_db.cards.id),
+      ]);
     final rows = await query.get();
     return rows.map((row) => _toCard(row.readTable(_db.cards))).toList();
   }
@@ -142,16 +150,10 @@ class CardRepository {
       predicate = predicate & _db.courses.subjectId.equals(subjectId);
     }
 
-    final query =
-        _db.select(_db.cards).join([
-            innerJoin(
-              _db.courses,
-              _db.courses.id.equalsExp(_db.cards.courseId),
-            ),
-          ])
-          ..where(predicate)
-          ..orderBy([OrderingTerm.asc(_db.cards.id)])
-          ..limit(limit);
+    final query = _db.select(_db.cards).join([_courseOfCard()])
+      ..where(predicate)
+      ..orderBy([OrderingTerm.asc(_db.cards.id)])
+      ..limit(limit);
     final rows = await query.get();
     return rows.map((row) => _toCard(row.readTable(_db.cards))).toList();
   }

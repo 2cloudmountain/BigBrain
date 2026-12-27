@@ -81,11 +81,4 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
-
-  /// In no particular order: CourseRepository sorts them by title.
-  Stream<List<CourseRow>> watchCoursesOfSubject(int subjectId) {
-    return (select(
-      courses,
-    )..where((c) => c.subjectId.equals(subjectId))).watch();
-  }
 }

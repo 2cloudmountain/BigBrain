@@ -77,30 +77,6 @@ void main() {
     expect(card.easeFactor, 2.5);
   });
 
-  test('watchCoursesOfSubject lists only that subject', () async {
-    final analysis = await addSubject('Analyse');
-    final algebra = await addSubject('Algèbre');
-    await addCourse(analysis, 'Suites');
-    await addCourse(analysis, 'Limites');
-    await addCourse(algebra, 'Groupes');
-
-    final courses = await db.watchCoursesOfSubject(analysis).first;
-
-    expect(courses.map((c) => c.title), unorderedEquals(['Limites', 'Suites']));
-  });
-
-  test('watchCoursesOfSubject emits again when a course is added', () async {
-    final analysis = await addSubject('Analyse');
-
-    // expectLater checks the successive lists sent by the Stream.
-    final check = expectLater(
-      db.watchCoursesOfSubject(analysis).map((list) => list.length),
-      emitsInOrder([0, 1]),
-    );
-    await addCourse(analysis, 'Suites');
-    await check;
-  });
-
   test('deleting a subject deletes its courses, cards and reviews', () async {
     final analysis = await addSubject('Analyse');
     final algebra = await addSubject('Algèbre');

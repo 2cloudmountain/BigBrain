@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
-import '../../domain/models/course.dart';
+import '../../domain/models/course_summary.dart';
 import '../../domain/models/subject.dart';
 
 /// ViewModel of the Cards tab: lists every subject and its courses so the
@@ -34,10 +34,10 @@ class CardsViewModel extends ChangeNotifier {
   final CourseRepository _courseRepository;
 
   late final StreamSubscription<List<Subject>> _subjectsSubscription;
-  late final StreamSubscription<List<Course>> _coursesSubscription;
+  late final StreamSubscription<List<CourseSummary>> _coursesSubscription;
 
   List<Subject> _subjects = const [];
-  Map<int, List<Course>> _coursesBySubject = const {};
+  Map<int, List<CourseSummary>> _coursesBySubject = const {};
   bool _subjectsLoaded = false;
   bool _coursesLoaded = false;
 
@@ -49,7 +49,7 @@ class CardsViewModel extends ChangeNotifier {
   List<Subject> get subjects => _subjects;
 
   /// Courses of [subjectId], sorted by title (empty list if none).
-  List<Course> coursesOf(int subjectId) =>
+  List<CourseSummary> coursesOf(int subjectId) =>
       _coursesBySubject[subjectId] ?? const [];
 
   /// True until both initial lists have arrived (or an error happened).
@@ -65,8 +65,8 @@ class CardsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _onCourses(List<Course> courses) {
-    final grouped = <int, List<Course>>{};
+  void _onCourses(List<CourseSummary> courses) {
+    final grouped = <int, List<CourseSummary>>{};
     for (final course in courses) {
       // putIfAbsent creates the list on the first course of this subject.
       grouped.putIfAbsent(course.subjectId, () => []).add(course);

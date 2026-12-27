@@ -988,4 +988,32 @@ void main() {
     final after = (await repository.watchCardsOfCourse(courseId).first).single;
     expect(after.reviewState, card.reviewState);
   });
+
+  test('cards of a subject: courses in French order, cards of courses with '
+      'the same title in order of id', () async {
+    Future<int> addCourse(String title) => db
+        .into(db.courses)
+        .insert(
+          CoursesCompanion.insert(
+            subjectId: 1,
+            title: title,
+            content: 'Texte',
+            createdAt: DateTime.utc(2026, 11, 28),
+          ),
+        );
+    Future<void> addCard(int course, String front) => repository.addCards(
+      course,
+      [CardDraft(type: CardType.memorize, context: '', front: front, back: '')],
+    );
+    final ten = await addCourse('Chapitre 10');
+    final two = await addCourse('Chapitre 2');
+    final sameTitle = await addCourse('Chapitre 2');
+    await addCard(ten, 'a');
+    await addCard(two, 'b');
+    await addCard(sameTitle, 'c');
+    await addCard(two, 'd');
+
+    final cards = await repository.watchCardsOfSubject(1).first;
+    expect(cards.map((card) => card.front), ['b', 'c', 'd', 'a']);
+  });
 }

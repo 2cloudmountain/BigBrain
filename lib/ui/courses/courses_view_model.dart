@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
-import '../../domain/models/course.dart';
+import '../../domain/models/course_summary.dart';
 import '../../domain/models/subject.dart';
 
 /// ViewModel of the screen showing the courses of one subject.
@@ -33,17 +33,17 @@ class CoursesViewModel extends ChangeNotifier {
   final SubjectRepository _subjectRepository;
 
   /// The link to the Stream of courses. Kept so that dispose can cancel it.
-  late final StreamSubscription<List<Course>> _subscription;
+  late final StreamSubscription<List<CourseSummary>> _subscription;
 
   // The state. Private: only this class can change it.
-  List<Course> _courses = const [];
+  List<CourseSummary> _courses = const [];
   bool _isLoading = true;
   Object? _error;
   String? _subjectName;
   bool _isDisposed = false;
 
   /// The courses of the subject, sorted by title.
-  List<Course> get courses => _courses;
+  List<CourseSummary> get courses => _courses;
 
   /// True until the first list has arrived.
   bool get isLoading => _isLoading;
@@ -56,7 +56,7 @@ class CoursesViewModel extends ChangeNotifier {
 
   /// Called by the Stream each time the courses table changes, with the new
   /// list. Clears a previous error: if a list arrives, everything is fine.
-  void _onCourses(List<Course> courses) {
+  void _onCourses(List<CourseSummary> courses) {
     _courses = courses;
     _isLoading = false;
     _error = null;
@@ -95,7 +95,7 @@ class CoursesViewModel extends ChangeNotifier {
   /// The screen asks for confirmation BEFORE calling this method.
   /// Returns null if it worked, otherwise the message to show. The Stream then
   /// brings the list without this course.
-  Future<String?> deleteCourse(Course course) async {
+  Future<String?> deleteCourse(CourseSummary course) async {
     try {
       await _courseRepository.deleteCourse(course.id);
       return null;
