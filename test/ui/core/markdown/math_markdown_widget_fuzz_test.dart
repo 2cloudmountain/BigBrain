@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:big_brain/ui/core/markdown/callout_builder.dart';
 import 'package:big_brain/ui/core/markdown/math_builder.dart';
 import 'package:big_brain/ui/core/markdown/math_markdown.dart';
 import 'package:big_brain/ui/core/theme.dart';
@@ -21,6 +22,8 @@ const _widgetFragments = <String>[
   '> [!info] Définition \$x \\in G\$\n> Corps avec **gras** et _italique_.',
   '> [!tip]\n> Encadré sans titre.\n>\n> \$\$\n> f(x) = x^2\n> \$\$',
   '> [!unknown] Type inconnu 🔥\n> Ligne 1\n>\n> Ligne 2',
+  '> [!success]- Réponses \$x\$\n> Caché :\n>\n> \$\$\n> \\frac{1}\n> \$\$',
+  '> [!tip]+ Ouvert\n> > [!question]-\n> > Fermé dedans \$a + b\$',
   '> [!warning] **Titre gras** \$\\frac{1}\$',
   '> [!note] ***\n> Titre uniquement en étoiles',
   '> Citation simple\n> deuxième ligne.',
@@ -85,6 +88,8 @@ const _rawTokens = <String>[
   '> ',
   '[!info] ',
   '[!bad] ',
+  '[!info]- ',
+  '[!tip]+ ',
   '{',
   '}',
   '*',
@@ -124,7 +129,7 @@ String _buildInvalidLatexDoc(Random rng) {
   for (var i = 0; i < count; i++) {
     final tex =
         _invalidLatexPayloads[rng.nextInt(_invalidLatexPayloads.length)];
-    switch (rng.nextInt(5)) {
+    switch (rng.nextInt(6)) {
       case 0:
         parts.add('Avant \$$tex\$ après.');
       case 1:
@@ -133,6 +138,8 @@ String _buildInvalidLatexDoc(Random rng) {
         parts.add('\$\$\n$tex\n\$\$');
       case 3:
         parts.add('> [!warning] Titre \$$tex\$\n> Corps \$$tex\$');
+      case 5:
+        parts.add('> [!warning]- Titre \$$tex\$\n> Corps \$$tex\$');
       case 4:
         parts.add('| Col 1 | Col 2 |\n|---|---|\n| \$$tex\$ | texte |');
     }
@@ -201,6 +208,19 @@ Future<int> _pumpAndCheck(
         home: Scaffold(body: SingleChildScrollView(child: MathMarkdown(data))),
       ),
     );
+    // The body of a closed callout is only drawn once opened: open them all,
+    // then close them. The screen may be too short to touch them, and a
+    // callout inside another one appears in the next round.
+    for (var round = 0; round < 3; round++) {
+      final titles = find.descendant(
+        of: find.byType(Callout),
+        matching: find.byType(InkWell),
+      );
+      for (final title in tester.widgetList<InkWell>(titles).toList()) {
+        title.onTap!();
+      }
+      await tester.pumpAndSettle();
+    }
     final pending = tester.takeException();
     if (pending != null) {
       final details = FlutterErrorDetails(exception: pending);

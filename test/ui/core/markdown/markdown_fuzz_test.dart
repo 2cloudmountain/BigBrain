@@ -169,6 +169,11 @@ void _validateCustomNodes(List<md.Node> nodes, {required String reason}) {
         reason: 'Empty callout title ($reason)',
       );
       expect(body, isNotNull, reason: 'Missing callout body ($reason)');
+      expect(
+        ['', '+', '-'],
+        contains(node.attributes[calloutFoldAttribute]),
+        reason: 'Invalid callout fold ($reason)',
+      );
     } else if (node.tag == mathTag) {
       final display = node.attributes[displayAttribute];
       expect(
@@ -216,6 +221,8 @@ const _randomTokens = <String>[
   ']',
   '[!info]',
   '[!unknown]',
+  '[!info]-',
+  '[!tip]+',
   '{',
   '}',
   r'\{',
@@ -276,6 +283,9 @@ const _calloutTypes = [
   'ALERT',
 ];
 
+/// What can follow the ] of a callout: the folding signs, and near misses.
+const _foldSigns = ['', '', '-', '+', '--', '+-', ' -'];
+
 const _trickyFragments = <String>[
   r'$x^2 + 1$',
   r'$a \$ b$',
@@ -293,6 +303,8 @@ const _trickyFragments = <String>[
   '> [!info] Définition : \$x \\in G\$\n> Corps avec **gras** et \$y\$.',
   '> [!tip]\n> Sans titre, avec formule :\n>\n> \$\$\n> f(x) = x^2\n> \$\$',
   '> [!unknown] Type inconnu 🔥\n> Ligne 1\n>\n> Ligne 2',
+  '> [!success]- Réponses \$x\$\n> Caché avec **gras**.',
+  '> [!question]+\n> Ouvert, sans titre.\n> > [!tip]- Fermé dedans\n> > \$y\$',
   '> [!WARNING] **Titre déjà en gras** \$a \\neq b\$',
   '> Citation normale\n> sur deux lignes',
   '> > Citation imbriquée\n> > [!note] Encadré imbriqué\n> > \$x + 1\$',
@@ -319,6 +331,8 @@ const _balancedFragments = <String>[
   r'Prix 5 \$ et 10 \$ et un $ seul.',
   '> [!info] Définition \$x\$\n> Corps avec \$y\$ et **gras**.',
   '> [!unknown]\n> Encadré de type inconnu.',
+  '> [!success]- Réponses\n> Fermé \$x\$.',
+  '> [!tip]+\n> Ouvert.',
   '> Citation simple\n> deuxième ligne.',
   '| A | B |\n|---|---|\n| \$x\$ | éàç |',
   '- un\n- deux\n  - deux bis',
@@ -339,7 +353,9 @@ String _grammarDocument(Random rng) {
           ? ''
           : ' Titre ${_randomRawDocument(rng, maxTokens: 8).replaceAll('\n', ' ').replaceAll('\r', ' ')}';
       final bodyLines = rng.nextInt(4);
-      final buf = StringBuffer('> [!$type]$title');
+      final buf = StringBuffer(
+        '> [!$type]${_foldSigns[rng.nextInt(_foldSigns.length)]}$title',
+      );
       for (var l = 0; l < bodyLines; l++) {
         buf.write('\n> ');
         buf.write(
@@ -528,8 +544,9 @@ void main() {
         final calloutBodyWord = 'bodyword${i}z';
         sentinels.addAll([calloutTitleWord, calloutBodyWord]);
         final type = _calloutTypes[rng.nextInt(_calloutTypes.length)];
+        final sign = _foldSigns[rng.nextInt(_foldSigns.length)];
         sections.add(
-          '> [!$type] Titre $calloutTitleWord\n> Contenu $calloutBodyWord avec \$x\$.',
+          '> [!$type]$sign Titre $calloutTitleWord\n> Contenu $calloutBodyWord avec \$x\$.',
         );
 
         final eol = rng.nextBool() ? '\n\n' : '\r\n\r\n';

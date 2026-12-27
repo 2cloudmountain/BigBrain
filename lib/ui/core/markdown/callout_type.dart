@@ -33,3 +33,28 @@ enum CalloutType {
     };
   }
 }
+
+/// How a callout folds, from the sign right after [!type] (as in Obsidian).
+enum CalloutFold {
+  /// No sign: always open, cannot be folded.
+  none(''),
+
+  /// "+": can be folded, open at first.
+  open('+'),
+
+  /// "-": can be folded, closed at first.
+  closed('-');
+
+  const CalloutFold(this.sign);
+
+  /// The sign written in the course.
+  final String sign;
+
+  /// The fold written with [sign] ("+", "-" or nothing).
+  static CalloutFold fromSign(String sign) {
+    return CalloutFold.values.firstWhere(
+      (fold) => fold.sign == sign,
+      orElse: () => CalloutFold.none,
+    );
+  }
+}

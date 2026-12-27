@@ -195,6 +195,8 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Encadré dans un cours** : barre verticale de 8 à gauche, pas de fond, marge 14, titre en `strong` avec icône. info et abstract `blue` ; important et warning `coral` ; tip et question `apricot` ; note et success `ink`. L'icône et le titre restent en `ink` : l'aplat seul ne serait pas assez contrasté.
 
+**Encadré repliable** (`> [!type]-` fermé au départ, `> [!type]+` ouvert au départ) : le même encadré, avec une flèche `expand_more` de 24 en `ink` à droite du titre, qui fait un demi-tour à l'ouverture. Toute la ligne du titre est le bouton, hauteur minimale 48. Le corps se déplie en hauteur. Sans texte à déplier, pas de flèche : c'est un encadré simple. Dans une fiche, toucher le titre ouvre l'encadré, toucher ailleurs retourne la fiche (`Callout`).
+
 **Image ou photo** : angles droits, collée au bord gauche ou alignée sur la marge, cadrée pour remplir. Miniature dans une liste : 72 × 96, collée au bord gauche.
 
 **Ligne qu'on déplace** : fond `paper`, trait `ink` de 2 en haut et en bas, sans ombre.
