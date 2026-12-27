@@ -51,6 +51,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
   ///
   /// - [subjectId]: when null, reviews cards across all subjects; otherwise
   ///   only that subject's cards.
+  /// - [courseIds]: when given, only the cards of these courses.
   /// - [clock]: returns the current instant (defaults to [DateTime.now],
   ///   overridden in tests to control time).
   ReviewSessionViewModel(
@@ -58,6 +59,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
     this._scheduler,
     this._settings, {
     this.subjectId,
+    this.courseIds,
     this.clock = DateTime.now,
   }) {
     _load();
@@ -69,6 +71,9 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
   /// Optional subject filter, or null for all subjects.
   final int? subjectId;
+
+  /// Optional filter on one or several courses, or null for all of them.
+  final List<int>? courseIds;
 
   /// Clock used to compute "today" and timestamps (defaults to [DateTime.now]).
   final DateTime Function() clock;
@@ -91,7 +96,12 @@ class ReviewSessionViewModel extends ChangeNotifier {
   _LastAnswer? _lastAnswer;
   String? _saveError;
   int _totalAnswers = 0;
+  bool _isNewCardLimitReached = false;
   bool _isDisposed = false;
+
+  /// True if the session is empty only because the daily limit of new cards
+  /// is reached: some are left for tomorrow.
+  bool get isNewCardLimitReached => _isNewCardLimitReached;
 
   /// Current lifecycle state of the session.
   ReviewSessionState get state => _state;
@@ -448,6 +458,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
       final dueCards = await _cardRepository.getDueCards(
         subjectId: subjectId,
+        courseIds: courseIds,
         before: today.end,
       );
       final newCardsPerDay = await _settings.getNewCardsPerDay();
@@ -457,9 +468,18 @@ class ReviewSessionViewModel extends ChangeNotifier {
       final newCards = remainingNew > 0
           ? await _cardRepository.getNewCards(
               subjectId: subjectId,
+              courseIds: courseIds,
               limit: remainingNew,
             )
           : const <model.Card>[];
+      final isLimitReached =
+          dueCards.isEmpty &&
+          remainingNew == 0 &&
+          (await _cardRepository.getNewCards(
+            subjectId: subjectId,
+            courseIds: courseIds,
+            limit: 1,
+          )).isNotEmpty;
 
       if (_isDisposed) return;
 
@@ -468,6 +488,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
         ..addAll(dueCards)
         ..addAll(newCards);
 
+      _isNewCardLimitReached = isLimitReached;
       _state = _queue.isEmpty
           ? ReviewSessionState.empty
           : ReviewSessionState.question;

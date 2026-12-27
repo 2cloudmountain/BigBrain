@@ -12,6 +12,7 @@ import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/expandable_subject_band.dart';
+import '../core/design/flat_icon_button.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/tab_scroll_scaffold.dart';
@@ -207,6 +208,13 @@ class _CardsScreenState extends State<CardsScreen> {
           // push (not go): review opens full-screen above the tab bar.
           onTap: () => context.push(Routes.reviewSubject(subject.id)),
         ),
+        // With a single course, there is nothing to choose.
+        if (courses.length > 1)
+          BandChoice(
+            icon: Icons.checklist_outlined,
+            label: 'Choisir des cours à réviser',
+            onTap: () => context.push(Routes.chooseCoursesToReview(subject.id)),
+          ),
         BandChoice(
           icon: Icons.style_outlined,
           label: 'Toutes les fiches de la matière',
@@ -219,6 +227,12 @@ class _CardsScreenState extends State<CardsScreen> {
             icon: Icons.article_outlined,
             label: course.title,
             onTap: () => context.go(Routes.browseCourse(course.id)),
+            action: FlatIconButton(
+              icon: Icons.school_outlined,
+              tooltip: 'Réviser ce cours',
+              onPressed: () =>
+                  context.push(Routes.reviewCourses(subject.id, [course.id])),
+            ),
           ),
       ],
     );

@@ -21,7 +21,7 @@ import 'course_reader_view_model.dart';
 /// Follows template E ("Lecture") in DESIGN.md:
 /// - While loading or on error, no colored header is drawn because the subject
 ///   id is not known yet (prevents color flashing); the back button and the
-///   disabled "Fiches de ce cours" action remain in a 48 dp top row.
+///   disabled actions remain in a 48 dp top row.
 /// - Compact (< 1000 dp): colored header for the course's subject that scrolls
 ///   away and gives way to a 64 dp [CollapsedBar] in the same flat color once
 ///   completely off screen (subject to the same rules as tab screens).
@@ -162,7 +162,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
               children: [
                 if (canPop) const BackButton(),
                 const Spacer(),
-                _buildCardsButton(null, onFlat: false),
+                ..._buildActions(null, onFlat: false),
               ],
             ),
           ),
@@ -214,7 +214,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
                             dimension: AppSizes.minTouchTarget,
                           )
                         else
-                          _buildCardsButton(course, onFlat: true),
+                          ..._buildActions(course, onFlat: true),
                       ],
                     ),
                   ),
@@ -257,7 +257,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
                         leading: canPop
                             ? const BackButton(color: AppColors.onFlat)
                             : null,
-                        actions: [_buildCardsButton(course, onFlat: true)],
+                        actions: _buildActions(course, onFlat: true),
                       )
                     : const SizedBox.shrink(key: ValueKey('no-collapsed-bar')),
               ),
@@ -277,7 +277,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
           flatColor: flatColor,
           artIndex: course.subjectId,
           isWideColumn: true,
-          actions: [_buildCardsButton(course, onFlat: true)],
+          actions: _buildActions(course, onFlat: true),
         ),
         Expanded(
           child: SafeArea(
@@ -325,19 +325,38 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
     );
   }
 
-  Widget _buildCardsButton(Course? course, {required bool onFlat}) {
-    const icon = Icons.style_outlined;
-    const tooltip = 'Fiches de ce cours';
-    // Disabled until the course is loaded (or if loading failed).
-    final onPressed = course == null
-        ? null
-        : () => context.go(Routes.courseCards(course.subjectId, course.id));
+  List<Widget> _buildActions(Course? course, {required bool onFlat}) {
+    return [
+      _buildAction(
+        icon: Icons.school_outlined,
+        tooltip: 'Réviser ce cours',
+        // Disabled until the course is loaded (or if loading failed).
+        onPressed: course == null
+            ? null
+            : () => context.push(
+                Routes.reviewCourses(course.subjectId, [course.id]),
+              ),
+        onFlat: onFlat,
+      ),
+      _buildAction(
+        icon: Icons.style_outlined,
+        tooltip: 'Fiches de ce cours',
+        onPressed: course == null
+            ? null
+            : () => context.go(Routes.courseCards(course.subjectId, course.id)),
+        onFlat: onFlat,
+      ),
+    ];
+  }
+
+  Widget _buildAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    required bool onFlat,
+  }) {
     return onFlat
         ? FlatIconButton(icon: icon, tooltip: tooltip, onPressed: onPressed)
-        : IconButton(
-            icon: const Icon(icon),
-            tooltip: tooltip,
-            onPressed: onPressed,
-          );
+        : IconButton(icon: Icon(icon), tooltip: tooltip, onPressed: onPressed);
   }
 }
