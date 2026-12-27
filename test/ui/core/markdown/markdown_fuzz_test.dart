@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:big_brain/ui/core/markdown/callout_syntax.dart';
 import 'package:big_brain/ui/core/markdown/callout_type.dart';
+import 'package:big_brain/ui/core/markdown/markdown_blocks.dart';
 import 'package:big_brain/ui/core/markdown/math_syntax.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -12,6 +13,7 @@ const _randomStringsSeed = 20260601;
 const _grammarSeed = 20260602;
 const _wordPreservationSeed = 20260603;
 const _mutationSeed = 20260604;
+const _blocksSeed = 20260605;
 
 /// Parses [text] with the exact syntaxes and document configuration used by
 /// `MathMarkdown` (via `flutter_markdown_plus`: GitHub Flavored Markdown,
@@ -649,5 +651,33 @@ void main() {
         );
       }
     });
+  });
+
+  test('blocks parsed one by one give the same result as the full text', () {
+    final rng = Random(_blocksSeed);
+    final inlineSyntaxes = <md.InlineSyntax>[MathInlineSyntax()];
+    String parse(String text) => _serializeAst(
+      _parseLikeMathMarkdown(
+        text,
+        blockSyntaxes: appBlockSyntaxes,
+        inlineSyntaxes: inlineSyntaxes,
+      ),
+      blockSyntaxes: appBlockSyntaxes,
+      inlineSyntaxes: inlineSyntaxes,
+    );
+    final course = File('assets/examples/course.md').readAsStringSync();
+
+    for (var i = 0; i < 3000; i++) {
+      final input = switch (i % 10) {
+        0 => _mutateMarkdown(rng, course),
+        < 5 => _randomRawDocument(rng),
+        _ => _grammarDocument(rng),
+      };
+      expect(
+        splitMarkdownBlocks(input).map(parse).join(),
+        parse(input),
+        reason: _replayInfo(seed: _blocksSeed, iteration: i, input: input),
+      );
+    }
   });
 }

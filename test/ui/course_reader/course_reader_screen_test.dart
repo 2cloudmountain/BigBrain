@@ -18,8 +18,11 @@ import 'package:big_brain/ui/core/design/collapsed_bar.dart';
 import 'package:big_brain/ui/core/design/colored_header.dart';
 import 'package:big_brain/ui/core/design/poster_message.dart';
 import 'package:big_brain/ui/core/design/status_line.dart';
+import 'package:big_brain/ui/core/markdown/markdown_blocks.dart';
+import 'package:big_brain/ui/core/markdown/math_markdown.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -328,4 +331,105 @@ void main() {
       await app.close(tester);
     });
   }
+
+  testWidgets('scrolling never rebuilds the course text already drawn', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final content = File('assets/examples/course.md').readAsStringSync();
+    final app = TestApp();
+    final subjectId = await app.subjects.addSubject('Algèbre');
+    final courseId = await app.courses.addCourse(
+      subjectId: subjectId,
+      title: 'Théorie des groupes',
+      content: content,
+    );
+    await app.open(tester, Routes.courseReader(subjectId, courseId));
+
+    // Only the blocks near the screen are drawn.
+    final blocks = splitMarkdownBlocks(content);
+    final texts = find.byType(MathMarkdown, skipOffstage: false);
+    expect(
+      tester.widgetList<MathMarkdown>(texts).map((text) => text.data),
+      isNot(contains(blocks.last)),
+    );
+
+    // A rebuild would create a new MathMarkdown widget.
+    final first = tester.widget(texts.first);
+    final scrollable = tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
+    scrollable.position.jumpTo(400);
+    await tester.pumpAndSettle();
+    expect(find.byType(CollapsedBar), findsOneWidget);
+    expect(identical(tester.widget(texts.first), first), isTrue);
+
+    // The end of the course can be reached.
+    for (var i = 0; i < 100 && scrollable.position.extentAfter > 0; i++) {
+      scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+      await tester.pump();
+    }
+    expect(
+      tester.widgetList<MathMarkdown>(texts).map((text) => text.data),
+      contains(blocks.last),
+    );
+    expect(tester.takeException(), isNull);
+
+    await app.close(tester);
+  });
+
+  testWidgets('the course drawn by blocks has the height of the full text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 60000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final content = File('assets/examples/course.md').readAsStringSync();
+    final app = TestApp();
+    final subjectId = await app.subjects.addSubject('Algèbre');
+    final courseId = await app.courses.addCourse(
+      subjectId: subjectId,
+      title: 'Théorie des groupes',
+      content: content,
+    );
+    // Tall window: every block is drawn.
+    await app.open(tester, Routes.courseReader(subjectId, courseId));
+    final list = find.byType(SliverList);
+    final height = tester
+        .renderObject<RenderSliverList>(list)
+        .geometry!
+        .scrollExtent;
+    final theme = Theme.of(tester.element(list));
+    await app.close(tester);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.maxReadingWidth,
+                ),
+                child: MathMarkdown(content),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      height,
+      moreOrLessEquals(
+        tester.getSize(find.byType(MathMarkdown).first).height,
+        epsilon: 0.5,
+      ),
+    );
+  });
 }

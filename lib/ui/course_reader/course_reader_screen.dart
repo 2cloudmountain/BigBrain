@@ -27,6 +27,10 @@ import 'course_reader_view_model.dart';
 ///   completely off screen (subject to the same rules as tab screens).
 /// - Wide (>= 1000 dp): 380 dp colored left column with art panel and large
 ///   title, course text limited to 680 dp on the right.
+///
+/// The course is drawn block by block, only near the visible part: a long
+/// course full of formulas would otherwise be slow to open. Scrolling never
+/// rebuilds the text, only the bar and the action of the header.
 class CourseReaderScreen extends StatefulWidget {
   const CourseReaderScreen({super.key, required this.courseId});
 
@@ -44,8 +48,14 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
   late final CourseReaderViewModel _viewModel;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _compactHeaderKey = GlobalKey();
-  double _compactHeaderHeight = 0;
-  bool _isCollapsed = false;
+
+  /// How far outside the screen the blocks are prepared, so that they are
+  /// ready before they become visible.
+  static const double _cacheExtent = 1000;
+
+  /// True once the colored header is off screen. Not a setState: only the
+  /// widgets that listen to it are rebuilt, never the course text.
+  final ValueNotifier<bool> _isCollapsed = ValueNotifier(false);
 
   @override
   void initState() {
@@ -62,39 +72,26 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
     _scrollController
       ..removeListener(_onScroll)
       ..dispose();
+    _isCollapsed.dispose();
     _viewModel.dispose();
     super.dispose();
   }
 
-  void _measureCompactHeader() {
-    final box =
-        _compactHeaderKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final height = box.size.height;
-    if ((height - _compactHeaderHeight).abs() > 0.5) {
-      _compactHeaderHeight = height;
-      _onScroll();
-    }
-  }
-
   void _onScroll() {
     if (!_scrollController.hasClients) return;
+    final header =
+        _compactHeaderKey.currentContext?.findRenderObject() as RenderBox?;
+    if (header == null || !header.hasSize) return;
+    final threshold = header.size.height;
     final position = _scrollController.position;
-    final threshold = _compactHeaderHeight;
-    if (threshold <= 0) return;
 
     if (position.maxScrollExtent < threshold) {
-      if (_isCollapsed) setState(() => _isCollapsed = false);
+      _isCollapsed.value = false;
       return;
     }
-
-    final offset = position.pixels;
-    final nextCollapsed = _isCollapsed
-        ? offset >= threshold - _collapseHysteresis
-        : offset >= threshold;
-    if (nextCollapsed != _isCollapsed) {
-      setState(() => _isCollapsed = nextCollapsed);
-    }
+    _isCollapsed.value = _isCollapsed.value
+        ? position.pixels >= threshold - _collapseHysteresis
+        : position.pixels >= threshold;
   }
 
   @override
@@ -180,13 +177,14 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
     Course course, {
     required bool allowPinnedBar,
   }) {
+    // The size of the window may have changed: check the bar again once the
+    // header has its new height.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _measureCompactHeader();
+      if (mounted) _onScroll();
     });
 
     final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
     final flatColor = ArtPanel.flatColorFor(course.subjectId);
-    final showCollapsedBar = allowPinnedBar && _isCollapsed;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : AppSizes.motionDuration;
@@ -194,55 +192,50 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
     return Stack(
       children: [
         Positioned.fill(
-          child: SingleChildScrollView(
+          child: CustomScrollView(
             controller: _scrollController,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                KeyedSubtree(
+            scrollCacheExtent: const ScrollCacheExtent.pixels(_cacheExtent),
+            slivers: [
+              SliverToBoxAdapter(
+                child: KeyedSubtree(
                   key: _compactHeaderKey,
-                  child: ColoredHeader(
-                    title: course.title,
-                    flatColor: flatColor,
-                    artIndex: course.subjectId,
-                    actions: [
-                      // Keep the top-row slot height constant while the
-                      // collapsed bar owns the IconButton so the header height
-                      // never shifts during scroll.
-                      if (showCollapsedBar)
-                        const SizedBox.square(
-                          dimension: AppSizes.minTouchTarget,
-                        )
-                      else
-                        _buildCardsButton(course, onFlat: true),
-                    ],
-                  ),
-                ),
-                // In landscape, keeps the text away from the navigation bar
-                // and the camera, which are on the sides.
-                SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSizes.pageMargin,
-                      AppSizes.spaceL,
-                      AppSizes.pageMargin,
-                      AppSizes.spaceXxl,
-                    ),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: AppSizes.maxReadingWidth,
-                        ),
-                        child: MathMarkdown(course.content),
-                      ),
+                  child: ValueListenableBuilder(
+                    valueListenable: _isCollapsed,
+                    builder: (context, isCollapsed, _) => ColoredHeader(
+                      title: course.title,
+                      flatColor: flatColor,
+                      artIndex: course.subjectId,
+                      actions: [
+                        // Keep the top-row slot height constant while the
+                        // collapsed bar owns the IconButton so the header
+                        // height never shifts during scroll.
+                        if (allowPinnedBar && isCollapsed)
+                          const SizedBox.square(
+                            dimension: AppSizes.minTouchTarget,
+                          )
+                        else
+                          _buildCardsButton(course, onFlat: true),
+                      ],
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+              // In landscape, keeps the text away from the navigation bar
+              // and the camera, which are on the sides.
+              SliverSafeArea(
+                top: false,
+                bottom: false,
+                sliver: SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSizes.pageMargin,
+                    AppSizes.spaceL,
+                    AppSizes.pageMargin,
+                    AppSizes.spaceXxl,
+                  ),
+                  sliver: _buildCourseText(),
+                ),
+              ),
+            ],
           ),
         ),
         if (allowPinnedBar)
@@ -250,21 +243,24 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
             top: 0,
             left: 0,
             right: 0,
-            child: AnimatedSwitcher(
-              duration: duration,
-              switchInCurve: AppSizes.motionCurve,
-              switchOutCurve: AppSizes.motionCurve,
-              child: showCollapsedBar
-                  ? CollapsedBar(
-                      key: const ValueKey('collapsed-bar'),
-                      title: course.title,
-                      flatColor: flatColor,
-                      leading: canPop
-                          ? const BackButton(color: AppColors.onFlat)
-                          : null,
-                      actions: [_buildCardsButton(course, onFlat: true)],
-                    )
-                  : const SizedBox.shrink(key: ValueKey('no-collapsed-bar')),
+            child: ValueListenableBuilder(
+              valueListenable: _isCollapsed,
+              builder: (context, isCollapsed, _) => AnimatedSwitcher(
+                duration: duration,
+                switchInCurve: AppSizes.motionCurve,
+                switchOutCurve: AppSizes.motionCurve,
+                child: isCollapsed
+                    ? CollapsedBar(
+                        key: const ValueKey('collapsed-bar'),
+                        title: course.title,
+                        flatColor: flatColor,
+                        leading: canPop
+                            ? const BackButton(color: AppColors.onFlat)
+                            : null,
+                        actions: [_buildCardsButton(course, onFlat: true)],
+                      )
+                    : const SizedBox.shrink(key: ValueKey('no-collapsed-bar')),
+              ),
             ),
           ),
       ],
@@ -288,26 +284,44 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
             left: false,
             top: false,
             bottom: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSizes.spaceXl,
-                AppSizes.spaceXl,
-                AppSizes.spaceXl,
-                AppSizes.spaceXxl,
-              ),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppSizes.maxReadingWidth,
+            child: CustomScrollView(
+              scrollCacheExtent: const ScrollCacheExtent.pixels(_cacheExtent),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSizes.spaceXl,
+                    AppSizes.spaceXl,
+                    AppSizes.spaceXl,
+                    AppSizes.spaceXxl,
                   ),
-                  child: MathMarkdown(course.content),
+                  sliver: _buildCourseText(),
                 ),
-              ),
+              ],
             ),
           ),
         ),
       ],
+    );
+  }
+
+  /// The course text, one list item per block.
+  Widget _buildCourseText() {
+    final blocks = _viewModel.blocks;
+    return SliverList.builder(
+      itemCount: blocks.length,
+      itemBuilder: (context, index) => Padding(
+        // The space MathMarkdown leaves between two blocks (blockSpacing).
+        padding: EdgeInsets.only(top: index == 0 ? 0 : AppSizes.spaceM),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.maxReadingWidth,
+            ),
+            child: MathMarkdown(blocks[index]),
+          ),
+        ),
+      ),
     );
   }
 

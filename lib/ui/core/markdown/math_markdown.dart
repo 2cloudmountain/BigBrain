@@ -9,7 +9,7 @@ import '../design/app_sizes.dart';
 import '../design/app_text.dart';
 import 'callout_builder.dart';
 import 'callout_syntax.dart';
-import 'html_as_text_syntax.dart';
+import 'markdown_blocks.dart';
 import 'math_builder.dart';
 import 'math_syntax.dart';
 
@@ -37,7 +37,7 @@ class MathMarkdown extends StatelessWidget {
       ),
       // Tried before the usual Markdown rules: a $ starts a formula before
       // anything else can use the characters inside it (_, *, \...).
-      blockSyntaxes: _blockSyntaxes,
+      blockSyntaxes: appBlockSyntaxes,
       inlineSyntaxes: _inlineSyntaxes,
       builders: _builders,
       // A line break in the text is a line break on the screen, as in
@@ -55,11 +55,6 @@ class MathMarkdown extends StatelessWidget {
 // Created once and shared by every MathMarkdown (a course has one, plus one
 // or two per callout). They keep nothing from one text to the next, so
 // sharing them is safe, and the RegExp of MathInlineSyntax is built once.
-final _blockSyntaxes = <md.BlockSyntax>[
-  MathBlockSyntax(),
-  CalloutSyntax(),
-  HtmlAsTextSyntax(),
-];
 final _inlineSyntaxes = <md.InlineSyntax>[MathInlineSyntax()];
 final _builders = <String, MarkdownElementBuilder>{
   mathTag: MathBuilder(),

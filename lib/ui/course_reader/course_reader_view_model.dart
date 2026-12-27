@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/repositories/course_repository.dart';
 import '../../domain/models/course.dart';
+import '../core/markdown/markdown_blocks.dart';
 
 /// ViewModel of the course reader: loads one course and holds the loading
 /// and error states.
@@ -17,12 +18,17 @@ class CourseReaderViewModel extends ChangeNotifier {
   final CourseRepository _courseRepository;
 
   Course? _course;
+  List<String> _blocks = const [];
   bool _isLoading = true;
   Object? _error;
   bool _isDisposed = false;
 
   /// The course, or null while it has not arrived yet (or if loading failed).
   Course? get course => _course;
+
+  /// The text of the course cut into blocks, so that the screen only draws
+  /// the ones near the visible part. Empty while the course has not arrived.
+  List<String> get blocks => _blocks;
 
   /// True until the course has arrived or loading has failed.
   bool get isLoading => _isLoading;
@@ -36,6 +42,8 @@ class CourseReaderViewModel extends ChangeNotifier {
     try {
       final course = await _courseRepository.getCourse(courseId);
       if (_isDisposed) return;
+      // Cut once here, not at each drawing of the screen.
+      _blocks = splitMarkdownBlocks(course.content);
       _course = course;
     } catch (error) {
       if (_isDisposed) return;
