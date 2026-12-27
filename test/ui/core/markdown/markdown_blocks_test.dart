@@ -24,6 +24,11 @@ void main() {
     ('unclosed code block', '```\na\n\nb'),
     ('display formula', '\$\$\na = b\n# c\n- d\n\$\$'),
     ('callout', '> [!info] Titre\n> Texte\n>\n> \$\$\n> x\n> \$\$\n>\n> - a'),
+    (
+      'closed callout',
+      '> [!success]- Réponses\n> Texte\n>\n> \$\$\n> x\n> \$\$\n>\n> - a',
+    ),
+    ('open callout', '> [!tip]+\n> Texte\n>\n> > [!note]- Dedans\n> > a'),
     ('quote', '> un\n>\n> deux'),
     ('table', '| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |'),
     (
@@ -41,6 +46,13 @@ void main() {
       expect(blocks[1].trimRight(), block);
     });
   }
+
+  test('two foldable callouts are two blocks, even under a paragraph', () {
+    expect(
+      splitMarkdownBlocks('Avant\n> [!info]- A\n> a\n\n> [!info]+ B\n> b'),
+      ['Avant', '> [!info]- A\n> a', '> [!info]+ B\n> b'],
+    );
+  });
 
   test('link definitions and footnotes keep the text in one piece', () {
     const link = 'Voir [ici][a].\n\n[a]: https://example.com';

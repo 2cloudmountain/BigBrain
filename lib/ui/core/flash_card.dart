@@ -76,6 +76,20 @@ class _FlashCardState extends State<FlashCard> {
 
     final colors = AppColors.of(context);
 
+    // A callout opened by hand asks the list around it to keep it. In Browse,
+    // that would keep the whole card of a page, on its answer side: a card
+    // swiped away always comes back on its question.
+    return NotificationListener<KeepAliveNotification>(
+      onNotification: (_) => true,
+      child: _buildCard(colors, showBack: showBack, onTap: onTap),
+    );
+  }
+
+  Widget _buildCard(
+    AppColors colors, {
+    required bool showBack,
+    required VoidCallback? onTap,
+  }) {
     return Material(
       color: colors.paper,
       child: InkWell(

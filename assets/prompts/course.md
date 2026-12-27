@@ -18,7 +18,7 @@ Encadrés, avec `>` sur chaque ligne et une ligne vide après :
 - `> [!tip] Méthode : ...`
 - `> [!note] Remarque` ou `> [!note] Complément (ajout)`
 - `> [!warning] À vérifier` ou `> [!warning] Erreur corrigée`
-- `> [!question] Question`, puis `> [!success] Réponse`
+- `> [!question] Question`, puis `> [!success]- Réponse` : le `-` cache la réponse, seulement dans cet encadré
 
 Mots-clés en **gras**. Code et sorties de terminal en blocs de code. Tableaux : 4 colonnes au plus, cases courtes, jamais vides. Ni HTML, ni image, ni lien.
 

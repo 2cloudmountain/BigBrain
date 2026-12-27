@@ -72,6 +72,21 @@ class _ExpandableSubjectBandState extends State<ExpandableSubjectBand> {
         ? Duration.zero
         : AppSizes.motionDuration;
     final dividerColor = AppColors.onFlat.withValues(alpha: 0.20);
+    final choices = _expanded
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < widget.choices.length; i++)
+                _UnfoldedChoiceRow(
+                  choice: widget.choices[i],
+                  isFirst: i == 0,
+                  dividerColor: dividerColor,
+                  minHeight: _choiceMinHeight,
+                  iconSize: _choiceIconSize,
+                ),
+            ],
+          )
+        : const SizedBox.shrink();
 
     return Material(
       color: widget.flatColor,
@@ -154,26 +169,16 @@ class _ExpandableSubjectBandState extends State<ExpandableSubjectBand> {
               ),
             ),
           ),
-          AnimatedSize(
-            duration: duration,
-            curve: AppSizes.motionCurve,
-            alignment: Alignment.topCenter,
-            child: _expanded
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < widget.choices.length; i++)
-                        _UnfoldedChoiceRow(
-                          choice: widget.choices[i],
-                          isFirst: i == 0,
-                          dividerColor: dividerColor,
-                          minHeight: _choiceMinHeight,
-                          iconSize: _choiceIconSize,
-                        ),
-                    ],
-                  )
-                : const SizedBox.shrink(),
-          ),
+          // AnimatedSize crashes when its duration is zero.
+          if (duration == Duration.zero)
+            choices
+          else
+            AnimatedSize(
+              duration: duration,
+              curve: AppSizes.motionCurve,
+              alignment: Alignment.topCenter,
+              child: choices,
+            ),
         ],
       ),
     );
