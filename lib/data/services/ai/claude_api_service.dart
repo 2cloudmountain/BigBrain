@@ -59,6 +59,7 @@ class ClaudeApiService implements AiService {
       buildClaudeBody(request),
       // Needed by "fallbacks" in the body.
       beta: 'server-side-fallback-2026-07-01',
+      isAbandoned: request.isAbandoned,
     );
     return _readAnswer(response.stream);
   });
@@ -96,6 +97,7 @@ class ClaudeApiService implements AiService {
   Future<http.StreamedResponse> _send(
     Map<String, Object?> body, {
     String? beta,
+    Future<bool> Function()? isAbandoned,
   }) async {
     final key = await _readKey();
     if (key == null) throw const AiException(AiErrorKind.missingKey);
@@ -133,6 +135,7 @@ class ClaudeApiService implements AiService {
       }
       if (delay > _longestWait) throw error;
       await _wait(delay);
+      if (isAbandoned != null && await isAbandoned()) throw error;
     }
   }
 

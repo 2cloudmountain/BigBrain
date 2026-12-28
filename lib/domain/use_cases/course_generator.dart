@@ -238,6 +238,8 @@ class CourseGenerator {
           files: task == AiTask.course
               ? await _generations.readFiles(generation)
               : const [],
+          isAbandoned: () async =>
+              await _generations.getGeneration(generation.id) == null,
         ),
       );
       duration = _now().difference(start);
