@@ -19,7 +19,8 @@ enum GenerationStep {
   done,
 }
 
-/// The making of one course by the AI, as saved in the database.
+/// The making of one course by the AI, or only of the cards of a course, as
+/// saved in the database.
 class Generation {
   const Generation({
     required this.id,
@@ -30,6 +31,7 @@ class Generation {
     this.reviewJson,
     this.cardsJson,
     this.courseId,
+    this.cardsForCourseId,
     this.error,
     this.inputTokens = 0,
     this.outputTokens = 0,
@@ -50,8 +52,14 @@ class Generation {
   final String? reviewJson;
   final String? cardsJson;
 
-  /// The course created at the end, null until then.
+  /// The course finished at the end, null until then.
   final int? courseId;
+
+  /// The existing course that receives the cards, when only cards are asked
+  /// for. null: the generation writes a course and its cards.
+  final int? cardsForCourseId;
+
+  bool get isCardsOnly => cardsForCourseId != null;
 
   /// Why it stopped. null: in progress, or done.
   final AiException? error;
@@ -68,8 +76,10 @@ class Generation {
   /// No separate "current step" is saved: it could contradict the results.
   GenerationStep get nextStep {
     if (courseId != null) return GenerationStep.done;
-    if (draft == null) return GenerationStep.course;
-    if (reviewJson == null) return GenerationStep.review;
+    if (!isCardsOnly) {
+      if (draft == null) return GenerationStep.course;
+      if (reviewJson == null) return GenerationStep.review;
+    }
     if (cardsJson == null) return GenerationStep.cards;
     return GenerationStep.save;
   }

@@ -144,13 +144,18 @@ class Reviews extends Table {
   TextColumn get phaseBefore => textEnum<CardPhase>().nullable()();
 }
 
-/// One course being written by the AI, or already written.
+/// One course being written by the AI, or already written. Or only the cards of
+/// a course that already exists: see cardsForCourseId.
 ///
 /// Each answer of the AI is saved here before the next call: after a failure
 /// or a restart, only the missing steps are done (see Generation.nextStep).
 @DataClassName('GenerationRow')
 @TableIndex(name: 'generations_subject_id', columns: {#subjectId})
 @TableIndex(name: 'generations_course_id', columns: {#courseId})
+@TableIndex(
+  name: 'generations_cards_for_course_id',
+  columns: {#cardsForCourseId},
+)
 class Generations extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -173,7 +178,16 @@ class Generations extends Table {
   /// Answer of the third call: the cards (JSON).
   TextColumn get cardsJson => text().nullable()();
 
-  /// The course created at the end; null until then.
+  /// The course that receives the cards, when only cards are asked for (for an
+  /// imported course, for example). null: the generation writes a course too.
+  /// cascade: without its course, this work has no use any more.
+  IntColumn get cardsForCourseId => integer().nullable().references(
+    Courses,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  /// The course finished at the end; null until then.
   /// cascade: with "set null", deleting the course would make the generation
   /// look unfinished, and it would start again.
   IntColumn get courseId => integer().nullable().references(

@@ -114,13 +114,14 @@ class CourseRepository {
 
   /// Moves a course, with its cards, to another subject.
   ///
-  /// The generation that wrote it follows: otherwise, deleting the old folder
-  /// would delete it too.
+  /// The generation that wrote it, or that is making its cards, follows:
+  /// otherwise, deleting the old folder would delete it too.
   Future<void> moveCourse(int id, int subjectId) => _db.transaction(() async {
     await (_db.update(_db.courses)..where((c) => c.id.equals(id))).write(
       CoursesCompanion(subjectId: Value(subjectId)),
     );
-    await (_db.update(_db.generations)..where((g) => g.courseId.equals(id)))
+    await (_db.update(_db.generations)
+          ..where((g) => g.courseId.equals(id) | g.cardsForCourseId.equals(id)))
         .write(GenerationsCompanion(subjectId: Value(subjectId)));
   });
 

@@ -60,6 +60,7 @@ class NotificationTaps {
     _router.push(location);
   }
 
+  /// The course, or its cards if only they were made.
   /// null if the course does not exist (any more), or cannot be read.
   Future<String?> _courseLocation(int generationId) async {
     try {
@@ -67,7 +68,9 @@ class NotificationTaps {
       final courseId = generation?.courseId;
       if (courseId == null) return null;
       final course = await _courses.getCourse(courseId);
-      return Routes.courseReader(course.subjectId, course.id);
+      return generation!.isCardsOnly
+          ? Routes.courseCards(course.subjectId, course.id)
+          : Routes.courseReader(course.subjectId, course.id);
     } catch (error) {
       debugPrint('NotificationTaps: $error');
       return null;

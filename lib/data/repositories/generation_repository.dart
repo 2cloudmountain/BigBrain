@@ -5,6 +5,7 @@ import '../../domain/models/ai_exception.dart';
 import '../../domain/models/ai_expense.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/models/card_draft.dart';
+import '../../domain/models/course.dart';
 import '../../domain/models/generation.dart';
 import '../services/database/app_database.dart';
 import '../services/files/generation_files.dart';
@@ -61,6 +62,49 @@ class GenerationRepository {
           ),
         );
   }
+
+  /// Saves a new generation that only makes the cards of the course
+  /// [courseId], and returns its id.
+  ///
+  /// If one is not finished yet for this course, returns that one: the cards
+  /// must never be paid for twice. null if there is nothing to do: the course
+  /// already has cards, or no longer exists.
+  Future<({int id, bool isNew})?> addCardsGeneration(int courseId) =>
+      // In a transaction: a double tap cannot pass between the checks and the
+      // insertion.
+      _db.transaction(() async {
+        final course = await (_db.select(
+          _db.courses,
+        )..where((c) => c.id.equals(courseId))).getSingleOrNull();
+        if (course == null) return null;
+        final unfinished =
+            await (_unfinished()
+                  ..where((g) => g.cardsForCourseId.equals(courseId))
+                  ..limit(1))
+                .getSingleOrNull();
+        if (unfinished != null) return (id: unfinished.id, isNew: false);
+        final card =
+            await (_db.select(_db.cards)
+                  ..where((c) => c.courseId.equals(courseId))
+                  ..limit(1))
+                .getSingleOrNull();
+        if (card != null) return null;
+        final id = await _db
+            .into(_db.generations)
+            .insert(
+              GenerationsCompanion.insert(
+                subjectId: course.subjectId,
+                files: const [],
+                createdAt: DateTime.now().toUtc(),
+                cardsForCourseId: Value(courseId),
+              ),
+            );
+        return (id: id, isNew: true);
+      });
+
+  /// The present text of the course that waits for its cards.
+  Future<Course> getCourseForCards(Generation generation) =>
+      _courses.getCourse(generation.cardsForCourseId!);
 
   /// Throws a FileSystemException if a file is missing.
   Future<List<AiFile>> readFiles(Generation generation) =>
@@ -136,6 +180,18 @@ class GenerationRepository {
     await _update(id, GenerationsCompanion(courseId: Value(courseId)));
   });
 
+  /// Adds the cards to the course that waits for them, whose text does not
+  /// change, and marks the generation as done. Same guarantees as [finish].
+  Future<void> finishCards(int id, List<CardDraft> cards) =>
+      _db.transaction(() async {
+        final row = await _byId(id).getSingleOrNull();
+        // Without its course, the row no longer exists either (cascade).
+        if (row == null || row.courseId != null) return;
+        final courseId = row.cardsForCourseId!;
+        await _cards.addCards(courseId, cards);
+        await _update(id, GenerationsCompanion(courseId: Value(courseId)));
+      });
+
   /// Gives up a generation. If it is running, CourseGenerator stops by itself
   /// after the current call. Its photos are deleted at the next launch.
   Future<void> deleteGeneration(int id) =>
@@ -210,6 +266,7 @@ class GenerationRepository {
       reviewJson: row.reviewJson,
       cardsJson: row.cardsJson,
       courseId: row.courseId,
+      cardsForCourseId: row.cardsForCourseId,
       error: errorKind == null ? null : AiException(errorKind, row.errorDetail),
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,

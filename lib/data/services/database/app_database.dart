@@ -35,7 +35,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -98,6 +98,13 @@ class AppDatabase extends _$AppDatabase {
             TableMigration(subjects, newColumns: [subjects.parentId]),
           );
           await m.createIndex(subjectsParentId);
+        }
+        if (from < 7) {
+          // Before version 2, createTable above already made this column.
+          if (from >= 2) {
+            await m.addColumn(generations, generations.cardsForCourseId);
+          }
+          await m.createIndex(generationsCardsForCourseId);
         }
         // Drift also writes the version, but after the transaction: stopped just
         // between the two, the app would try to create the same table again.

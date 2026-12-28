@@ -23,15 +23,23 @@ typedef GenerationTap = ({GenerationTapTarget target, int generationId});
 /// The rest of the app does not know that Android is behind it.
 abstract interface class GenerationBackground {
   /// All the generations at work, with their current step. Empty: nothing is
-  /// running any more, the phone can close the app again.
-  Future<void> showProgress(Map<int, GenerationStep> running);
+  /// running any more, the phone can close the app again. [cardsOnly]: those
+  /// that only make the cards of a course.
+  Future<void> showProgress(
+    Map<int, GenerationStep> running, {
+    Set<int> cardsOnly = const {},
+  });
 
-  /// Says that the course is ready. Stays until the user taps or removes it,
+  /// Says that the course (or only its cards) is ready. Stays until the user taps or removes it,
   /// like [showFailure]. Both replace each other for the same generation.
-  Future<void> showReady(int generationId, {required String title});
+  Future<void> showReady(
+    int generationId, {
+    required String title,
+    bool cardsOnly = false,
+  });
 
   /// Says that the generation was stopped by an error.
-  Future<void> showFailure(int generationId);
+  Future<void> showFailure(int generationId, {bool cardsOnly = false});
 
   /// True if the user must be asked for the right to show notifications.
   ///
@@ -51,13 +59,20 @@ class NoGenerationBackground implements GenerationBackground {
   const NoGenerationBackground();
 
   @override
-  Future<void> showProgress(Map<int, GenerationStep> running) async {}
+  Future<void> showProgress(
+    Map<int, GenerationStep> running, {
+    Set<int> cardsOnly = const {},
+  }) async {}
 
   @override
-  Future<void> showReady(int generationId, {required String title}) async {}
+  Future<void> showReady(
+    int generationId, {
+    required String title,
+    bool cardsOnly = false,
+  }) async {}
 
   @override
-  Future<void> showFailure(int generationId) async {}
+  Future<void> showFailure(int generationId, {bool cardsOnly = false}) async {}
 
   @override
   Future<bool> takePermissionQuestion() async => false;

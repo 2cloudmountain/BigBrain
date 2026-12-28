@@ -26,16 +26,23 @@ class FakeGenerationBackground implements GenerationBackground {
   }
 
   @override
-  Future<void> showProgress(Map<int, GenerationStep> running) => _add(
+  Future<void> showProgress(
+    Map<int, GenerationStep> running, {
+    Set<int> cardsOnly = const {},
+  }) => _add(
     'progress {${running.entries.map((e) => '${e.key}: ${e.value.name}').join(', ')}}',
   );
 
   @override
-  Future<void> showReady(int generationId, {required String title}) =>
-      _add('ready $generationId $title');
+  Future<void> showReady(
+    int generationId, {
+    required String title,
+    bool cardsOnly = false,
+  }) => _add('${cardsOnly ? 'cards ' : ''}ready $generationId $title');
 
   @override
-  Future<void> showFailure(int generationId) => _add('failure $generationId');
+  Future<void> showFailure(int generationId, {bool cardsOnly = false}) =>
+      _add('${cardsOnly ? 'cards ' : ''}failure $generationId');
 
   @override
   Future<bool> takePermissionQuestion() async {

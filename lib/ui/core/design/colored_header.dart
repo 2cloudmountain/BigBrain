@@ -219,9 +219,7 @@ class ColoredHeader extends StatelessWidget {
                           child: Text(
                             title,
                             textScaler: titleScaler,
-                            style: titleStyle.copyWith(
-                              color: AppColors.onFlat,
-                            ),
+                            style: titleStyle.copyWith(color: AppColors.onFlat),
                           ),
                         ),
                       ),

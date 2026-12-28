@@ -106,7 +106,10 @@ ThemeData _buildTheme(Brightness brightness, AppColors colors) {
       contentPadding: const EdgeInsets.symmetric(vertical: AppSizes.spaceM),
       border: fieldBorder(colors.ink, AppSizes.fieldUnderline),
       enabledBorder: fieldBorder(colors.ink, AppSizes.fieldUnderline),
-      focusedBorder: fieldBorder(AppColors.blue, AppSizes.fieldUnderlineFocused),
+      focusedBorder: fieldBorder(
+        AppColors.blue,
+        AppSizes.fieldUnderlineFocused,
+      ),
       errorBorder: fieldBorder(colors.error, AppSizes.fieldUnderline),
       focusedErrorBorder: fieldBorder(
         colors.error,

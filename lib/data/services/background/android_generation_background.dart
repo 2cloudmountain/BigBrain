@@ -22,34 +22,47 @@ class AndroidGenerationBackground implements GenerationBackground {
   final String Function(GenerationStep step) _stepLabel;
 
   @override
-  Future<void> showProgress(Map<int, GenerationStep> running) {
+  Future<void> showProgress(
+    Map<int, GenerationStep> running, {
+    Set<int> cardsOnly = const {},
+  }) {
     if (running.isEmpty) return _call('hideProgress');
-    final isAlone = running.length == 1;
+    final count = running.length;
+    final isAlone = count == 1;
+    final cardsCount = running.keys.where(cardsOnly.contains).length;
+    final title = switch (cardsCount) {
+      0 => isAlone ? 'Cours en préparation' : '$count cours en préparation',
+      _ when isAlone => 'Fiches en préparation',
+      _ when cardsCount == count => 'Fiches de $count cours en préparation',
+      _ => '$count préparations en cours',
+    };
     return _call('showProgress', {
-      'title': isAlone
-          ? 'Cours en préparation'
-          : '${running.length} cours en préparation',
+      'title': title,
       'text': isAlone ? _stepLabel(running.values.single) : null,
       'generationId': isAlone ? running.keys.single : null,
     });
   }
 
   @override
-  Future<void> showReady(int generationId, {required String title}) =>
-      _call('showOutcome', {
-        'generationId': generationId,
-        'title': 'Cours prêt',
-        'text': title,
-        'opensCourse': true,
-      });
+  Future<void> showReady(
+    int generationId, {
+    required String title,
+    bool cardsOnly = false,
+  }) => _call('showOutcome', {
+    'generationId': generationId,
+    'title': cardsOnly ? 'Fiches prêtes' : 'Cours prêt',
+    'text': title,
+    'opensCourse': true,
+  });
 
   @override
-  Future<void> showFailure(int generationId) => _call('showOutcome', {
-    'generationId': generationId,
-    'title': 'Cours à reprendre',
-    'text': 'La préparation a été arrêtée par une erreur.',
-    'opensCourse': false,
-  });
+  Future<void> showFailure(int generationId, {bool cardsOnly = false}) =>
+      _call('showOutcome', {
+        'generationId': generationId,
+        'title': cardsOnly ? 'Fiches à reprendre' : 'Cours à reprendre',
+        'text': 'La préparation a été arrêtée par une erreur.',
+        'opensCourse': false,
+      });
 
   @override
   Future<bool> takePermissionQuestion() async =>

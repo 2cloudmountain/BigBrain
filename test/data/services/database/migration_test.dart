@@ -14,7 +14,7 @@ void main() {
   test('from version 1: same structure as a new database', () async {
     final db = AppDatabase(await verifier.startAt(1));
     // Fails if a table, a column or an index differs.
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     await db.close();
   });
 
@@ -29,7 +29,7 @@ void main() {
         VALUES (5, 1, '["a.jpg"]', '2026-12-25T09:30:00.000Z', '# Suites', 7);
     ''');
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
       final generation = await db.select(db.generations).getSingle();
       expect((generation.draft, generation.inputTokens), ('# Suites', 7));
       expect(generation.calls, isEmpty);
@@ -50,7 +50,7 @@ void main() {
         (6, 1, '[]', '2026-12-25T10:30:00.000Z', '[]');
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     final expenses = await db.select(db.aiExpenses).get();
     expect(
       [for (final e in expenses) (e.model, e.inputTokens, e.outputTokens)],
@@ -115,7 +115,7 @@ void main() {
     final reviewsBefore = rowsOf('reviews');
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
 
     // Every old column still has its old value, even the ones of SM-2.
     for (final (table, before) in [
@@ -211,7 +211,7 @@ void main() {
       raw.execute('PRAGMA foreign_keys = $foreignKeys');
 
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 6);
+      await verifier.migrateAndValidate(db, 7);
 
       for (final subject in before['subjects']!) {
         subject['parent_id'] = null;
@@ -251,7 +251,7 @@ void main() {
 
     schema.rawDatabase.execute('DROP INDEX subjects_parent_id');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     expect((await db.select(db.subjects).getSingle()).name, 'Analyse');
     expect((await db.select(db.courses).getSingle()).title, 'Suites');
     await db.close();
@@ -278,7 +278,7 @@ void main() {
     schema.rawDatabase.execute('DROP INDEX reviews_card_id');
     final db = AppDatabase(schema.newConnection());
     expect(await db.select(db.generations).get(), isEmpty);
-    expect(schema.rawDatabase.userVersion, 6);
+    expect(schema.rawDatabase.userVersion, 7);
     await db.close();
   });
 }

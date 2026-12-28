@@ -9,7 +9,8 @@ import '../models/ai_exception.dart';
 import '../models/ai_request.dart';
 import '../models/generation.dart';
 
-/// Turns photos or a PDF into a course and its cards, one step at a time.
+/// Turns photos or a PDF into a course and its cards, one step at a time. Also
+/// makes the cards of a course that already exists (see [startCards]).
 ///
 /// Each result is saved before the next step. After a failure or a restart of
 /// the app, the work continues at the first missing result: an answer already
@@ -41,6 +42,9 @@ class CourseGenerator {
   /// The generations shown as in progress, with their current step.
   final _steps = <int, GenerationStep>{};
 
+  /// Those that only make cards. Only for the notifications.
+  final _cardsOnly = <int>{};
+
   /// The generations at work, so that none runs twice at the same time.
   final _running = <int, Future<void>>{};
 
@@ -60,6 +64,18 @@ class CourseGenerator {
     );
     unawaited(run(id));
     return id;
+  }
+
+  /// Starts making the cards of the course [courseId], with one paid call.
+  /// Returns the id of the generation, without waiting for the end.
+  ///
+  /// Nothing is started if one is not finished yet for this course: its id is
+  /// returned. null if the course already has cards or no longer exists.
+  Future<int?> startCards(int courseId) async {
+    final generation = await _generations.addCardsGeneration(courseId);
+    if (generation == null) return null;
+    if (generation.isNew) unawaited(run(generation.id));
+    return generation.id;
   }
 
   /// Continues a generation stopped by an error.
@@ -86,7 +102,9 @@ class CourseGenerator {
       // two of them, and it forbids starting again from the background.
       for (final id in ids) {
         final generation = await _generations.getGeneration(id);
-        if (generation != null) _steps[id] ??= generation.nextStep;
+        if (generation == null) continue;
+        _steps[id] ??= generation.nextStep;
+        if (generation.isCardsOnly) _cardsOnly.add(id);
       }
       _showProgress();
       for (final id in ids) {
@@ -127,13 +145,19 @@ class CourseGenerator {
       // Deleted in the meantime, or stopped by an error.
       if (generation == null) return;
       if (generation.error != null) {
-        if (hasWorked) _tell(() => _background.showFailure(id));
+        if (hasWorked) {
+          _tell(
+            () =>
+                _background.showFailure(id, cardsOnly: generation.isCardsOnly),
+          );
+        }
         return;
       }
       final step = generation.nextStep;
       if (step != GenerationStep.done) {
         hasWorked = true;
         _steps[id] = step;
+        if (generation.isCardsOnly) _cardsOnly.add(id);
         _showProgress();
       }
       switch (step) {
@@ -147,19 +171,36 @@ class CourseGenerator {
           await _save(generation);
         case GenerationStep.done:
           if (hasWorked) {
-            _tell(
-              () => _background.showReady(
-                id,
-                title: courseTitle(_correctedCourse(generation)),
-              ),
-            );
+            final title = generation.isCardsOnly
+                ? await _titleForCards(generation)
+                : courseTitle(_correctedCourse(generation));
+            // null: the course was deleted just now.
+            if (title != null) {
+              _tell(
+                () => _background.showReady(
+                  id,
+                  title: title,
+                  cardsOnly: generation.isCardsOnly,
+                ),
+              );
+            }
           }
           return;
       }
     }
   }
 
-  void _showProgress() => _tell(() => _background.showProgress({..._steps}));
+  Future<String?> _titleForCards(Generation generation) async {
+    try {
+      return (await _generations.getCourseForCards(generation)).title;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _showProgress() => _tell(
+    () => _background.showProgress({..._steps}, cardsOnly: {..._cardsOnly}),
+  );
 
   /// Does not wait, and ignores the errors: the notifications must never
   /// block or break a generation.
@@ -179,6 +220,10 @@ class CourseGenerator {
           text: switch (task) {
             AiTask.course => '',
             AiTask.review => generation.draft!,
+            // Read now and not at the start: after an error, the user may have
+            // changed the text.
+            AiTask.cards when generation.isCardsOnly =>
+              (await _generations.getCourseForCards(generation)).content,
             AiTask.cards => _correctedCourse(generation),
           },
           files: task == AiTask.course
@@ -217,12 +262,17 @@ class CourseGenerator {
 
   Future<void> _save(Generation generation) async {
     try {
+      final cards = readCards(generation.cardsJson!).cards;
+      if (generation.isCardsOnly) {
+        await _generations.finishCards(generation.id, cards);
+        return;
+      }
       final content = _correctedCourse(generation);
       await _generations.finish(
         generation.id,
         title: courseTitle(content),
         content: content,
-        cards: readCards(generation.cardsJson!).cards,
+        cards: cards,
       );
     } catch (error) {
       await _generations.saveError(
