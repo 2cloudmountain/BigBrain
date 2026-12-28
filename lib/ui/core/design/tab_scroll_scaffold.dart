@@ -217,27 +217,37 @@ class _TabScrollScaffoldState extends State<TabScrollScaffold> {
         return Stack(
           children: [
             Positioned.fill(
-              child: CustomScrollView(
-                controller: _scrollController,
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: KeyedSubtree(
-                      key: _headerKey,
-                      child: _buildHeader(showTopAction: !showCollapsedBar),
-                    ),
-                  ),
-                  ...widget.slivers,
-                  if (hasBottomAction && pinBottomAction)
-                    SliverToBoxAdapter(child: SizedBox(height: bottomReserve))
-                  else if (hasBottomAction)
+              // Folding a band shortens the list, and Flutter then moves the
+              // content without calling the scroll listener: without this, the
+              // collapsed bar would stay above the giant word.
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (notification) {
+                  // depth 0: this list, not one inside it.
+                  if (notification.depth == 0) _onScroll();
+                  return false;
+                },
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
                     SliverToBoxAdapter(
-                      child: PrimaryActionBlock(
-                        label: widget.bottomActionLabel!,
-                        trailing: Icon(widget.bottomActionIcon),
-                        onPressed: widget.onBottomAction,
+                      child: KeyedSubtree(
+                        key: _headerKey,
+                        child: _buildHeader(showTopAction: !showCollapsedBar),
                       ),
                     ),
-                ],
+                    ...widget.slivers,
+                    if (hasBottomAction && pinBottomAction)
+                      SliverToBoxAdapter(child: SizedBox(height: bottomReserve))
+                    else if (hasBottomAction)
+                      SliverToBoxAdapter(
+                        child: PrimaryActionBlock(
+                          label: widget.bottomActionLabel!,
+                          trailing: Icon(widget.bottomActionIcon),
+                          onPressed: widget.onBottomAction,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             if (canCollapse)
