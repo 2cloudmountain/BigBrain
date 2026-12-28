@@ -7,6 +7,7 @@ import '../../data/repositories/generation_repository.dart';
 import '../../domain/models/course.dart';
 import '../../domain/models/generation.dart';
 import '../../domain/use_cases/course_generator.dart';
+import '../../routing/close_all_and_go.dart';
 import '../../routing/router.dart';
 import '../core/ai_error_message.dart';
 import '../core/design/action_block.dart';
@@ -119,7 +120,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
         // edited: back to that work.
         context.pop();
       } else {
-        context.go(Routes.courses);
+        GoRouter.of(context).closeAllAndGo(Routes.courses);
       }
     }
   }
@@ -133,11 +134,12 @@ class _GenerationScreenState extends State<GenerationScreen> {
       setState(() => _titleError = error);
       return;
     }
-    // go closes all the screens. One of them may hold work not saved, if a
+    // All the screens are closed. One of them may hold work not saved, if a
     // notification opened this one above it.
     if (!await LeaveGuard.confirmLeavingAll() || !mounted) return;
-    // go: "back" then returns to the courses of the subject.
-    context.go(Routes.courseReader(course.subjectId, course.id));
+    // "back" then returns to the courses of the subject.
+    GoRouter.of(context)
+        .closeAllAndGo(Routes.courseReader(course.subjectId, course.id));
   }
 
   Future<void> _openCards() async {
@@ -145,7 +147,8 @@ class _GenerationScreenState extends State<GenerationScreen> {
     if (course == null) return;
     // As in _openCourse.
     if (!await LeaveGuard.confirmLeavingAll() || !mounted) return;
-    context.go(Routes.courseCards(course.subjectId, course.id));
+    GoRouter.of(context)
+        .closeAllAndGo(Routes.courseCards(course.subjectId, course.id));
   }
 
   void _syncTitleController(Course? course) {
