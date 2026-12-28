@@ -19,6 +19,7 @@ import '../core/design/flat_icon_button.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/step_line.dart';
+import '../core/leave_guard.dart';
 import '../core/snack_bars.dart';
 import 'generation_step_label.dart';
 import 'generation_view_model.dart';
@@ -106,7 +107,13 @@ class _GenerationScreenState extends State<GenerationScreen> {
     if (error != null) {
       showMessage(messenger, error);
     } else if (mounted) {
-      context.go(Routes.courses);
+      if (LeaveGuard.isWorkOpen && context.canPop()) {
+        // Opened by a notification above pages not sent or a card being
+        // edited: back to that work.
+        context.pop();
+      } else {
+        context.go(Routes.courses);
+      }
     }
   }
 
@@ -114,12 +121,16 @@ class _GenerationScreenState extends State<GenerationScreen> {
     final course = _viewModel.course;
     if (course == null) return;
     final error = await _viewModel.saveTitle(_titleController.text);
-    // go: "back" then returns to the courses of the subject.
-    if (error == null && mounted) {
-      context.go(Routes.courseReader(course.subjectId, course.id));
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _titleError = error);
       return;
     }
-    if (mounted) setState(() => _titleError = error);
+    // go closes all the screens. One of them may hold work not saved, if a
+    // notification opened this one above it.
+    if (!await LeaveGuard.confirmLeavingAll() || !mounted) return;
+    // go: "back" then returns to the courses of the subject.
+    context.go(Routes.courseReader(course.subjectId, course.id));
   }
 
   void _syncTitleController(Course? course) {

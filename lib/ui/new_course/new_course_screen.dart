@@ -16,6 +16,7 @@ import '../core/design/art_panel.dart';
 import '../core/design/choice_row.dart';
 import '../core/design/colored_header.dart';
 import '../core/design/status_line.dart';
+import '../core/leave_guard.dart';
 import '../core/snack_bars.dart';
 import '../subjects/subject_name_dialog.dart';
 import 'new_course_view_model.dart';
@@ -89,8 +90,8 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
   }
 
   /// Leaving would lose the pages: asks first.
-  Future<void> _confirmLeaving() async {
-    if (_viewModel.isSending) return;
+  Future<bool> _confirmLeaving() async {
+    if (_viewModel.isSending) return false;
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -109,7 +110,7 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
         ],
       ),
     );
-    if (leave == true && mounted) context.pop();
+    return leave == true;
   }
 
   @override
@@ -118,12 +119,11 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
 
     return ListenableBuilder(
       listenable: _viewModel,
-      // PopScope: intercepts the back button when there are pages to lose.
-      builder: (context, _) => PopScope(
-        canPop: _viewModel.files.isEmpty && !_viewModel.isSending,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _confirmLeaving();
-        },
+      // LeaveGuard: asks before leaving when there are pages to lose.
+      builder: (context, _) => LeaveGuard(
+        hasWorkToLose: _viewModel.files.isNotEmpty || _viewModel.isSending,
+        confirmLeaving: _confirmLeaving,
+        onLeave: () => context.pop(),
         child: Scaffold(
           backgroundColor: colors.paper,
           body: LayoutBuilder(

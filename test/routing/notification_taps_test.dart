@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:big_brain/data/services/background/generation_background.dart';
+import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/routing/notification_taps.dart';
 import 'package:big_brain/routing/router.dart';
@@ -9,15 +10,20 @@ import 'package:big_brain/ui/course_reader/course_reader_screen.dart';
 import 'package:big_brain/ui/generation/generation_screen.dart';
 import 'package:big_brain/ui/new_course/new_course_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../helpers/test_app.dart';
 import '../helpers/test_files.dart';
 
 void main() {
-  /// A finished generation. Returns its id.
-  Future<int> addFinished(WidgetTester tester, TestApp app) async {
+  /// A generation run until its end or its first error. Returns its id.
+  Future<int> addFinished(
+    WidgetTester tester,
+    TestApp app, [
+    String name = 'Algèbre',
+  ]) async {
     final id = await app.generations.addGeneration(
-      subjectId: await app.subjects.addSubject('Algèbre'),
+      subjectId: await app.subjects.addSubject(name),
       files: [AiFile(AiFileType.jpeg, Uint8List(1))],
     );
     unawaited(app.generator.run(id));
@@ -103,4 +109,95 @@ void main() {
     expect(find.text('Quitter sans envoyer ?'), findsOneWidget);
     await app.close(tester);
   });
+
+  /// Opens the new course screen with one page not sent.
+  Future<void> addPage(WidgetTester tester, TestApp app) async {
+    app.picker.photos = [testPhoto(1)];
+    await app.open(tester, Routes.courses);
+    await tester.tap(find.text('Nouveau cours'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Galerie'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Opens the editor of a card and changes its question.
+  Future<void> editCard(WidgetTester tester, TestApp app) async {
+    final card = (await app.db.select(app.db.cards).get()).first;
+    await app.open(tester, Routes.cards);
+    unawaited(router.push(Routes.editCard(card.id)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Question neuve');
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openCourse(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Ouvrir le cours'));
+    await tester.tap(find.text('Ouvrir le cours'));
+    await tester.pumpAndSettle();
+  }
+
+  for (final (name, startWork, question, work) in [
+    ('pages', addPage, 'Quitter sans envoyer ?', 'Page 1'),
+    ('card', editCard, 'Quitter sans enregistrer\u00A0?', 'Question neuve'),
+  ]) {
+    testWidgets('"open the course" above unsaved work ($name): refused', (
+      tester,
+    ) async {
+      final app = TestApp();
+      final id = await addFinished(tester, app);
+      await startWork(tester, app);
+      await tap(tester, app, GenerationTapTarget.course, id);
+      await openCourse(tester);
+      expect(find.text(question), findsOneWidget);
+
+      await tester.tap(find.text('Rester'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GenerationScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(GenerationScreen), findsNothing);
+      expect(find.text(work), findsOneWidget);
+      await app.close(tester);
+    });
+
+    testWidgets('"open the course" above unsaved work ($name): accepted', (
+      tester,
+    ) async {
+      final app = TestApp();
+      final id = await addFinished(tester, app);
+      await startWork(tester, app);
+      await tap(tester, app, GenerationTapTarget.course, id);
+      await openCourse(tester);
+      await tester.tap(find.text('Quitter'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CourseReaderScreen), findsOneWidget);
+      expect(find.byType(GenerationScreen), findsNothing);
+      expect(find.text(work, skipOffstage: false), findsNothing);
+      await app.close(tester);
+    });
+
+    testWidgets('giving up above unsaved work ($name) returns to it', (
+      tester,
+    ) async {
+      var isOnline = true;
+      final app = TestApp(
+        ask: (request) => isOnline
+            ? exampleAi.ask(request)
+            : throw const AiException(AiErrorKind.network),
+      );
+      await addFinished(tester, app);
+      isOnline = false;
+      final failed = await addFinished(tester, app, 'Analyse');
+      await startWork(tester, app);
+      await tap(tester, app, GenerationTapTarget.progress, failed);
+      await tester.tap(find.byTooltip('Abandonner ce cours'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Abandonner'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GenerationScreen), findsNothing);
+      expect(find.text(work), findsOneWidget);
+      expect(await app.generations.getGeneration(failed), isNull);
+      await app.close(tester);
+    });
+  }
 }

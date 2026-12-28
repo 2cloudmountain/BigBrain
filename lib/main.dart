@@ -59,7 +59,14 @@ Future<void> main() async {
   const aiSettings = AiSettingsStorage();
   final ai = AiRepository(
     storage: aiSettings,
-    fake: FakeAiService(loadAsset: rootBundle.loadString),
+    fake: FakeAiService(
+      loadAsset: rootBundle.loadString,
+      // Per AI call (3 for one course). Longer, to have time to lock the phone:
+      // flutter run --dart-define=FAKE_AI_SECONDS=60
+      delay: const Duration(
+        seconds: int.fromEnvironment('FAKE_AI_SECONDS', defaultValue: 2),
+      ),
+    ),
     claude: ClaudeApiService(
       client: http.Client(),
       readKey: aiSettings.readClaudeKey,
