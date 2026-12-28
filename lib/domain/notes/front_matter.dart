@@ -1,0 +1,51 @@
+/// Separates the properties that Obsidian writes at the top of a note (YAML,
+/// between two lines "---") from its text. [title] is the property "title",
+/// null if there is none.
+///
+/// Two "---" can also be lines drawn around a text: this one is kept, unless
+/// it looks like properties.
+({String? title, String body}) splitFrontMatter(String note) {
+  final lines = note.split('\n');
+  if (lines.first.trimRight() != '---') return (title: null, body: note);
+  final end = lines.indexWhere(
+    (line) => line.trimRight() == '---' || line.trimRight() == '...',
+    1,
+  );
+  if (end == -1) return (title: null, body: note);
+  final properties = lines.sublist(1, end);
+  if (!properties.every(_property.hasMatch)) return (title: null, body: note);
+  return (title: _titleIn(properties), body: lines.sublist(end + 1).join('\n'));
+}
+
+/// A line of YAML: empty, a comment, "key: value", the element of a list, or
+/// the rest of the value above (indented).
+final _property = RegExp(r'^(?:\s*$|\s*#|[^\s:#-][^:]*:(?:\s|$)|\s*-\s|\s+\S)');
+
+final _title = RegExp(r'^title\s*:\s*(.*)$', caseSensitive: false);
+
+String? _titleIn(List<String> properties) {
+  for (final (index, line) in properties.indexed) {
+    var value = _title.firstMatch(line)?[1]?.trim();
+    if (value == null) continue;
+    if (RegExp(r'^[|>][+-]?$').hasMatch(value)) {
+      // The value is on the next lines, indented.
+      value = properties
+          .skip(index + 1)
+          .takeWhile((line) => line.startsWith(RegExp(r'\s')))
+          .map((line) => line.trim())
+          .join(' ');
+    } else if (value.startsWith('"')) {
+      value = RegExp(r'^"((?:\\.|[^"\\])*)"').firstMatch(value)?[1] ?? value;
+      value = value.replaceAllMapped(RegExp(r'\\(["\\/])'), (m) => m[1]!);
+    } else if (value.startsWith("'")) {
+      value = RegExp("^'((?:''|[^'])*)'").firstMatch(value)?[1] ?? value;
+      value = value.replaceAll("''", "'");
+    } else {
+      // A comment, after a space.
+      value = value.replaceFirst(RegExp(r'(?:^|\s+)#.*$'), '');
+    }
+    final title = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return title.isEmpty || title == 'null' || title == '~' ? null : title;
+  }
+  return null;
+}

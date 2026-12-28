@@ -1,0 +1,326 @@
+import 'dart:math';
+
+import 'package:big_brain/domain/generation/ai_answers.dart';
+import 'package:big_brain/domain/notes/obsidian_converter.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+ConvertedNote convert(String text, {String fileName = 'Note.md'}) =>
+    convertObsidianNote(text, fileName: fileName)!;
+
+/// The text of a converted note, without the title added at the top.
+String body(String text) {
+  const start = '# Note\n\n';
+  final content = convert(text).content;
+  expect(content, startsWith(start));
+  return content.substring(start.length);
+}
+
+void main() {
+  group('title', () {
+    test('comes from the properties first', () {
+      final note = convert('---\ntitle: Suites\ntags: [a]\n---\nTexte');
+      expect(note.title, 'Suites');
+      expect(note.content, '# Suites\n\nTexte');
+    });
+
+    test('then from the heading at the top', () {
+      final note = convert('\n# Les **suites** #\n\nTexte');
+      expect(note.title, 'Les suites');
+      expect(note.content, '# Les suites\n\nTexte');
+    });
+
+    test('then from the name of the file', () {
+      final note = convert('Texte\n\n# Partie', fileName: 'Chapitre 1.2.MD');
+      expect(note.title, 'Chapitre 1.2');
+      expect(note.content, '# Chapitre 1.2\n\nTexte\n\n# Partie');
+    });
+
+    test('a heading different from the property is kept', () {
+      expect(
+        convert('---\ntitle: Suites\n---\n# Introduction\nTexte').content,
+        '# Suites\n\n# Introduction\nTexte',
+      );
+    });
+
+    test('a heading equal to the property is not repeated', () {
+      expect(
+        convert('---\ntitle: Suites\n---\n# suites\nTexte').content,
+        '# Suites\nTexte',
+      );
+    });
+
+    test('is always the first line of the content', () {
+      for (final text in [
+        'Texte',
+        '# A ==b== [[c|d]] \$x\$\nTexte',
+        '#\nTexte',
+        '---\ntitle: "A: \\"b\\""\n---\nTexte',
+        '# \nTexte',
+      ]) {
+        final note = convert(text);
+        expect(courseTitle(note.content), note.title, reason: text);
+      }
+    });
+
+    test('is read in all the ways to write it in YAML', () {
+      String? title(String line) => convert('---\n$line\n---\nTexte').title;
+      expect(title("title: 'L''analyse'"), "L'analyse");
+      expect(title('title: "Suites" # note'), 'Suites');
+      expect(title('title: Suites # note'), 'Suites');
+      expect(title('Title:  C#  et  Dart'), 'C# et Dart');
+      expect(title('title: >-\n  Un titre\n  long'), 'Un titre long');
+      expect(title('title:'), 'Note');
+    });
+  });
+
+  group('properties', () {
+    test('two lines around a text are not properties', () {
+      expect(body('---\nUn texte.\n---\nSuite'), '---\nUn texte.\n---\nSuite');
+    });
+
+    test('never closed: kept', () {
+      expect(body('---\ntitle: A\n\nTexte'), '---\ntitle: A\n\nTexte');
+    });
+  });
+
+  test('nothing to read gives null', () {
+    for (final text in ['', '  \n\n', '---\na: b\n---\n', '%%caché%%\n']) {
+      expect(convertObsidianNote(text, fileName: 'a.md'), isNull);
+    }
+  });
+
+  test('Windows line ends and invisible first character', () {
+    expect(
+      convert('\uFEFF---\r\ntitle: A\r\n---\r\nun\r\ndeux').content,
+      '# A\n\nun\ndeux',
+    );
+  });
+
+  group('comments', () {
+    test('are removed, on one line or several', () {
+      expect(body('a %%b%% c'), 'a  c');
+      expect(body('a\n%%b\n\nc%%\nd'), 'a\nd');
+    });
+
+    test('never closed: kept', () => expect(body('a %% b'), 'a %% b'));
+
+    test('are not looked for in a code or a formula', () {
+      const text = '`%%a%%` et \$x %%y%%\$\n\n```\n%%b%%\n```';
+      expect(body(text), text);
+    });
+  });
+
+  group('links', () {
+    test('to a note', () {
+      expect(body('[[Suites]]'), 'Suites');
+      expect(body('[[Suites|les suites]]'), 'les suites');
+      expect(body('[[Analyse/Suites.md]]'), 'Suites');
+      expect(body('[[Suites#Limite]]'), 'Suites > Limite');
+      expect(body('[[#Limite]]'), 'Limite');
+      expect(body('[[Suites#^4f2a]]'), 'Suites');
+      expect(body('[[Suites#Limite|voir]]'), 'voir');
+      expect(body('[[]]'), '[[]]');
+    });
+
+    test('in a table', () {
+      expect(
+        body('| a | b |\n|---|---|\n| [[Suites\\|s]] | c |'),
+        '| a | b |\n|---|---|\n| s | c |',
+      );
+    });
+
+    test('with a formula as label', () {
+      expect(body(r'[[Suites|$u_n$]]'), r'$u_n$');
+    });
+
+    test('written the Markdown way', () {
+      expect(body('[voir](Ma%20note.md)'), 'voir');
+      expect(body('[site](https://a.fr/b_(c))'), '[site](https://a.fr/b_(c))');
+      expect(body('[note](obsidian://open?a=b)'), 'note');
+    });
+
+    test('to the content of another note', () {
+      expect(body('![[Suites#Limite]]'), 'Voir la note : Suites > Limite');
+      expect(body('![[td.pdf]]'), 'Fichier non importé : td.pdf');
+    });
+  });
+
+  group('images', () {
+    test('are replaced by their name', () {
+      final note = convert('![[img/a b.png|300]]\n![x](img/c%20d.jpg "t")');
+      expect(
+        note.content,
+        '# Note\n\nImage non importée : a b.png\n'
+        'Image non importée : c d.jpg (x)',
+      );
+      expect(note.missingImages, ['a b.png', 'c d.jpg']);
+    });
+
+    test('of a website are left to the reader', () {
+      final note = convert('![x](https://a.fr/b.png)');
+      expect(note.content, endsWith('![x](https://a.fr/b.png)'));
+      expect(note.missingImages, isEmpty);
+    });
+  });
+
+  group('highlights', () {
+    test('become bold', () {
+      expect(
+        body('un ==mot== et ==deux mots=='),
+        'un **mot** et **deux mots**',
+      );
+      expect(body(r'==soit $x==1$ ici=='), r'**soit $x==1$ ici**');
+    });
+
+    test('do not break the bold around or inside', () {
+      expect(body('==a **b** c=='), '**a b c**');
+      expect(body('**a ==b== c**'), '**a b c**');
+    });
+
+    test('leave the other = signs', () {
+      for (final text in [
+        'a == b == c',
+        'Titre\n=====',
+        '==a\n\nb==',
+        '====',
+      ]) {
+        expect(body(text), text);
+      }
+    });
+  });
+
+  group('callouts', () {
+    test('of an unknown type take the closest one', () {
+      expect(body('> [!faq]- Pourquoi\n> a'), '> [!question]- Pourquoi\n> a');
+      expect(body('> [!DANGER]\n> a'), '> [!warning] Danger\n> a');
+      expect(body('> [!Ma-règle|x]\n> a'), '> [!note] Ma-règle\n> a');
+      expect(body('> [!tip]+\n> a'), '> [!tip]+\n> a');
+    });
+
+    test('one inside another', () {
+      expect(
+        body('> [!info] A\n> > [!bug] B\n> > c'),
+        '> [!info] A\n> > [!warning] B\n> > c',
+      );
+    });
+
+    test('get back a forgotten >', () {
+      expect(body('> [!info] A\nb\nc\n\nd'), '> [!info] A\n> b\n> c\n\nd');
+    });
+
+    test('end before a heading, a list or a code', () {
+      for (final next in ['# B', '- b', '1. b', '---', '```\nb\n```']) {
+        expect(body('> [!info] A\n> a\n$next'), '> [!info] A\n> a\n$next');
+      }
+    });
+
+    test('only on the first line of a quote', () {
+      expect(body('> a\n> [!bug] b'), '> a\n> [!bug] b');
+    });
+  });
+
+  test('block numbers are removed, powers are not', () {
+    expect(body('Un texte. ^4f2a\n\n^b-1\n\nx ^2'), 'Un texte.\n\n\n\nx ^2');
+  });
+
+  test('footnotes become text', () {
+    expect(
+      body(
+        'Un mot[^1], un autre^[ici] et [^x].\n\n[^1]: Suite\n    de la note',
+      ),
+      'Un mot (note 1), un autre (ici) et [^x].\n\nNote 1 : Suite\nde la note',
+    );
+  });
+
+  group('formulas', () {
+    test('are not changed', () {
+      const text = r'$a==b==c$, $[[x]]$, $$\text{%%}$$ et $x^{**}$ ^2';
+      expect(body(text), text);
+    });
+
+    test('lose their blank lines', () {
+      expect(body('\$\$\na\n\n\nb\n\$\$'), '\$\$\na\nb\n\$\$');
+      expect(
+        body('> [!info] A\n> \$\$\n> a\n>\n> b\n> \$\$'),
+        '> [!info] A\n> \$\$\n> a\n> b\n> \$\$',
+      );
+    });
+
+    test('a forgotten \$\$ does not swallow the text', () {
+      const text = '\$\$\na\n\ntexte ==b==\n\n\$\$\nc\n\$\$';
+      expect(body(text), text.replaceAll('==', '**'));
+    });
+
+    test('keep their | in a table', () {
+      expect(
+        body('| a | b |\n|---|---|\n| \$|x|\$ | \$\\|y\\|\$ |\n\n\$|z|\$'),
+        '| a | b |\n|---|---|\n| \$\\|x\\|\$ | \$\\|y\\|\$ |\n\n\$|z|\$',
+      );
+    });
+
+    test('prices are not formulas', () {
+      expect(body(r'5 $ et 10 $'), r'5 \$ et 10 $');
+      expect(body(r'coûte 5 $.'), r'coûte 5 $.');
+    });
+  });
+
+  group('code', () {
+    test('is not changed', () {
+      for (final text in [
+        '```\n[[a]] ==b== \$c\$\n\n%%d%%\n```',
+        '~~~dart\n```\n[[a]]\n~~~',
+        '`[[a]]` et ``b ` ==c==``',
+        '> ```\n> [[a]]\n> ```',
+        '- ```\n  [[a]]\n  ```',
+        'Texte\n\n    [[a]]\n    ==b==',
+        '    [[a]]\n\nTexte',
+        '```\n[[a]] jamais fermé',
+      ]) {
+        expect(body(text), text);
+      }
+    });
+
+    test('ends where it must', () {
+      expect(body('```\na\n```\n[[b]]'), '```\na\n```\nb');
+      expect(body('> ```\n> a\n[[b]]'), '> ```\n> a\nb');
+      expect(body('- a\n\n    - [[b]]'), '- a\n\n    - b');
+      expect(body('un ` seul [[b]]'), 'un ` seul b');
+    });
+  });
+
+  test('escaped signs stay escaped', () {
+    const text = r'\[[a]] \==b\== \$5 et \$6 \`c\`';
+    expect(body(text), text);
+  });
+
+  test('any text: no crash, no mark left, code and words kept', () {
+    final random = Random(7);
+    const pieces = [
+      '[[', ']]', '|', '![', '](', ')', '==', '**', r'$', r'$$', '`', '```',
+      '%%', '>', '> [!faq]', '\n', '\n\n', '- ', '    ', '# ', '---', '[^1]',
+      '[^1]: ', '^a1', r'\', '|---|', ' ', 'é', '.png', //
+    ];
+    for (var i = 0; i < 4000; i++) {
+      final text = StringBuffer('```\n[[code]] ==x==\n```\n');
+      final hasComment = random.nextBool();
+      for (var j = 0; j < random.nextInt(30); j++) {
+        final piece = pieces[random.nextInt(pieces.length)];
+        text.write(piece == '%%' && !hasComment ? 'mot' : piece);
+        if (random.nextBool()) text.write('mot');
+      }
+      final note = convert(text.toString());
+      expect(note.content, contains('```\n[[code]] ==x==\n```'));
+      expect(note.content, isNot(contains(RegExp('[\uFDD0\uFDD1]'))));
+      expect(courseTitle(note.content), note.title);
+    }
+  });
+
+  test('a very long note is fast', () {
+    final text =
+        r'Un `code`, $x$, ==b== et [[c]].'
+        '\n\n';
+    final watch = Stopwatch()..start();
+    convert(text * 20000);
+    expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+  });
+}

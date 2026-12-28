@@ -1,0 +1,348 @@
+import '../generation/ai_answers.dart';
+import 'front_matter.dart';
+import 'note_masker.dart';
+import 'obsidian_callouts.dart';
+
+/// A note of Obsidian, ready to become a course.
+class ConvertedNote {
+  const ConvertedNote({
+    required this.title,
+    required this.content,
+    required this.missingImages,
+  });
+
+  final String title;
+
+  /// Markdown that the reader of the app understands. Its first line is
+  /// "# [title]", as in the courses written by the AI.
+  final String content;
+
+  /// The names of the images of the note, which are not imported.
+  final List<String> missingImages;
+}
+
+/// Converts the text of an Obsidian note. [fileName] gives the title if the
+/// note has none. Returns null if there is nothing to read in the note.
+///
+/// Only what the reader of the app would show badly is changed. The code and
+/// the formulas are kept as they are, except two things that the reader cannot
+/// show: blank lines in $$...$$, and | in a formula in a table.
+ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
+  // Some Windows editors start the file with an invisible character.
+  if (text.startsWith('\uFEFF')) text = text.substring(1);
+  text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+
+  final (:title, :body) = splitFrontMatter(text);
+  final masker = NoteMasker();
+  final images = <String>[];
+  var note = masker.mask(body);
+  if (note.trim().isEmpty) return null;
+  note = _convertFootnotes(note);
+  note = _convertLinks(note, onImage: (name) => images.add(name));
+  note = _convertLines(note, masker);
+  note = _convertHighlights(note);
+  // Not trim: spaces at the start of the first line can make it a code.
+  note = _unmask(
+    note,
+    masker,
+  ).replaceFirst(RegExp(r'^(?:[ \t]*\n)+'), '').trimRight();
+
+  return _withTitle(
+    note,
+    title: title,
+    fileName: fileName,
+    images: [for (final image in images) masker.unmask(image)],
+  );
+}
+
+/// Finds the title: the one of the properties, else the heading at the top of
+/// the note, else the name of the file.
+ConvertedNote _withTitle(
+  String note, {
+  required String? title,
+  required String fileName,
+  required List<String> images,
+}) {
+  // "# Title #" is another way to write "# Title".
+  final heading = RegExp(r'^# +(.*?)(?: +#+)? *(?=\n|$)').firstMatch(note);
+  final headingTitle = heading == null ? '' : courseTitle('# ${heading[1]}');
+  final hasHeading = heading != null && heading[1]!.trim().isNotEmpty;
+
+  final fileTitle = fileName
+      .replaceFirst(RegExp(r'\.md$', caseSensitive: false), '')
+      .trim();
+  final chosen =
+      title ??
+      (hasHeading ? headingTitle : null) ??
+      (fileTitle.isEmpty ? 'Cours sans titre' : fileTitle);
+
+  // The heading is replaced only if it says the same thing: another one is a
+  // part of the text.
+  final isSame =
+      hasHeading && headingTitle.toLowerCase() == chosen.toLowerCase();
+  return ConvertedNote(
+    title: chosen,
+    content: isSame ? withTitle(note, chosen) : '# $chosen\n\n$note',
+    missingImages: images,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Links and images
+// ---------------------------------------------------------------------------
+
+/// "[[target|label]]", with an optional "!" before. In a table, the | is
+/// written "\|".
+final _wikiLink = RegExp(r'(!?)\[\[([^\[\]\n|]*?)(?:\\?\|([^\[\]\n]*))?\]\]');
+
+/// "[text](address)", with an optional "!" before. The address can be between
+/// < >, contain (one level of) parentheses, and be followed by a "title".
+final _link = RegExp(
+  r'(!?)\[((?:\[[^\[\]\n]*\]|[^\[\]\n])*)\]'
+  r'\(\s*(?:<([^<>\n]*)>|((?:\([^()\s]*\)|[^()\s])*))'
+  r'''(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)''',
+);
+
+final _imageName = RegExp(
+  r'\.(?:png|jpe?g|gif|svg|webp|bmp|avif|heic|tiff?)$',
+  caseSensitive: false,
+);
+
+/// An address that leads outside the notes: "https:", "mailto:"...
+final _outside = RegExp(r'^(?!obsidian:|file:|app:)[a-zA-Z][a-zA-Z0-9+.-]*:');
+
+/// The size of an image in Obsidian: "300" or "300x200".
+final _imageSize = RegExp(r'^\s*\d+(?:x\d+)?\s*$');
+
+String _convertLinks(String note, {required void Function(String) onImage}) {
+  String image(String path, String? caption) {
+    final name = _lastPart(path);
+    onImage(name);
+    // "photo|300": only the size follows the |.
+    final text = caption?.split('|').first.trim() ?? '';
+    final isUseful =
+        text.isNotEmpty && text != name && !_imageSize.hasMatch(text);
+    return 'Image non importée : $name${isUseful ? ' ($text)' : ''}';
+  }
+
+  note = note.replaceAllMapped(_wikiLink, (match) {
+    final target = match[2]!.trim();
+    final label = match[3]?.trim() ?? '';
+    if (target.isEmpty && label.isEmpty) return match[0]!;
+    final path = target.split('#').first.trim();
+    if (match[1]!.isEmpty) {
+      return label.isEmpty ? _targetText(target) : label;
+    }
+    if (_imageName.hasMatch(path)) return image(path, label);
+    // Obsidian shows here the content of another note or file.
+    final isFile = RegExp(r'\.[a-zA-Z0-9]{2,4}$').hasMatch(path);
+    return isFile && !path.toLowerCase().endsWith('.md')
+        ? 'Fichier non importé : ${_lastPart(path)}'
+        : 'Voir la note : ${_targetText(target)}';
+  });
+
+  return note.replaceAllMapped(_link, (match) {
+    final text = match[2]!;
+    final address = (match[3] ?? match[4]!).trim();
+    if (address.isEmpty || _outside.hasMatch(address)) return match[0]!;
+    if (match[1]!.isNotEmpty) return image(_decode(address), text);
+    // A link to another note: only its text means something in the app.
+    return text.trim().isEmpty ? _targetText(_decode(address)) : text;
+  });
+}
+
+/// "folder/Note#Heading" -> "Note > Heading", as Obsidian shows it.
+String _targetText(String target) {
+  final parts = target.split('#');
+  final note = _lastPart(parts.first)
+      .replaceFirst(RegExp(r'\.md$', caseSensitive: false), '');
+  final headings = parts
+      .skip(1)
+      .map((part) => part.trim())
+      // "^4f2a" is the number of a block: it means nothing alone.
+      .where((part) => part.isNotEmpty && !part.startsWith('^'));
+  final text = [if (note.isNotEmpty) note, ...headings].join(' > ');
+  return text.isEmpty ? target : text;
+}
+
+String _lastPart(String path) => path.trim().split('/').last.trim();
+
+String _decode(String address) {
+  try {
+    return Uri.decodeComponent(address);
+  } on ArgumentError {
+    return address; // A "%" that is not a code.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Footnotes
+// ---------------------------------------------------------------------------
+
+final _footnoteStart = RegExp(r'^\[\^([^\]\s]+)\]:[ \t]*');
+
+/// Writes the footnotes as normal text: the reader does not show them well.
+String _convertFootnotes(String note) {
+  final lines = note.split('\n');
+  final names = <String>{};
+  for (var i = 0; i < lines.length; i++) {
+    final match = _footnoteStart.firstMatch(lines[i]);
+    if (match == null) continue;
+    names.add(match[1]!);
+    lines[i] = 'Note ${match[1]} : ${lines[i].substring(match.end)}'
+        .trimRight();
+    // The rest of the footnote is indented: at the start of the line, it would
+    // otherwise become a code.
+    for (var next = i + 1; next < lines.length; next++) {
+      if (lines[next].trim().isEmpty) continue;
+      final indent = RegExp(r'^(?: {2,4}|\t)').firstMatch(lines[next]);
+      if (indent == null) break;
+      lines[next] = lines[next].substring(indent.end);
+    }
+  }
+  return lines
+      .join('\n')
+      // "^[text]": a footnote written in the middle of the text.
+      .replaceAllMapped(
+        RegExp(r' ?\^\[([^\[\]\n]+)\]'),
+        (match) => ' (${match[1]})',
+      )
+      .replaceAllMapped(
+        RegExp(r' ?\[\^([^\]\s]+)\]'),
+        (match) => names.contains(match[1]) ? ' (note ${match[1]})' : match[0]!,
+      );
+}
+
+// ---------------------------------------------------------------------------
+// Callouts, quotes and block numbers: line by line
+// ---------------------------------------------------------------------------
+
+/// Start of a quoted line. Group 1: what comes before (spaces, or the sign of
+/// a list); group 2: the ">".
+final _quoteStart = RegExp(
+  r'^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)((?:>[ \t]*(?=>)|>[ \t]?)+)',
+);
+
+/// A line that starts something new, so not the rest of the paragraph above.
+final _blockStart = RegExp(
+  r'^[ \t]*(?:#{1,6}(?:[ \t]|$)|>|[-*+][ \t]|\d{1,9}[.)][ \t]'
+  r'|(?:[-*_][ \t]*){3,}$|\|)',
+);
+
+/// "^4f2a" at the end of a line: the number that Obsidian gives to a block. At
+/// least one letter: "x ^2" is a text.
+final _blockNumber = RegExp(
+  r'(?:^|[ \t]+)\^(?=[a-zA-Z0-9-]*[a-zA-Z])[a-zA-Z0-9-]+[ \t]*$',
+);
+
+String _convertLines(String note, NoteMasker masker) {
+  final lines = note.split('\n');
+  var depth = 0;
+  var indent = '';
+  // True if the line above is a quoted text, that this one can continue.
+  var isQuotedText = false;
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].replaceFirst(_blockNumber, '');
+    final quote = _quoteStart.firstMatch(line);
+    if (quote == null) {
+      // Obsidian accepts to forget the ">" in the middle of a paragraph. The
+      // reader of the app would end the callout there.
+      if (isQuotedText &&
+          line.trim().isNotEmpty &&
+          !_blockStart.hasMatch(line) &&
+          masker.kindOfLine(line) != MaskKind.codeBlock) {
+        line = '$indent${'> ' * depth}${line.trimLeft()}';
+      } else {
+        isQuotedText = false;
+        depth = 0;
+      }
+      lines[i] = line;
+      continue;
+    }
+
+    final signs = quote[2]!;
+    var content = line.substring(quote.end);
+    final newDepth = '>'.allMatches(signs).length;
+    // Only the first line of a quote can be the one of a callout.
+    if (newDepth > depth) {
+      final header = convertCalloutHeader(content);
+      if (header != null) {
+        content = header;
+        line = '${quote[1]}${'> ' * newDepth}$content';
+      }
+    }
+    depth = newDepth;
+    // Under "- > text", the next lines have spaces in place of the "-".
+    indent = ' ' * quote[1]!.length;
+    final kind = masker.kindOfLine(content);
+    isQuotedText =
+        content.trim().isNotEmpty &&
+        kind != MaskKind.codeBlock &&
+        kind != MaskKind.mathBlock &&
+        !RegExp(r'^[ \t]*(?:#{1,6}[ \t]|\|)').hasMatch(content);
+    lines[i] = line;
+  }
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Highlights
+// ---------------------------------------------------------------------------
+
+/// "==text==", in one paragraph. More than two "=" are something else.
+final _highlight = RegExp(
+  r'(?<!=)==(?![=\s])((?:(?!==)[^\n]|\n(?![ \t>]*(?:\n|$|[-*+#|]|\d+[.)])))+?)'
+  r'(?<![\s=])==(?!=)',
+);
+
+/// Bold replaces the highlighting, which Markdown does not have.
+String _convertHighlights(String note) =>
+    note.split(RegExp(r'(?<=\n[ \t>]*\n)')).map((paragraph) {
+      final out = StringBuffer();
+      var isBold = false;
+      var last = 0;
+      void copy(String text) {
+        if ('**'.allMatches(text).length.isOdd) isBold = !isBold;
+        out.write(text);
+      }
+
+      for (final match in _highlight.allMatches(paragraph)) {
+        copy(paragraph.substring(last, match.start));
+        last = match.end;
+        final text = match[1]!;
+        final hasBold = '**'.allMatches(text).length;
+        if (isBold || hasBold.isOdd) {
+          // Already in a bold text, or crossing one: ** would close it.
+          copy(text);
+        } else {
+          out.write('**${text.replaceAll('**', '')}**');
+        }
+      }
+      copy(paragraph.substring(last));
+      return out.toString();
+    }).join();
+
+// ---------------------------------------------------------------------------
+// End
+// ---------------------------------------------------------------------------
+
+/// The line under the titles of a table: "|---|:--:|".
+final _tableRule = RegExp(
+  r'^[ \t>]*(?=[^\n]*\|)\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$',
+);
+
+/// Puts the code and the formulas back, those of the tables in their own way.
+String _unmask(String note, NoteMasker masker) {
+  final lines = note.split('\n');
+  var isInTable = false;
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (line.replaceAll(RegExp(r'[ \t>]'), '').isEmpty) {
+      isInTable = false;
+    } else if (!isInTable && i + 1 < lines.length && line.contains('|')) {
+      isInTable = _tableRule.hasMatch(lines[i + 1]);
+    }
+    lines[i] = isInTable ? masker.unmaskInTable(line) : masker.unmask(line);
+  }
+  return lines.join('\n');
+}
