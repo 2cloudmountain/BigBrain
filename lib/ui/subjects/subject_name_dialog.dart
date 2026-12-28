@@ -20,7 +20,7 @@ class SubjectNameDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.onConfirm,
     this.initialName = '',
-    this.fieldLabel = 'Nom de la matière',
+    this.fieldLabel = 'Nom du dossier',
   });
 
   final String title;

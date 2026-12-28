@@ -66,13 +66,10 @@ void main() {
     viewModel = SubjectsViewModel(repository);
     await nextChange(viewModel);
 
-    expect(
-      await viewModel.addSubject('   '),
-      'Le nom ne peut pas être vide.',
-    );
+    expect(await viewModel.addSubject('   '), 'Le nom ne peut pas être vide.');
     expect(
       await viewModel.addSubject('Analyse'),
-      'Une matière s’appelle déjà « Analyse ».',
+      'Un dossier s’appelle déjà « Analyse » ici.',
     );
     expect(viewModel.subjects, hasLength(1));
     viewModel.dispose();
@@ -88,15 +85,15 @@ void main() {
 
     expect(
       await viewModel.addSubject('Algèbre'),
-      'Impossible d’enregistrer la matière.',
+      'Impossible d’enregistrer le dossier.',
     );
     expect(
       await viewModel.renameSubject(subject, 'Algèbre'),
-      'Impossible d’enregistrer la matière.',
+      'Impossible d’enregistrer le dossier.',
     );
     expect(
       await viewModel.deleteSubject(subject),
-      'Impossible de supprimer la matière.',
+      'Impossible de supprimer le dossier.',
     );
     viewModel.dispose();
   });

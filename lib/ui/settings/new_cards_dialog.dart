@@ -77,7 +77,7 @@ class _NewCardsDialogState extends State<NewCardsDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Nombre maximum, toutes matières confondues. Avec 0, vous '
+            'Nombre maximum, tous dossiers confondus. Avec 0, vous '
             'révisez seulement les fiches déjà commencées.',
             style: AppText.small.copyWith(color: colors.inkSoft),
           ),

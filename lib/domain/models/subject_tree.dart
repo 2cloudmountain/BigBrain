@@ -40,6 +40,10 @@ class SubjectTree {
     return path.reversed.toList();
   }
 
+  /// The path as text, e.g. "Semestre 1 / Analyse".
+  String pathLabel(int id) =>
+      pathTo(id).map((subject) => subject.name).join(' / ');
+
   /// True if [id] is the folder [ancestorId] or is inside it, at any depth.
   bool isInside(int id, int ancestorId) =>
       pathTo(id).any((subject) => subject.id == ancestorId);

@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/course_summary.dart';
 import '../../domain/models/review_counts.dart';
+import '../../domain/models/subject_tree.dart';
 import '../../domain/scheduling/review_day.dart';
 
-/// ViewModel of the screen where the user picks several courses of one subject
-/// to review together.
+/// ViewModel of the screen where the user picks several courses of one folder,
+/// or of the folders inside it, to review together.
 ///
 /// The counts are live: they are up to date again after a review session.
 class CourseSelectionViewModel extends ChangeNotifier {
@@ -18,13 +20,18 @@ class CourseSelectionViewModel extends ChangeNotifier {
     this.subjectId,
     CourseRepository courseRepository,
     this._cardRepository,
-    SettingsRepository settings, {
+    SettingsRepository settings,
+    SubjectRepository subjects, {
     this.clock = DateTime.now,
   }) {
     _currentDay = ReviewDay.of(clock());
     _coursesSubscription = courseRepository
-        .watchCoursesOfSubject(subjectId)
+        .watchCoursesInSubtree(subjectId)
         .listen(_onCourses, onError: _onError);
+    _treeSubscription = subjects.watchTree().listen((tree) {
+      _tree = tree;
+      notifyListeners();
+    }, onError: _onError);
     _limitSubscription = settings.watchNewCardsPerDay().listen((limit) {
       _newCardsPerDay = limit;
       notifyListeners();
@@ -39,24 +46,50 @@ class CourseSelectionViewModel extends ChangeNotifier {
   final DateTime Function() clock;
 
   late final StreamSubscription<List<CourseSummary>> _coursesSubscription;
+  late final StreamSubscription<SubjectTree> _treeSubscription;
   late final StreamSubscription<int> _limitSubscription;
   StreamSubscription<SubjectReviewCounts>? _countsSubscription;
   late ReviewDay _currentDay;
 
   // Null until the first value has arrived.
   List<CourseSummary>? _courses;
+  SubjectTree? _tree;
   SubjectReviewCounts? _counts;
   int? _newCardsPerDay;
 
   final Set<int> _selectedIds = {};
   bool _hasError = false;
 
-  /// The courses of the subject, sorted by title.
+  /// The courses of the folder and of the folders inside it, sorted by title.
   List<CourseSummary> get courses => _courses ?? const [];
+
+  /// The same courses, folder by folder in the order of the tree, each with
+  /// the path of its folder. The folders without any course are left out.
+  List<({String path, List<CourseSummary> courses})> get groups {
+    final tree = _tree;
+    if (tree == null) return const [];
+    final byFolder = <int, List<CourseSummary>>{};
+    for (final course in courses) {
+      byFolder.putIfAbsent(course.subjectId, () => []).add(course);
+    }
+    return [
+      for (final subject in tree.inOrder)
+        if (byFolder[subject.id] case final courses?)
+          (path: tree.pathLabel(subject.id), courses: courses),
+    ];
+  }
+
+  /// True if some of the courses are in a folder inside this one: the screen
+  /// then shows where each course is.
+  bool get hasSubfolders =>
+      courses.any((course) => course.subjectId != subjectId);
 
   bool get isLoading =>
       !_hasError &&
-      (_courses == null || _counts == null || _newCardsPerDay == null);
+      (_courses == null ||
+          _tree == null ||
+          _counts == null ||
+          _newCardsPerDay == null);
 
   bool get hasError => _hasError;
 
@@ -129,6 +162,7 @@ class CourseSelectionViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _coursesSubscription.cancel();
+    _treeSubscription.cancel();
     _limitSubscription.cancel();
     _countsSubscription?.cancel();
     super.dispose();

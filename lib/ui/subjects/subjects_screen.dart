@@ -16,15 +16,15 @@ import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/subject_band.dart';
 import '../core/design/tab_scroll_scaffold.dart';
-import '../core/snack_bars.dart';
 import '../generation/unfinished_generations.dart';
 import 'subject_name_dialog.dart';
+import 'subject_options_menu.dart';
 import 'subjects_view_model.dart';
 
-/// Courses tab, first screen: the list of subjects.
+/// Courses tab, first screen: the folders at the root.
 ///
 /// Follows template A ("Onglet") in DESIGN.md:
-/// - Phone / tablet (< 1000 dp): split giant word ("Mati|ères") on
+/// - Phone / tablet (< 1000 dp): split giant word ("Dos|siers") on
 ///   [AppColors.page], unfinished generations, full-bleed subject bands, and
 ///   a full-width primary action block ("Nouveau cours") above navigation,
 ///   collapsing cleanly to a 64 dp bar via [TabScrollScaffold].
@@ -38,9 +38,6 @@ class SubjectsScreen extends StatefulWidget {
   @override
   State<SubjectsScreen> createState() => _SubjectsScreenState();
 }
-
-/// The choices of the menu on each subject.
-enum _SubjectAction { rename, delete }
 
 class _SubjectsScreenState extends State<SubjectsScreen> {
   static const List<int> _tabArtIndices = [0, 1, 2];
@@ -113,9 +110,9 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     final isLongList = subjects.length >= AppSizes.bandCompactThreshold;
 
     return TabScrollScaffold(
-      title: 'Matières',
-      leftPart: 'Mati',
-      rightPart: 'ères',
+      title: 'Dossiers',
+      leftPart: 'Dos',
+      rightPart: 'siers',
       artIndices: _tabArtIndices,
       topAction: _buildAddSubjectButton(),
       bottomActionLabel: 'Nouveau cours',
@@ -131,7 +128,9 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
         ),
       ],
       slivers: [
-        SliverToBoxAdapter(child: UnfinishedGenerations(subjects: subjects)),
+        SliverToBoxAdapter(
+          child: UnfinishedGenerations(subjects: _viewModel.allSubjects),
+        ),
         SliverList.builder(
           itemCount: subjects.length,
           itemBuilder: (context, index) => _buildSubjectBand(
@@ -172,8 +171,8 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
                       ),
                     ),
                     const GiantWord(
-                      leftPart: 'Mati',
-                      rightPart: 'ères',
+                      leftPart: 'Dos',
+                      rightPart: 'siers',
                       artIndices: _tabArtIndices,
                       topPadding: AppSizes.spaceXs,
                     ),
@@ -258,7 +257,9 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(child: _buildWideHeader()),
-        SliverToBoxAdapter(child: UnfinishedGenerations(subjects: subjects)),
+        SliverToBoxAdapter(
+          child: UnfinishedGenerations(subjects: _viewModel.allSubjects),
+        ),
         SliverLayoutBuilder(
           builder: (context, sliver) {
             final remaining = math.max(
@@ -358,8 +359,8 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     return Stack(
       children: [
         const GiantWord(
-          leftPart: 'Mati',
-          rightPart: 'ères',
+          leftPart: 'Dos',
+          rightPart: 'siers',
           artIndices: _tabArtIndices,
           baseStyle: AppText.giantWide,
           topPadding: AppSizes.spaceXs,
@@ -377,7 +378,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
   /// Template F full-screen error state (DESIGN.md sections 6 F and 8).
   Widget _buildErrorBody({required bool showAddButton, required bool isWide}) {
     return PosterMessage(
-      message: 'Impossible de lire les matières.',
+      message: 'Impossible de lire les dossiers.',
       artIndices: _errorFriezeIndices,
       includeTopInset: !isWide,
       topTrailing: showAddButton ? _buildAddSubjectButton() : null,
@@ -400,8 +401,8 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
               maxWidth: AppSizes.maxReadingWidth,
             ),
             child: Text(
-              'Aucune matière pour le moment.\n'
-              'Ajoutez-en une avec le bouton en haut à droite.',
+              'Aucun dossier pour le moment.\n'
+              'Ajoutez-en un avec le bouton en haut à droite.',
               style: AppText.heading.copyWith(color: colors.ink),
             ),
           ),
@@ -414,7 +415,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     return IconButton(
       onPressed: _addSubject,
       icon: const Icon(Icons.create_new_folder_outlined),
-      tooltip: 'Nouvelle matière',
+      tooltip: 'Nouveau dossier',
     );
   }
 
@@ -435,24 +436,11 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     );
   }
 
-  Widget _buildOptionsMenu(Subject subject) {
-    return PopupMenuButton<_SubjectAction>(
-      tooltip: 'Options',
-      icon: const Icon(Icons.more_vert, color: AppColors.onFlat),
-      onSelected: (action) {
-        switch (action) {
-          case _SubjectAction.rename:
-            _renameSubject(subject);
-          case _SubjectAction.delete:
-            _deleteSubject(subject);
-        }
-      },
-      itemBuilder: (context) => const [
-        PopupMenuItem(value: _SubjectAction.rename, child: Text('Renommer')),
-        PopupMenuItem(value: _SubjectAction.delete, child: Text('Supprimer')),
-      ],
-    );
-  }
+  Widget _buildOptionsMenu(Subject subject) => SubjectOptionsMenu(
+    subject: subject,
+    actions: _viewModel,
+    iconColor: AppColors.onFlat,
+  );
 
   /// Asks for a name. The dialog gives it to the ViewModel and shows its
   /// message if the name is refused.
@@ -460,57 +448,10 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     return showDialog<void>(
       context: context,
       builder: (context) => SubjectNameDialog(
-        title: 'Nouvelle matière',
+        title: 'Nouveau dossier',
         confirmLabel: 'Créer',
         onConfirm: _viewModel.addSubject,
       ),
     );
-  }
-
-  /// Asks for the new name (the field starts with the current one).
-  Future<void> _renameSubject(Subject subject) {
-    return showDialog<void>(
-      context: context,
-      builder: (context) => SubjectNameDialog(
-        title: 'Renommer la matière',
-        confirmLabel: 'Renommer',
-        initialName: subject.name,
-        onConfirm: (name) => _viewModel.renameSubject(subject, name),
-      ),
-    );
-  }
-
-  /// Asks for confirmation, then deletes. Nothing to do afterwards: the
-  /// Stream brings the list without this subject.
-  Future<void> _deleteSubject(Subject subject) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        // The title contains the name, which can be long.
-        scrollable: true,
-        // \u00A0: a space that never goes to the next line, so that "?" does
-        // not end up alone there.
-        title: Text('Supprimer «\u00A0${subject.name}\u00A0»\u00A0?'),
-        content: const Text(
-          'Ses cours et leurs fiches seront supprimés aussi. '
-          'Cette action est définitive.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
-    );
-    // null when the dialog is closed by tapping outside it.
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final error = await _viewModel.deleteSubject(subject);
-    if (error != null) showMessage(messenger, error);
   }
 }

@@ -71,6 +71,8 @@ void main() {
     await app.open(tester, Routes.subjectCourses(subjectId));
 
     Future<void> chooseDelete() async {
+      await tester.ensureVisible(find.byTooltip('Options'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Options'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Supprimer'));
@@ -86,7 +88,10 @@ void main() {
     await chooseDelete();
     await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
     await tester.pumpAndSettle();
-    expect(find.text('Aucun cours dans cette matière.'), findsOneWidget);
+    expect(
+      find.text('Ce dossier est vide.\nAjoutez un cours ou un dossier.'),
+      findsOneWidget,
+    );
     expect(await app.db.select(app.db.cards).get(), isEmpty);
     await app.close(tester);
   });
@@ -137,7 +142,10 @@ void main() {
     expect(header.title, 'Probabilités');
     expect(header.artIndex, subjectId);
     expect(header.flatColor, ArtPanel.flatColorFor(subjectId));
-    expect(find.text('Aucun cours dans cette matière.'), findsOneWidget);
+    expect(
+      find.text('Ce dossier est vide.\nAjoutez un cours ou un dossier.'),
+      findsOneWidget,
+    );
 
     await app.close(tester);
   });
@@ -198,7 +206,21 @@ void main() {
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).last);
       expect(scaffold.backgroundColor, expectedColors.paper);
       expect(find.byType(ColoredHeader), findsOneWidget);
-      expect(find.byType(ReadingRow), findsNWidgets(2));
+      // On a small screen, the second course is further down the list.
+      final list = find
+          .ancestor(
+            of: find.byType(ReadingRow).first,
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      for (final title in [
+        'Compacité et connexité',
+        'Espaces métriques et topologiques',
+      ]) {
+        final row = find.widgetWithText(ReadingRow, title);
+        await tester.scrollUntilVisible(row, 100, scrollable: list);
+        expect(row, findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
 
       await app.close(tester);

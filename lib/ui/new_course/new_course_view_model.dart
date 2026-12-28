@@ -7,16 +7,22 @@ import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/models/subject.dart';
+import '../../domain/models/subject_tree.dart';
 import '../../domain/use_cases/course_generator.dart';
-import '../subjects/create_subject.dart';
 
 /// ViewModel of the new course screen: the subject and the pages to send.
 ///
 /// The actions return null if all went well, otherwise the message to show.
 class NewCourseViewModel extends ChangeNotifier {
-  NewCourseViewModel(this._subjectRepository, this._pages, this._generator) {
-    _subscription = _subjectRepository.watchSubjects().listen(
-      _onSubjects,
+  /// [subjectId]: the folder selected at first, if any.
+  NewCourseViewModel(
+    SubjectRepository subjectRepository,
+    this._pages,
+    this._generator, {
+    this._subjectId,
+  }) {
+    _subscription = subjectRepository.watchTree().listen(
+      _onTree,
       onError: (Object error) {
         debugPrint('NewCourseViewModel: $error');
         _hasSubjectsError = true;
@@ -25,12 +31,11 @@ class NewCourseViewModel extends ChangeNotifier {
     );
   }
 
-  final SubjectRepository _subjectRepository;
   final PageRepository _pages;
   final CourseGenerator _generator;
-  late final StreamSubscription<List<Subject>> _subscription;
+  late final StreamSubscription<SubjectTree> _subscription;
 
-  List<Subject>? _subjects;
+  SubjectTree? _tree;
   bool _hasSubjectsError = false;
   int? _subjectId;
   List<AiFile> _files = const [];
@@ -40,20 +45,29 @@ class NewCourseViewModel extends ChangeNotifier {
   bool _isSending = false;
   bool _isDisposed = false;
 
-  List<Subject> get subjects => _subjects ?? const [];
-
   /// What to do when no subject is chosen, null while they are being read.
-  String? get subjectHint => switch (_subjects) {
-    _ when _hasSubjectsError => 'Impossible de lire les matières.',
+  String? get subjectHint => switch (_tree?.inOrder) {
+    _ when _hasSubjectsError => 'Impossible de lire les dossiers.',
     null => null,
-    [] => 'Créez d’abord une matière.',
-    _ => 'Choisissez une matière.',
+    [] => 'Créez d’abord un dossier.',
+    _ => 'Choisissez un dossier.',
   };
 
-  /// The chosen subject. null if there is none, or while a subject just
-  /// created is not in [subjects] yet.
-  int? get subjectId =>
-      subjects.any((subject) => subject.id == _subjectId) ? _subjectId : null;
+  /// From the root to the chosen folder. Empty if there is none, or while a
+  /// folder just created has not arrived yet.
+  List<Subject> get _path => switch (_subjectId) {
+    null => const [],
+    final id => _tree?.pathTo(id) ?? const [],
+  };
+
+  int? get subjectId => _path.lastOrNull?.id;
+  String? get subjectName => _path.lastOrNull?.name;
+
+  /// Where the chosen folder is, e.g. "Semestre 1 / Analyse". Null at the root.
+  String? get parentPath => switch (_path.lastOrNull?.parentId) {
+    null => null,
+    final id => _tree?.pathLabel(id),
+  };
 
   /// The photos in order, or a single PDF.
   List<AiFile> get files => _files;
@@ -73,24 +87,17 @@ class NewCourseViewModel extends ChangeNotifier {
   bool get canAddPdf => !_isBusy && _files.isEmpty;
   bool get canSend => !_isBusy && _files.isNotEmpty && subjectId != null;
 
-  void _onSubjects(List<Subject> subjects) {
-    _subjects = subjects;
+  void _onTree(SubjectTree tree) {
+    _tree = tree;
     _hasSubjectsError = false;
     // Only one possible choice: no need to ask.
-    if (subjects.length == 1) _subjectId ??= subjects.single.id;
+    if (tree.inOrder.length == 1) _subjectId ??= tree.inOrder.single.id;
     notifyListeners();
   }
 
   void selectSubject(int? id) {
     _subjectId = id;
     notifyListeners();
-  }
-
-  /// Creates a subject and selects it.
-  Future<String?> addSubject(String name) async {
-    final (:id, :error) = await createSubject(_subjectRepository, name);
-    if (id != null && !_isDisposed) selectSubject(id);
-    return error;
   }
 
   /// To call once, when the screen opens: see PagePicker.recoverPhotos.

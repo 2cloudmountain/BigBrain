@@ -39,14 +39,15 @@ class CardRepository {
     return query.watch().map((rows) => rows.map(_toCard).toList());
   }
 
-  /// Cards of all courses of one subject and of the folders inside it, sorted
-  /// by course title then by card id. Suspended cards are included (used by
-  /// Browse mode).
+  /// Cards of all courses of one subject and of the folders inside it. The
+  /// folders are in the order of the tree (see SubjectTree.inOrder); inside
+  /// each one, the cards are sorted by course title then by card id. Suspended
+  /// cards are included (used by Browse mode).
   Stream<List<Card>> watchCardsOfSubject(int subjectId) {
     final query = _db.select(_db.cards).join([_courseOfCard()])
       ..addColumns([_db.courses.title, _db.courses.subjectId])
       ..where(isInSubtree(_db, _db.courses.subjectId, subjectId));
-    return query.watch().map((rows) {
+    return query.watch().asyncMap((rows) async {
       final entries = [
         for (final row in rows)
           (
@@ -55,18 +56,27 @@ class CardRepository {
             card: _toCard(row.readTable(_db.cards)),
           ),
       ];
+      final tree = subjectTreeOf(await _db.select(_db.subjects).get());
+      final folderRank = {
+        for (final (rank, subject) in tree.inOrder.indexed) subject.id: rank,
+      };
       // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
       // Comparing titles is slow and many cards share the same one: each title
       // is ranked once, then the cards only compare numbers.
       final titles = {for (final entry in entries) entry.title}.toList()
         ..sort(compareFrench);
-      final rankOf = {for (final (rank, title) in titles.indexed) title: rank};
+      final titleRank = {
+        for (final (rank, title) in titles.indexed) title: rank,
+      };
       entries.sort((a, b) {
-        final byTitle = rankOf[a.title]!.compareTo(rankOf[b.title]!);
-        if (byTitle != 0) return byTitle;
-        // Two folders can each have a "Chapitre 1": their cards stay apart.
-        final byFolder = a.subjectId.compareTo(b.subjectId);
-        return byFolder != 0 ? byFolder : a.card.id.compareTo(b.card.id);
+        // 0 for a folder deleted between the two queries: the Stream is about
+        // to emit again.
+        final byFolder = (folderRank[a.subjectId] ?? 0).compareTo(
+          folderRank[b.subjectId] ?? 0,
+        );
+        if (byFolder != 0) return byFolder;
+        final byTitle = titleRank[a.title]!.compareTo(titleRank[b.title]!);
+        return byTitle != 0 ? byTitle : a.card.id.compareTo(b.card.id);
       });
       return [for (final entry in entries) entry.card];
     });

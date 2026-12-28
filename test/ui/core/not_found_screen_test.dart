@@ -32,9 +32,9 @@ void main() {
       expect(find.text('Page introuvable'), findsOneWidget);
       expect(find.text('Cette page n’existe pas.'), findsOneWidget);
 
-      await tester.tap(find.text('Retour aux matières'));
+      await tester.tap(find.text('Retour aux dossiers'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Matières'), findsOneWidget);
+      expect(find.bySemanticsLabel('Dossiers'), findsOneWidget);
       await app.close(tester);
     });
   }

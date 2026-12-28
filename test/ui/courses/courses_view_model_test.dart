@@ -73,15 +73,13 @@ void main() {
 
   test('disposed before the name arrives: no error', () async {
     final viewModel = CoursesViewModel(algebra, courses, subjects);
-    // Disposed right away, before getSubject has answered: without
-    // _isDisposed, notifyListeners would fail when the name arrives.
+    // Disposed right away, before the lists arrive: without the cancels in
+    // dispose, notifyListeners would fail.
     viewModel.dispose();
     await pumpEventQueue();
   });
 
   test('unknown subject: empty list, no name, no uncaught error', () async {
-    // Without the try in _loadSubjectName, getSubject's error would be
-    // uncaught, and the test framework would make this test fail.
     final viewModel = CoursesViewModel(999, courses, subjects);
     await changeUntil(viewModel, () => !viewModel.isLoading);
     await pumpEventQueue();

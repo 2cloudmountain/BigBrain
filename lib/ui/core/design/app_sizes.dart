@@ -51,6 +51,15 @@ abstract final class AppSizes {
   static const double headerArtDefaultFraction = 0.40;
   static const double headerArtMaxFraction = 0.50;
 
+  /// Below this width, or above this text scale, the path of a folder leaves
+  /// the top row of the header for its own line (section 7, "Chemin").
+  static const double pathMinWidth = 160;
+  static const double pathMaxInlineTextScale = 1.3;
+
+  // Tree of folders (section 7): shift per level, and how many levels shift.
+  static const double treeIndent = spaceL;
+  static const int treeMaxIndents = 4;
+
   // Template F frieze (section 6).
   static const double friezeHeight = 210;
 

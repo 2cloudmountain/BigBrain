@@ -175,7 +175,7 @@ class _CardsScreenState extends State<CardsScreen> {
                       maxWidth: AppSizes.maxReadingWidth,
                     ),
                     child: Text(
-                      "Aucune matière. Créez-en une dans l'onglet Cours.",
+                      "Aucun dossier. Créez-en un dans l'onglet Cours.",
                       style: AppText.heading.copyWith(color: colors.ink),
                     ),
                   ),
@@ -193,7 +193,6 @@ class _CardsScreenState extends State<CardsScreen> {
     required Color flatColor,
     required bool compact,
   }) {
-    final courses = _viewModel.coursesOf(subject.id);
     return ExpandableSubjectBand(
       // Keeps this band's open/closed state when scrolling or switching tabs.
       key: PageStorageKey<int>(subject.id),
@@ -201,42 +200,59 @@ class _CardsScreenState extends State<CardsScreen> {
       flatColor: flatColor,
       artIndex: subject.id,
       compact: compact,
-      choices: [
+      entries: [
         BandChoice(
           icon: Icons.school_outlined,
-          label: 'Réviser cette matière',
+          label: 'Réviser ce dossier',
           // push (not go): review opens full-screen above the tab bar.
           onTap: () => context.push(Routes.reviewSubject(subject.id)),
         ),
-        // With a single course, there is nothing to choose.
-        if (courses.length > 1)
+        // With a single course, there is nothing to choose. Only here and not
+        // in each folder inside: this choice already shows all their courses.
+        if (_viewModel.courseCountInside(subject.id) > 1)
           BandChoice(
             icon: Icons.checklist_outlined,
             label: 'Choisir des cours à réviser',
             onTap: () => context.push(Routes.chooseCoursesToReview(subject.id)),
           ),
-        BandChoice(
-          icon: Icons.style_outlined,
-          label: 'Toutes les fiches de la matière',
-          // go (not push): Browse is a sub-route of /cards, so the bottom bar
-          // stays visible and "back" returns here.
-          onTap: () => context.go(Routes.browseSubject(subject.id)),
-        ),
-        for (final course in courses)
-          BandChoice(
-            icon: Icons.article_outlined,
-            label: course.title,
-            onTap: () => context.go(Routes.browseCourse(course.id)),
-            action: FlatIconButton(
-              icon: Icons.school_outlined,
-              tooltip: 'Réviser ce cours',
-              onPressed: () =>
-                  context.push(Routes.reviewCourses(subject.id, [course.id])),
-            ),
-          ),
+        ..._contentsOf(subject),
       ],
     );
   }
+
+  /// All the cards of a folder, then the folders and the courses inside it.
+  List<BandEntry> _contentsOf(Subject subject) => [
+    BandChoice(
+      icon: Icons.style_outlined,
+      label: 'Toutes les fiches du dossier',
+      // go (not push): Browse is a sub-route of /cards, so the bottom bar
+      // stays visible and "back" returns here.
+      onTap: () => context.go(Routes.browseSubject(subject.id)),
+    ),
+    for (final child in _viewModel.childrenOf(subject.id))
+      BandFolder(
+        id: child.id,
+        name: child.name,
+        entries: _contentsOf(child),
+        action: FlatIconButton(
+          icon: Icons.school_outlined,
+          tooltip: 'Réviser ce dossier',
+          onPressed: () => context.push(Routes.reviewSubject(child.id)),
+        ),
+      ),
+    for (final course in _viewModel.coursesOf(subject.id))
+      BandChoice(
+        icon: Icons.article_outlined,
+        label: course.title,
+        onTap: () => context.go(Routes.browseCourse(course.id)),
+        action: FlatIconButton(
+          icon: Icons.school_outlined,
+          tooltip: 'Réviser ce cours',
+          onPressed: () =>
+              context.push(Routes.reviewCourses(subject.id, [course.id])),
+        ),
+      ),
+  ];
 
   /// On wide windows (>= 1000 dp), keeps the list capped at 680 dp aligned on
   /// the reading margin (DESIGN.md section 6, "Grand écran").

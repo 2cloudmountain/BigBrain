@@ -194,11 +194,12 @@ void main() {
       other: (due: 0, newCards: 1),
     });
 
-    // The two courses called "Anneaux" are not mixed.
+    // Folder by folder in the order of the tree, not titles all together:
+    // "Anneaux" of the first folder, then those of Algèbre.
     final browsed = await cards.watchCardsOfSubject(year).first;
     expect(browsed.map((c) => c.courseId), [
-      ...List.filled(6, rings),
       other,
+      ...List.filled(6, rings),
       ...List.filled(4, groups),
     ]);
   });

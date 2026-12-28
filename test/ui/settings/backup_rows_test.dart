@@ -43,7 +43,7 @@ void main() {
     app.backupFiles.toChoose = app.backupFiles.shared;
     await tapRow(tester, import);
     expect(
-      find.textContaining('1 matière, 1 cours, 2 fiches, 0 révision.'),
+      find.textContaining('1 dossier, 1 cours, 2 fiches, 0 révision.'),
       findsOneWidget,
     );
     await tester.tap(find.text('Annuler'));

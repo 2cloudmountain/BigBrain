@@ -39,7 +39,7 @@ class TabScrollScaffold extends StatefulWidget {
   final List<int> artIndices;
   final bool isWide;
 
-  /// Optional top-right secondary action (e.g. "Nouvelle matière").
+  /// Optional top-right secondary action (e.g. "Nouveau dossier").
   final Widget? topAction;
 
   /// Optional widget right under the giant word (e.g. "Réviser tout") that

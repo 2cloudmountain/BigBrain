@@ -5,27 +5,34 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/course_summary.dart';
+import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
+import '../core/design/action_block.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/colored_header.dart';
+import '../core/design/flat_icon_button.dart';
+import '../core/design/folder_row.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/snack_bars.dart';
 import '../subjects/subject_name_dialog.dart';
+import '../subjects/subject_options_menu.dart';
+import '../subjects/subject_picker_screen.dart';
 import 'courses_view_model.dart';
 
 /// Choices of the menu of a course.
-enum _CourseAction { review, rename, delete }
+enum _CourseAction { review, rename, move, delete }
 
-/// Courses of one subject (opened by tapping a subject).
+/// One folder: the folders inside it, then its courses. The path at the top
+/// leads to the folders that contain it, and "back" to its parent.
 ///
 /// Follows template B ("Écran ouvert") in DESIGN.md:
-/// - Compact (< 1000 dp): full-bleed colored header for the subject, then
-///   reading rows on [AppColors.paper].
+/// - Compact (< 1000 dp): full-bleed colored header for the folder, then
+///   folder rows on [AppColors.page] and reading rows on [AppColors.paper].
 /// - Wide (>= 1000 dp): 380 dp colored left column with art panel and large
 ///   title, reading rows on the right.
 /// - Error: template F ([PosterMessage]) with a top bar keeping the back
@@ -36,7 +43,7 @@ enum _CourseAction { review, rename, delete }
 class CoursesScreen extends StatefulWidget {
   const CoursesScreen({super.key, required this.subjectId});
 
-  /// Id of the subject whose courses are shown.
+  /// Id of the folder shown.
   final int subjectId;
 
   @override
@@ -69,37 +76,101 @@ class _CoursesScreenState extends State<CoursesScreen> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
 
-    // The whole Scaffold is in the ListenableBuilder: the title (subject's
-    // name) and the body both depend on the ViewModel.
+    // The whole Scaffold is in the ListenableBuilder: the title (name of the
+    // folder) and the body both depend on the ViewModel.
     return ListenableBuilder(
       listenable: _viewModel,
-      builder: (context, _) => Scaffold(
-        backgroundColor: colors.paper,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
-            if (_viewModel.hasError) {
-              return _buildError(context, isWide: isWide);
-            }
-            return isWide
-                ? _buildWideLayout(context)
-                : _buildCompactLayout(context);
+      builder: (context, _) {
+        final parentId = _viewModel.subject?.parentId;
+        // go_router only knows the root of the tab under this screen. Inside
+        // another folder, "back" is stopped here and opens the parent instead.
+        return PopScope(
+          canPop: parentId == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _openFolder(parentId);
           },
-        ),
-      ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
+              final hasError = _viewModel.hasError;
+              return Scaffold(
+                backgroundColor: colors.paper,
+                body: hasError
+                    ? _buildError(context, isWide: isWide)
+                    : isWide
+                    ? _buildWideLayout(context)
+                    : _buildCompactLayout(context),
+                // Here and not in the body, so that the messages are shown
+                // above it.
+                bottomNavigationBar: hasError || isWide
+                    ? null
+                    : _buildNewCourseBlock(),
+              );
+            },
+          ),
+        );
+      },
     );
   }
+
+  /// Opens another folder (null: the root) in place of this one.
+  void _openFolder(int? id) =>
+      context.go(id == null ? Routes.courses : Routes.subjectCourses(id));
+
+  void _openNewCourse() => context.push(Routes.newCourseIn(widget.subjectId));
+
+  Future<void> _addFolder() => showDialog<void>(
+    context: context,
+    builder: (context) => SubjectNameDialog(
+      title: 'Nouveau dossier',
+      confirmLabel: 'Créer',
+      onConfirm: (name) =>
+          _viewModel.addSubject(name, parentId: widget.subjectId),
+    ),
+  );
+
+  Widget _buildNewCourseBlock() => PrimaryActionBlock(
+    label: 'Nouveau cours',
+    trailing: const Icon(Icons.add),
+    // Disabled until the folder is known to exist.
+    onPressed: _viewModel.subject == null ? null : _openNewCourse,
+  );
 
   String get _title => _viewModel.subjectName ?? 'Cours';
 
   Color get _flatColor => ArtPanel.flatColorFor(widget.subjectId);
 
   Widget _buildHeader({required bool isWideColumn}) {
+    final subject = _viewModel.subject;
     return ColoredHeader(
       title: _title,
       flatColor: _flatColor,
       artIndex: widget.subjectId,
       isWideColumn: isWideColumn,
+      path: [
+        if (subject != null) (name: 'Dossiers', onTap: () => _openFolder(null)),
+        for (final ancestor in _viewModel.ancestors)
+          (name: ancestor.name, onTap: () => _openFolder(ancestor.id)),
+      ],
+      // The next actions on the open folder go in this menu.
+      actions: [
+        if (subject != null) ...[
+          FlatIconButton(
+            icon: Icons.create_new_folder_outlined,
+            tooltip: 'Nouveau dossier',
+            onPressed: _addFolder,
+          ),
+          SubjectOptionsMenu(
+            subject: subject,
+            actions: _viewModel,
+            tooltip: 'Options du dossier',
+            iconColor: AppColors.onFlat,
+            onDeleted: () {
+              if (mounted) _openFolder(subject.parentId);
+            },
+          ),
+        ],
+      ],
     );
   }
 
@@ -121,8 +192,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
       );
     }
 
-    final courses = _viewModel.courses;
-    if (courses.isEmpty) {
+    if (_rowCount == 0) {
       return CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: header),
@@ -144,8 +214,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
           top: false,
           bottom: false,
           sliver: SliverList.builder(
-            itemCount: courses.length,
-            itemBuilder: (context, index) => _buildCourseRow(courses[index]),
+            itemCount: _rowCount,
+            itemBuilder: (context, index) => _buildRow(index),
           ),
         ),
       ],
@@ -156,14 +226,13 @@ class _CoursesScreenState extends State<CoursesScreen> {
     final Widget rightContent;
     if (_viewModel.isLoading) {
       rightContent = const Center(child: StatusRing());
-    } else if (_viewModel.courses.isEmpty) {
+    } else if (_rowCount == 0) {
       rightContent = SingleChildScrollView(child: _buildEmptyMessage(context));
     } else {
-      final courses = _viewModel.courses;
       rightContent = ListView.builder(
         padding: EdgeInsets.zero,
-        itemCount: courses.length,
-        itemBuilder: (context, index) => _buildCourseRow(courses[index]),
+        itemCount: _rowCount,
+        itemBuilder: (context, index) => _buildRow(index),
       );
     }
 
@@ -176,12 +245,34 @@ class _CoursesScreenState extends State<CoursesScreen> {
             left: false,
             top: false,
             bottom: false,
-            child: rightContent,
+            child: Column(
+              children: [
+                Expanded(child: rightContent),
+                _buildNewCourseBlock(),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
+
+  int get _rowCount => _viewModel.children.length + _viewModel.courses.length;
+
+  /// The folders first, then the courses.
+  Widget _buildRow(int index) {
+    final children = _viewModel.children;
+    return index < children.length
+        ? _buildFolderRow(children[index])
+        : _buildCourseRow(_viewModel.courses[index - children.length]);
+  }
+
+  Widget _buildFolderRow(Subject folder) => FolderRow(
+    name: folder.name,
+    artIndex: folder.id,
+    onTap: () => _openFolder(folder.id),
+    trailing: SubjectOptionsMenu(subject: folder, actions: _viewModel),
+  );
 
   Widget _buildCourseRow(CourseSummary course) {
     return ReadingRow(
@@ -205,6 +296,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
             context.push(Routes.reviewCourses(widget.subjectId, [course.id]));
           case _CourseAction.rename:
             _renameCourse(course);
+          case _CourseAction.move:
+            _moveCourse(course);
           case _CourseAction.delete:
             _deleteCourse(course);
         }
@@ -212,6 +305,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
       itemBuilder: (context) => const [
         PopupMenuItem(value: _CourseAction.review, child: Text('Réviser')),
         PopupMenuItem(value: _CourseAction.rename, child: Text('Renommer')),
+        PopupMenuItem(value: _CourseAction.move, child: Text('Déplacer')),
         PopupMenuItem(value: _CourseAction.delete, child: Text('Supprimer')),
       ],
     );
@@ -226,6 +320,20 @@ class _CoursesScreenState extends State<CoursesScreen> {
       confirmLabel: 'Renommer',
       initialName: course.title,
       onConfirm: (title) => _viewModel.renameCourse(course, title),
+    ),
+  );
+
+  Future<void> _moveCourse(CourseSummary course) => SubjectPickerScreen.open(
+    context,
+    SubjectPickerScreen(
+      title: 'Déplacer',
+      confirmLabel: 'Déplacer ici',
+      confirmIcon: Icons.drive_file_move_outlined,
+      artIndex: course.subjectId,
+      initialId: course.subjectId,
+      mustChange: true,
+      // Never null: the root is not proposed.
+      onConfirm: (id) => _viewModel.moveCourse(course, id!),
     ),
   );
 
@@ -272,7 +380,9 @@ class _CoursesScreenState extends State<CoursesScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
           child: Text(
-            'Aucun cours dans cette matière.',
+            _viewModel.subject == null
+                ? 'Ce dossier n’existe pas.'
+                : 'Ce dossier est vide.\nAjoutez un cours ou un dossier.',
             style: AppText.heading.copyWith(color: colors.ink),
           ),
         ),

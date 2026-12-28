@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/review_counts.dart';
 import '../../routing/router.dart';
 import '../core/design/action_block.dart';
@@ -19,7 +20,8 @@ import '../core/design/status_line.dart';
 import 'course_selection_view_model.dart';
 import 'review_texts.dart';
 
-/// Lets the user pick several courses of one subject and review them together.
+/// Lets the user pick several courses of one folder, or of the folders inside
+/// it, and review them together.
 ///
 /// Follows template C ("Formulaire ou tâche") in DESIGN.md: header of the
 /// subject, rows to check on paper, main action at the very bottom.
@@ -53,6 +55,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
       context.read<CourseRepository>(),
       context.read<CardRepository>(),
       context.read<SettingsRepository>(),
+      context.read<SubjectRepository>(),
       clock: widget.clock,
     );
     _lifecycleListener = AppLifecycleListener(
@@ -114,10 +117,9 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
 
   Widget _buildList() {
     final colors = AppColors.of(context);
-    final courses = _viewModel.courses;
     return CustomScrollView(
       slivers: [
-        if (courses.isEmpty)
+        if (_viewModel.courses.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(
@@ -125,7 +127,7 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
                 vertical: AppSizes.spaceXl,
               ),
               child: Text(
-                'Aucun cours dans cette matière.',
+                'Aucun cours dans ce dossier.',
                 style: AppText.heading.copyWith(color: colors.ink),
               ),
             ),
@@ -140,18 +142,38 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
               ),
             ),
           ),
-        SliverList.builder(
-          itemCount: courses.length,
-          itemBuilder: (context, index) {
-            final course = courses[index];
-            return CheckRow(
-              title: course.title,
-              subtitle: _countsLabel(_viewModel.countsOf(course.id)),
-              isChecked: _viewModel.isSelected(course.id),
-              onChanged: (value) => _viewModel.setSelected(course.id, value),
-            );
-          },
-        ),
+        for (final (:path, :courses) in _viewModel.groups) ...[
+          if (_viewModel.hasSubfolders)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSizes.pageMargin,
+                  AppSizes.spaceL,
+                  AppSizes.pageMargin,
+                  AppSizes.spaceS,
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    path,
+                    style: AppText.heading.copyWith(color: colors.ink),
+                  ),
+                ),
+              ),
+            ),
+          SliverList.builder(
+            itemCount: courses.length,
+            itemBuilder: (context, index) {
+              final course = courses[index];
+              return CheckRow(
+                title: course.title,
+                subtitle: _countsLabel(_viewModel.countsOf(course.id)),
+                isChecked: _viewModel.isSelected(course.id),
+                onChanged: (value) => _viewModel.setSelected(course.id, value),
+              );
+            },
+          ),
+        ],
       ],
     );
   }

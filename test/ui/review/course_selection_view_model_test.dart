@@ -63,6 +63,7 @@ void main() {
       courses,
       cards,
       settings,
+      SubjectRepository(db),
       clock: () => now,
     );
     addTearDown(viewModel.dispose);

@@ -251,7 +251,7 @@ void main() {
       // Switch back to Cours.
       await tester.tap(find.text('Cours'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Matières'), findsOneWidget);
+      expect(find.bySemanticsLabel('Dossiers'), findsOneWidget);
 
       await app.close(tester);
     },

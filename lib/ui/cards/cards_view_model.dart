@@ -6,14 +6,15 @@ import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/course_summary.dart';
 import '../../domain/models/subject.dart';
+import '../../domain/models/subject_tree.dart';
 
-/// ViewModel of the Cards tab: lists every subject and its courses so the
-/// user can choose which cards to browse.
+/// ViewModel of the Cards tab: the tree of folders and their courses, so
+/// that the user can choose which cards to browse or review.
 class CardsViewModel extends ChangeNotifier {
   /// Starts listening to both subjects and courses right away.
   CardsViewModel(this._subjectRepository, this._courseRepository) {
-    _subjectsSubscription = _subjectRepository.watchSubjects().listen(
-      _onSubjects,
+    _subjectsSubscription = _subjectRepository.watchTree().listen(
+      _onTree,
       onError: (Object error) {
         debugPrint('CardsViewModel (subjects): $error');
         _subjectsError = error;
@@ -33,10 +34,10 @@ class CardsViewModel extends ChangeNotifier {
   final SubjectRepository _subjectRepository;
   final CourseRepository _courseRepository;
 
-  late final StreamSubscription<List<Subject>> _subjectsSubscription;
+  late final StreamSubscription<SubjectTree> _subjectsSubscription;
   late final StreamSubscription<List<CourseSummary>> _coursesSubscription;
 
-  List<Subject> _subjects = const [];
+  SubjectTree _tree = SubjectTree(const []);
   Map<int, List<CourseSummary>> _coursesBySubject = const {};
   bool _subjectsLoaded = false;
   bool _coursesLoaded = false;
@@ -45,10 +46,19 @@ class CardsViewModel extends ChangeNotifier {
   Object? _subjectsError;
   Object? _coursesError;
 
-  /// All subjects, sorted by name.
-  List<Subject> get subjects => _subjects;
+  /// The folders at the root, sorted by name.
+  List<Subject> get subjects => _tree.childrenOf(null);
 
-  /// Courses of [subjectId], sorted by title (empty list if none).
+  /// The folders directly inside [subjectId], sorted by name.
+  List<Subject> childrenOf(int subjectId) => _tree.childrenOf(subjectId);
+
+  /// Number of courses of [subjectId] and of all the folders inside it.
+  int courseCountInside(int subjectId) => childrenOf(subjectId).fold(
+    coursesOf(subjectId).length,
+    (count, child) => count + courseCountInside(child.id),
+  );
+
+  /// Courses directly in [subjectId], sorted by title (empty list if none).
   List<CourseSummary> coursesOf(int subjectId) =>
       _coursesBySubject[subjectId] ?? const [];
 
@@ -58,8 +68,8 @@ class CardsViewModel extends ChangeNotifier {
   /// True if reading the subjects or courses failed.
   bool get hasError => _subjectsError != null || _coursesError != null;
 
-  void _onSubjects(List<Subject> subjects) {
-    _subjects = subjects;
+  void _onTree(SubjectTree tree) {
+    _tree = tree;
     _subjectsLoaded = true;
     _subjectsError = null;
     notifyListeners();

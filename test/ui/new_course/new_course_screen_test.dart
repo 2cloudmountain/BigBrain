@@ -146,14 +146,14 @@ void main() {
   testWidgets('without any subject, the field says what to do', (tester) async {
     final app = TestApp();
     await app.open(tester, Routes.newCourse);
-    expect(find.text('Créez d’abord une matière.'), findsOneWidget);
+    expect(find.text('Créez d’abord un dossier.'), findsOneWidget);
     await app.close(tester);
 
     final other = TestApp();
     await other.subjects.addSubject('Algèbre');
     await other.subjects.addSubject('Analyse');
     await other.open(tester, Routes.newCourse);
-    expect(find.text('Choisissez une matière.'), findsOneWidget);
+    expect(find.text('Choisissez un dossier.'), findsOneWidget);
     await other.close(tester);
   });
 
@@ -167,10 +167,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(canSend(tester), isFalse); // Two subjects: the user must choose.
 
-    await tester.tap(find.byTooltip('Nouvelle matière'));
+    await tester.tap(find.text('Choisissez un dossier.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Nouveau dossier'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Analyse');
     await tester.tap(find.text('Créer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choisir ce dossier'));
     await tester.pumpAndSettle();
     expect(find.text('Analyse'), findsOneWidget);
     expect(canSend(tester), isTrue);
@@ -195,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quitter'));
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('Matières'), findsOneWidget);
+    expect(find.bySemanticsLabel('Dossiers'), findsOneWidget);
     await app.close(tester);
   });
 
@@ -350,13 +354,17 @@ void main() {
       expect(scaffold.backgroundColor, expectedColors.paper);
       expect(find.byType(ArtPanel), findsOneWidget);
 
-      // Open "Nouvelle matière" dialog and verify sharp corners and no overflow.
-      await tester.ensureVisible(find.byTooltip('Nouvelle matière'));
+      // Open the "Nouveau dossier" dialog of the folder picker: no overflow.
+      await tester.ensureVisible(find.text('Algèbre'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Nouvelle matière'));
+      await tester.tap(find.text('Algèbre'));
       await tester.pumpAndSettle();
-      expect(find.text('Nouvelle matière'), findsOneWidget);
+      await tester.tap(find.byTooltip('Nouveau dossier'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouveau dossier'), findsOneWidget);
       await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
 
       // Add a PDF and open the leave confirmation dialog.

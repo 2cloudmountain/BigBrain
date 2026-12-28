@@ -43,7 +43,7 @@ void main() {
     addTearDown(tester.view.reset);
     final app = TestApp();
     await app.open(tester, Routes.courses);
-    await tester.tap(find.byTooltip('Nouvelle matière'));
+    await tester.tap(find.byTooltip('Nouveau dossier'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Analyse');
     await tester.tap(find.text('Créer'));

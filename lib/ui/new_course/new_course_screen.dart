@@ -14,12 +14,13 @@ import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/choice_row.dart';
 import '../core/design/colored_header.dart';
+import '../core/design/pick_field.dart';
 import '../core/design/status_line.dart';
 import '../core/snack_bars.dart';
-import '../subjects/subject_name_dialog.dart';
+import '../subjects/subject_picker_screen.dart';
 import 'new_course_view_model.dart';
 
-/// Choice of the subject and of the pages, then sending to the AI.
+/// Choice of the folder and of the pages, then sending to the AI.
 ///
 /// Follows template C ("Formulaire ou tâche") in DESIGN.md:
 /// - Compact (< 1000 dp): colored header scrolling with the form on [AppColors.paper],
@@ -27,7 +28,10 @@ import 'new_course_view_model.dart';
 /// - Wide (>= 1000 dp): 380 dp colored left column with art panel and large
 ///   title, form and primary action block on the right.
 class NewCourseScreen extends StatefulWidget {
-  const NewCourseScreen({super.key});
+  const NewCourseScreen({super.key, this.subjectId});
+
+  /// The folder selected at first: the one the user comes from.
+  final int? subjectId;
 
   @override
   State<NewCourseScreen> createState() => _NewCourseScreenState();
@@ -45,6 +49,7 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
       context.read<SubjectRepository>(),
       context.read<PageRepository>(),
       context.read<CourseGenerator>(),
+      subjectId: widget.subjectId,
     );
     // After the first frame: a message cannot be shown before.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -65,12 +70,18 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
     if (error != null) showMessage(messenger, error);
   }
 
-  Future<void> _addSubject() => showDialog<void>(
-    context: context,
-    builder: (context) => SubjectNameDialog(
-      title: 'Nouvelle matière',
-      confirmLabel: 'Créer',
-      onConfirm: _viewModel.addSubject,
+  Future<void> _chooseSubject() => SubjectPickerScreen.open(
+    context,
+    SubjectPickerScreen(
+      title: 'Choisir un dossier',
+      confirmLabel: 'Choisir ce dossier',
+      confirmIcon: Icons.check,
+      artIndex: _artIndex,
+      initialId: _viewModel.subjectId,
+      onConfirm: (id) async {
+        _viewModel.selectSubject(id);
+        return null;
+      },
     ),
   );
 
@@ -231,14 +242,6 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
 
   Widget _buildHeader({required bool includeColoredHeader}) {
     final colors = AppColors.of(context);
-    final canEdit = !_viewModel.isSending;
-    final hintText = _viewModel.subjectHint;
-    final hint = hintText == null
-        ? null
-        : Text(
-            hintText,
-            style: AppText.heading.copyWith(color: colors.inkSoft),
-          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -249,110 +252,12 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
             flatColor: ArtPanel.flatColorFor(_artIndex),
             artIndex: _artIndex,
           ),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSizes.pageMargin,
-            vertical: AppSizes.spaceM,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: AppSizes.fieldMinHeight,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Matière',
-                        style: AppText.small.copyWith(color: colors.inkSoft),
-                      ),
-                      DropdownButtonFormField<int>(
-                        // initialValue is only read once: a new key starts the
-                        // field again when a subject has just been created.
-                        key: ValueKey(_viewModel.subjectId),
-                        initialValue: _viewModel.subjectId,
-                        isExpanded: true,
-                        // Without any subject, the field is disabled.
-                        hint: hint,
-                        disabledHint: hint,
-                        itemHeight: null,
-                        dropdownColor: colors.paper,
-                        borderRadius: BorderRadius.zero,
-                        style: AppText.heading.copyWith(
-                          color: canEdit ? colors.ink : colors.disabledContent,
-                        ),
-                        icon: Icon(
-                          Icons.keyboard_arrow_down,
-                          size: AppSizes.iconSize,
-                          color: canEdit ? colors.ink : colors.disabledContent,
-                        ),
-                        decoration: const InputDecoration(
-                          constraints: BoxConstraints(
-                            minHeight: AppSizes.minTouchTarget,
-                          ),
-                          contentPadding: EdgeInsets.only(
-                            top: AppSizes.spaceXs,
-                            bottom: AppSizes.spaceS,
-                          ),
-                        ),
-                        selectedItemBuilder: (context) => [
-                          for (final subject in _viewModel.subjects)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                subject.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppText.heading.copyWith(
-                                  color: canEdit
-                                      ? colors.ink
-                                      : colors.disabledContent,
-                                ),
-                              ),
-                            ),
-                        ],
-                        items: [
-                          for (final subject in _viewModel.subjects)
-                            DropdownMenuItem(
-                              value: subject.id,
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: AppSizes.menuRowMinHeight,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    subject.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppText.menuItem.copyWith(
-                                      color: colors.ink,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                        onChanged: _viewModel.isSending
-                            ? null
-                            : _viewModel.selectSubject,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSizes.spaceS),
-              IconButton(
-                onPressed: _viewModel.isSending ? null : _addSubject,
-                icon: const Icon(Icons.create_new_folder_outlined),
-                tooltip: 'Nouvelle matière',
-              ),
-            ],
-          ),
+        PickField(
+          label: 'Dossier',
+          value: _viewModel.subjectName,
+          hint: _viewModel.subjectHint,
+          detail: _viewModel.parentPath,
+          onTap: _viewModel.isSending ? null : _chooseSubject,
         ),
         _Hairline(color: colors.line),
         ChoiceRow(

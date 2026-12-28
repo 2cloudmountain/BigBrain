@@ -5,6 +5,7 @@ import '../../domain/models/subject_contents.dart';
 import '../../domain/models/subject_tree.dart';
 import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
+import '../services/database/subject_subtree.dart';
 
 /// Thrown when a subject would get the name of another subject of the same
 /// folder.
@@ -32,8 +33,8 @@ class SubjectRepository {
 
   final AppDatabase _db;
 
-  /// All subjects of every folder, sorted by name. Emits a new list each time the subjects
-  /// table changes (insertion, renaming, deletion).
+  /// All subjects of every folder, sorted by name. Emits a new list each time
+  /// the subjects table changes (insertion, renaming, deletion).
   ///
   /// Sorted in Dart: SQLite does not know the French order (see
   /// [compareFrench]).
@@ -45,19 +46,17 @@ class SubjectRepository {
         .watch()
         .map(
           (rows) =>
-              rows.map(_toSubject).toList()
+              rows.map(toSubject).toList()
                 ..sort((a, b) => compareFrench(a.name, b.name)),
         );
   }
 
   /// The whole tree of folders, again each time one of them changes.
-  Stream<SubjectTree> watchTree() => _db
-      .select(_db.subjects)
-      .watch()
-      .map((rows) => SubjectTree(rows.map(_toSubject)));
+  Stream<SubjectTree> watchTree() =>
+      _db.select(_db.subjects).watch().map(subjectTreeOf);
 
   Future<SubjectTree> _getTree() async =>
-      SubjectTree((await _db.select(_db.subjects).get()).map(_toSubject));
+      subjectTreeOf(await _db.select(_db.subjects).get());
 
   /// The folders directly inside [parentId] (null: the roots), in the French
   /// order.
@@ -116,14 +115,14 @@ class SubjectRepository {
   Stream<Subject?> watchSubject(int id) {
     final query = _db.select(_db.subjects)..where((s) => s.id.equals(id));
     return query.watchSingleOrNull().map(
-      (row) => row == null ? null : _toSubject(row),
+      (row) => row == null ? null : toSubject(row),
     );
   }
 
   /// One subject (e.g. for the title of the screen of its courses).
   Future<Subject> getSubject(int id) {
     final query = _db.select(_db.subjects)..where((s) => s.id.equals(id));
-    return query.getSingle().then(_toSubject);
+    return query.getSingle().then(toSubject);
   }
 
   /// True if at least one subject exists (used for the sample data).
@@ -226,10 +225,5 @@ class SubjectRepository {
         .childrenOf(parentId)
         .where((s) => s.id != exceptId && s.name.toLowerCase() == lowerName)
         .firstOrNull;
-  }
-
-  /// Converts one database row into a domain model.
-  static Subject _toSubject(SubjectRow row) {
-    return Subject(id: row.id, name: row.name, parentId: row.parentId);
   }
 }

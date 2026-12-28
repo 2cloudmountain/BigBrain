@@ -72,7 +72,7 @@ void main() {
       // Expand the subject and open Browse mode for the course.
       await tester.tap(find.text('Algèbre'));
       await tester.pumpAndSettle();
-      expect(find.text('Toutes les fiches de la matière'), findsOneWidget);
+      expect(find.text('Toutes les fiches du dossier'), findsOneWidget);
 
       await tester.tap(find.text('Groupes'));
       await tester.pumpAndSettle();

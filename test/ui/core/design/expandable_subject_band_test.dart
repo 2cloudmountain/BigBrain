@@ -20,7 +20,7 @@ void main() {
               name: 'Algèbre',
               flatColor: AppColors.blue,
               artIndex: 1,
-              choices: [
+              entries: [
                 BandChoice(
                   icon: Icons.style_outlined,
                   label: 'Parcourir',

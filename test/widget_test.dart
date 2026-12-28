@@ -56,15 +56,15 @@ void main() {
     await tester.pumpAndSettle();
 
     // At startup: the Courses tab, with no subject yet.
-    expect(find.bySemanticsLabel('Matières'), findsOneWidget);
-    expect(find.textContaining('Aucune matière'), findsOneWidget);
+    expect(find.bySemanticsLabel('Dossiers'), findsOneWidget);
+    expect(find.textContaining('Aucun dossier'), findsOneWidget);
     expect(find.text('Nouveau cours'), findsOneWidget);
 
     // Tap the Cards tab.
     await tester.tap(find.byIcon(Icons.style_outlined));
     await tester.pumpAndSettle();
     expect(
-      find.text("Aucune matière. Créez-en une dans l'onglet Cours."),
+      find.text("Aucun dossier. Créez-en un dans l'onglet Cours."),
       findsOneWidget,
     );
 
@@ -79,7 +79,7 @@ void main() {
     // "Retour" (tester.pageBack() would look for "Back").
     await tester.tap(find.byTooltip('Retour'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Aucune matière'), findsOneWidget);
+    expect(find.textContaining('Aucun dossier'), findsOneWidget);
 
     // Remove the app (its ViewModels are disposed), then close the database.
     await tester.pumpWidget(const SizedBox());
@@ -114,9 +114,9 @@ void main() {
     expect(find.text('Page introuvable'), findsOneWidget);
 
     // The button goes back to the subjects.
-    await tester.tap(find.text('Retour aux matières'));
+    await tester.tap(find.text('Retour aux dossiers'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Aucune matière'), findsOneWidget);
+    expect(find.textContaining('Aucun dossier'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await db.close();

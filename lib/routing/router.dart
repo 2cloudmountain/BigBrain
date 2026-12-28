@@ -23,10 +23,14 @@ abstract final class Routes {
   static const newCourse = '/new-course';
   static const review = '/review';
 
+  /// New course with a folder already chosen, e.g. /new-course?subject=3.
+  static String newCourseIn(int subjectId) => '$newCourse?subject=$subjectId';
+
   /// Progress of one generation, e.g. /generations/3.
   static String generation(int id) => '/generations/$id';
 
-  /// Courses of one subject, e.g. /courses/subjects/3.
+  /// One folder, at any depth, e.g. /courses/subjects/3. The tree is not in the
+  /// path: CoursesScreen itself makes "back" return to the parent.
   static String subjectCourses(int subjectId) => '$courses/subjects/$subjectId';
 
   /// Reader of one course, e.g. /courses/subjects/3/courses/7.
@@ -185,7 +189,9 @@ final GoRouter router = GoRouter(
     // Outside the tabs: shown on top, without the bottom bar.
     GoRoute(
       path: Routes.newCourse,
-      builder: (context, state) => const NewCourseScreen(),
+      builder: (context, state) => NewCourseScreen(
+        subjectId: int.tryParse(state.uri.queryParameters['subject'] ?? ''),
+      ),
     ),
     GoRoute(
       path: '/generations/:generationId',

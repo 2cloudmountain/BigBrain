@@ -9,6 +9,7 @@ import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/subject.dart';
+import 'package:big_brain/domain/models/subject_tree.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/action_block.dart';
 import 'package:big_brain/ui/core/design/app_sizes.dart';
@@ -35,14 +36,14 @@ void main() {
     await app.subjects.addSubject('Analyse');
     await app.open(tester, Routes.courses);
 
-    await tester.tap(find.byTooltip('Nouvelle matière'));
+    await tester.tap(find.byTooltip('Nouveau dossier'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'analyse');
     await tester.tap(find.text('Créer'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Une matière s’appelle déjà « analyse ».'),
+      find.text('Un dossier s’appelle déjà « analyse » ici.'),
       findsOneWidget,
     );
     expect(find.widgetWithText(TextField, 'analyse'), findsOneWidget);
@@ -50,7 +51,7 @@ void main() {
     // Typing hides the message; a free name closes the dialog.
     await tester.enterText(find.byType(TextField), 'Analyse 2');
     await tester.pumpAndSettle();
-    expect(find.textContaining('Une matière s’appelle'), findsNothing);
+    expect(find.textContaining('Un dossier s’appelle'), findsNothing);
     await tester.tap(find.text('Créer'));
     await tester.pumpAndSettle();
 
@@ -103,7 +104,7 @@ void main() {
     expect(await names(app), ['Analyse']);
     await choose('Supprimer');
     expect(await names(app), isEmpty);
-    expect(find.textContaining('Aucune matière'), findsOneWidget);
+    expect(find.textContaining('Aucun dossier'), findsOneWidget);
     await app.close(tester);
   });
 
@@ -134,7 +135,7 @@ void main() {
     controller.addError(Exception('boom'));
     await tester.pump();
     expect(find.byType(ArtFrieze), findsOneWidget);
-    expect(find.text('Impossible de lire les matières.'), findsOneWidget);
+    expect(find.text('Impossible de lire les dossiers.'), findsOneWidget);
   });
 
   testWidgets('split title is exposed as one header word to screen readers', (
@@ -144,8 +145,8 @@ void main() {
     await app.subjects.addSubject('Algèbre');
     await app.open(tester, Routes.courses);
 
-    final semantics = tester.getSemantics(find.bySemanticsLabel('Matières'));
-    expect(semantics.label, 'Matières');
+    final semantics = tester.getSemantics(find.bySemanticsLabel('Dossiers'));
+    expect(semantics.label, 'Dossiers');
     expect(semantics.flagsCollection.isHeader, isTrue);
     await app.close(tester);
   });
@@ -229,7 +230,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.bySemanticsLabel('Matières'), findsOneWidget);
+      expect(find.bySemanticsLabel('Dossiers'), findsOneWidget);
 
       if (size.width >= AppSizes.wideBreakpoint) {
         expect(find.text('Cours en préparation'), findsOneWidget);
@@ -508,7 +509,7 @@ class _FakeSubjectRepository implements SubjectRepository {
   final Stream<List<Subject>> _stream;
 
   @override
-  Stream<List<Subject>> watchSubjects() => _stream;
+  Stream<SubjectTree> watchTree() => _stream.map(SubjectTree.new);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

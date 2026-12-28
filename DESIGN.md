@@ -45,8 +45,8 @@ Couleurs des quatre notes : À revoir `coral`, Difficile `apricot`, Bien `blue`,
 ### Le budget, par écran
 
 - **Le noir est réservé** au texte, aux tableaux et à l'action principale. Un seul bloc `action` par écran. (Exception : la note « Facile ».)
-- **Un écran de contenu a une seule couleur d'aplat** : celle de sa matière, dans l'en-tête. Sans matière, c'est l'aplat du tableau choisi pour l'écran, `coral` (tableau 0) par défaut. Elle ne change pas pendant qu'on remplit un formulaire.
-- **Une liste de matières** utilise les quatre aplats, un par bande. Deux bandes voisines n'ont jamais la même couleur.
+- **Un écran de contenu a une seule couleur d'aplat** : celle de son dossier, dans l'en-tête. Sans dossier, c'est l'aplat du tableau choisi pour l'écran, `coral` (tableau 0) par défaut. Elle ne change pas pendant qu'on remplit un formulaire.
+- **La liste des dossiers principaux** utilise les quatre aplats, un par bande. Deux bandes voisines n'ont jamais la même couleur. Un dossier rangé dans un autre n'est pas une bande : sa couleur reste dans son tableau (« Ligne de dossier », section 7).
 - Sur `blue`, seulement du texte de 17 ou plus.
 - Pas de dégradé, pas d'ombre, pas de transparence décorative (celles des filets et des états sont écrites ici), pas de couleur hors de ces tableaux.
 
@@ -63,7 +63,7 @@ Une seule famille : **Outfit** (`Outfit`), en 400, 500 et 600. Jamais plus gras 
 | `verdict` | 57 / 0,92 | 500 | -2,5 | Bilan (« Session terminée ») |
 | `posterWide` | 88 / 0,95 | 500 | -3,4 | Titre de la colonne, grand écran |
 | `bar` | 28 / 1,1 | 500 | -0,7 | Titre réduit, après défilement |
-| `band` | 26 / 1,05 | 500 | -0,3 | Nom de matière, action principale |
+| `band` | 26 / 1,05 | 500 | -0,3 | Nom de dossier, action principale |
 | `heading` | 21 / 1,2 | 500 | 0 | Titre d'un bloc, ligne importante |
 | `reading` | 21 / 1,55 | 400 | 0 | Question et réponse d'une fiche |
 | `body` | 17 / 1,5 | 400 | 0 | Cours, explications |
@@ -88,7 +88,7 @@ Tout est aligné à gauche. Seuls une consigne courte (« Touchez pour retourner
 
 ## 5. Les tableaux
 
-Une composition est un carré de 200 × 200, dessiné en `CustomPainter`, sans image. Elle est attribuée par `subject.id % 8`, avec son aplat de fond. Une matière garde donc le même tableau et la même couleur sur tous les écrans. À partir de la neuvième matière, les tableaux reviennent.
+Une composition est un carré de 200 × 200, dessiné en `CustomPainter`, sans image. Elle est attribuée par `subject.id % 8`, avec son aplat de fond. Un dossier garde donc le même tableau et la même couleur sur tous les écrans, à tous les niveaux. À partir du neuvième dossier, les tableaux reviennent.
 
 Lecture des tables :
 - `rect x y l h` : rectangle.
@@ -116,14 +116,14 @@ Lecture des tables :
 - Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas. Seule exception : la frise du mot géant, qui a la hauteur des lettres.
 - Il peut être recadré (`BoxFit.cover`), jamais déformé.
 - Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
-- **Sans matière** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de toutes les matières, 1 ; préparation d'un cours tant que sa matière n'est pas connue, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans matière connue, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session et des écrans vides, 2-3.
-- **Écran ouvert depuis une matière** : son tableau et son aplat viennent de l'identifiant de matière que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
+- **Sans dossier** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de tous les dossiers, 1 ; préparation d'un cours tant que son dossier n'est pas connu, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans dossier connu, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session et des écrans vides, 2-3.
+- **Écran ouvert depuis un dossier** : son tableau et son aplat viennent de l'identifiant de dossier que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
 - **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
 
 ## 6. Les gabarits d'écran
 
-### A. Onglet (Matières, Fiches, Réglages)
-1. **Mot géant** sur `page` (marge haute 14, basse 16). Le titre de l'onglet, sur toute la largeur, s'ouvre pour laisser passer un tableau ou une frise de la hauteur des lettres (0,72 × la taille). Coupure entre deux syllabes : Mati|ères, Fi|ches, Ré|glages. Les deux morceaux ne se coupent jamais sur deux lignes ; si la place manque, la taille diminue pour garder un tableau au moins aussi large que haut.
+### A. Onglet (Dossiers, Fiches, Réglages)
+1. **Mot géant** sur `page` (marge haute 14, basse 16). Le titre de l'onglet, sur toute la largeur, s'ouvre pour laisser passer un tableau ou une frise de la hauteur des lettres (0,72 × la taille). Coupure entre deux syllabes : Dos|siers, Fi|ches, Ré|glages. Les deux morceaux ne se coupent jamais sur deux lignes ; si la place manque, la taille diminue pour garder un tableau au moins aussi large que haut.
 2. L'état en cours s'il y en a, sur `page`.
 3. La liste, en bandes ou en lignes.
 4. L'action principale : bloc `action` pleine largeur, collé au-dessus de la navigation, ou juste sous le mot géant si c'est la première chose à faire.
@@ -131,10 +131,12 @@ Lecture des tables :
 
 Au défilement, le mot géant laisse place à une barre de 64 (`CollapsedBar`) : titre entier en `bar`, puis les actions, l'action principale devenant un carré `action` de 64. Le bloc d'action du bas disparaît alors : jamais deux actions noires. La barre n'apparaît que lorsque le mot géant est **entièrement** sorti de l'écran ; si la liste est trop courte pour ça, ou si la fenêtre fait moins de 420 de haut, il n'y a pas de barre. Son apparition ne décale jamais le contenu et ne clignote pas.
 
-Une action secondaire (« Nouvelle matière ») se place en haut à droite, au-dessus du mot géant, puis dans la barre. Un onglet vide garde son mot géant : seul le texte du vide remplace la liste.
+Une action secondaire (« Nouveau dossier ») se place en haut à droite, au-dessus du mot géant, puis dans la barre. Un onglet vide garde son mot géant : seul le texte du vide remplace la liste.
 
-### B. Écran ouvert (cours d'une matière, parcours des fiches, préparation)
-**En-tête coloré**, puis zone `paper` jusqu'en bas. L'en-tête a l'aplat de la matière. Ligne du haut, 48 : retour à gauche, actions à droite. Dessous, le titre `poster` à gauche, sur deux lignes au maximum, calé en bas ; à droite, le tableau, collé au bord droit et au bord bas, sur 35 à 50 % de la largeur. Hauteur totale : 176 environ, 200 avec un titre sur deux lignes. Le titre ne passe jamais sur le tableau.
+### B. Écran ouvert (dossier, parcours des fiches, préparation)
+**En-tête coloré**, puis zone `paper` jusqu'en bas. L'en-tête a l'aplat du dossier. Ligne du haut, 48 : retour à gauche, chemin s'il y en a un, actions à droite. Dessous, le titre `poster` à gauche, sur deux lignes au maximum, calé en bas ; à droite, le tableau, collé au bord droit et au bord bas, sur 35 à 50 % de la largeur. Hauteur totale : 176 environ, 200 avec un titre sur deux lignes. Le titre ne passe jamais sur le tableau.
+
+**Écran d'un dossier** : le chemin en haut, les dossiers qu'il contient (lignes de dossier), puis ses cours (lignes de lecture). « Nouveau dossier » et le menu du dossier ouvert sont en haut à droite ; une nouvelle action sur le dossier s'ajoute dans ce menu. Action principale : « Nouveau cours », en bas. Le retour mène au dossier parent.
 
 ### C. Formulaire ou tâche (créer, envoyer)
 En-tête de B. Dessous, zone `paper` d'un seul tenant, découpée par des filets, dans l'ordre où on remplit. Les choix de même niveau forment une **rangée de blocs collés**, bord à bord. L'action principale est un bloc `action` pleine largeur, collé en bas de l'écran.
@@ -150,7 +152,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 ### Grand écran
 - **600 à 999 de large** : mêmes blocs, pleine largeur ; le texte à lire est limité à 680.
-- **1000 et plus** : mot géant à 194 sur toute la largeur. Les matières deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut dans sa propre bande `page`, onglet actif en `action`. Les affiches font 212 de large ; si elles ne tiennent pas toutes, la rangée défile sur le côté. Si la hauteur manque, elles et leurs tableaux raccourcissent : un nom n'est jamais coupé, ni en bas, ni au milieu d'un mot. Pour Fiches et Réglages, le contenu reste une liste sous le mot géant, limitée à 680.
+- **1000 et plus** : mot géant à 194 sur toute la largeur. Les dossiers principaux deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut dans sa propre bande `page`, onglet actif en `action`. Les affiches font 212 de large ; si elles ne tiennent pas toutes, la rangée défile sur le côté. Si la hauteur manque, elles et leurs tableaux raccourcissent : un nom n'est jamais coupé, ni en bas, ni au milieu d'un mot. Pour Fiches et Réglages, le contenu reste une liste sous le mot géant, limitée à 680.
 - **Écrans B à E en 1000 et plus** : l'en-tête devient une colonne de 380 à gauche, sur toute la hauteur : retour en haut, tableau de 380, titre `posterWide` dessous. Le texte est à droite. Si la fenêtre est basse, le tableau et le titre défilent.
 
 ## 7. Composants
@@ -159,7 +161,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Pastille de nombre** : `coral`, texte `onFlat` 12 en 600, ronde, hauteur 20. C'est le seul texte sous 14.
 
-**Icônes** : Material `outlined`, taille 24 à 26, 30 à 34 dans un bloc d'action. Elles servent uniquement à agir ou à signaler un état. **Une icône n'est jamais une décoration** et ne représente jamais une matière.
+**Icônes** : Material `outlined`, taille 24 à 26, 30 à 34 dans un bloc d'action. Elles servent uniquement à agir ou à signaler un état. **Une icône n'est jamais une décoration** et ne représente jamais un dossier.
 
 **Bloc d'action** : rectangle `action`, hauteur minimale 66 (92 tout en bas d'un écran sans navigation, avec 14 de marge sous le texte), texte `onAction` en `band`. Texte à gauche et icône à droite, marge 20. Désactivé : fond `ink` à 12 %, texte `ink` à 55 %, même place. Pressé : fond à 85 %. Pendant l'envoi, l'anneau remplace l'icône. En bas d'un écran, le bloc descend jusqu'au bord, derrière la barre du système, et sa hauteur augmente d'autant. Son contour de sélection clavier est en `onAction`.
 
@@ -169,9 +171,17 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Rangée de sélection** : deux à quatre blocs égaux, collés, dont un seul est choisi. Hauteur minimale 66, mot en `strong` à gauche, marge 14, filet entre deux blocs. Choisi : fond `paper`, texte `ink` en 600, barre `ink` de 4 en bas. Les autres : fond `page`, texte `inkSoft` en 400. Si un mot ne tient pas, les blocs s'empilent (`SelectRow`).
 
-**Bande de matière** : pleine largeur, hauteur 92 (84 à partir de 6 matières), aplat de la matière. Nom `band` à gauche (marge 20), puis menu ou flèche de 48, puis tableau carré collé à droite. Aucun filet, aucun écart.
+**Bande de dossier** (dossiers principaux) : pleine largeur, hauteur 92 (84 à partir de 6 dossiers), aplat du dossier. Nom `band` à gauche (marge 20), puis menu ou flèche de 48, puis tableau carré collé à droite. Aucun filet, aucun écart.
 
-**Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600 (`ExpandableSubjectBand`). Une ligne peut finir par un bouton d'icône de 48 pour une seconde action (« Réviser ce cours »), séparé du texte de 8.
+**Bande dépliée** : les choix s'affichent dessous, sur le même aplat, en lignes de 50 séparées par un filet noir à 20 %. Icône 22, texte 17 en 500, le premier en 600 (`ExpandableSubjectBand`). Une ligne peut finir par un bouton d'icône de 48 pour une seconde action (« Réviser ce cours »), séparé du texte de 8. Un dossier rangé dans celui de la bande est une ligne sans icône, nom en 600, puis une action et une flèche : il se déplie sur place, toujours sur l'aplat de la bande, et son contenu est décalé de 20 par niveau, 4 fois au plus (`BandFolder`).
+
+**Ligne de dossier** : un dossier rangé dans un autre, au-dessus des cours. Fond `page`, hauteur minimale 84, filet en dessous. Nom `heading` à gauche (marge 20), menu de 48, puis tableau carré de 84 collé à droite. La couleur du dossier ne sort pas de son tableau : l'en-tête reste le seul aplat de l'écran (`FolderRow`).
+
+**Chemin** : « Dossiers / Semestre 1 / », les dossiers qui contiennent celui qui est ouvert, dont le nom est déjà le grand titre. Dans la ligne du haut de l'en-tête, à côté du retour ; texte 17 en 500, `onFlat`. Chaque partie est un bouton d'au moins 48 × 48. Trop long, il défile sur le côté et montre d'abord sa fin. S'il reste moins de 160 de large, ou si le texte est agrandi à plus de 130 %, il passe sur sa propre ligne, sous le retour (`PathBar`).
+
+**Ligne à choisir** : pour choisir un seul élément d'un arbre. Fond `paper`, hauteur minimale 66, `strong`, filet en dessous, décalage de 20 par niveau, 4 fois au plus et moins si un mot ne tient pas. Choisie : fond `page` et coche de 24 à droite (`PickRow`).
+
+**Choix d'un dossier** : gabarit C, ouvert par-dessus les onglets. Tout l'arbre en lignes à choisir ; en haut à droite, « Nouveau dossier » le crée dans celui qui est choisi. L'action principale valide. Le dossier qu'on déplace et son contenu ne sont pas proposés (`SubjectPickerScreen`).
 
 **Ligne de lecture** : sur `paper` ou `page`, hauteur minimale 66, `strong` puis `small`, filet entre deux lignes. Une icône au début est centrée dans une colonne de 40, comme les cercles d'état. Si la ligne ouvre un autre écran, elle finit par un chevron, ou par le menu « Options » si elle en a un (`ReadingRow`).
 
@@ -180,6 +190,8 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 **Ligne d'état** : cercle de 40 à gauche. Erreur : disque `ink` et point d'exclamation. En cours : anneau de 4, `ink` à 15 %, un quart en `ink`, qui tourne en 1,2 seconde. Si un mot ne tient pas à côté du cercle (grande police), le cercle et la flèche passent au-dessus et le texte prend toute la largeur. C'est aussi l'indicateur de chargement de toute l'app.
 
 **Champ de texte et liste déroulante** : sur `paper`. Pas de cadre : un trait `ink` de 2 en dessous seulement. Nom du champ au-dessus en `small`, à taille constante, valeur en `heading`, hauteur 64. Actif : trait `blue` de 4. Erreur : trait et message `error`, message dessous.
+
+**Champ à choisir** : même dessin qu'un champ de texte, pour une valeur choisie sur un autre écran. Nom du champ, valeur en `heading`, précision éventuelle en `small`, chevron à droite. Tout le champ se touche (`PickField`).
 
 **Menu** : fond `paper`, angles droits, lignes de 48, texte 16 en 500.
 
@@ -266,7 +278,7 @@ Ces règles passent avant l'esthétique.
 - Un bouton dit ce qu'il fait, avec un verbe ou un nom clair : « Envoyer », « Nouveau cours ».
 - Majuscule au premier mot seulement. Exception : « PAR CŒUR » et « COMPRÉHENSION ».
 - Une erreur dit ce qui s'est passé, puis quoi faire. Un écran vide dit comment le remplir.
-- Un nom de matière peut être long : il passe sur 2 lignes, puis se termine par « … ».
+- Un nom de dossier peut être long : il passe sur 2 lignes, puis se termine par « … ».
 
 ## 13. Dans le code Flutter
 

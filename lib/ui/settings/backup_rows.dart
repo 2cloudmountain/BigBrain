@@ -80,7 +80,7 @@ class _BackupRowsState extends State<BackupRows> {
                 leading: const Icon(Icons.file_upload_outlined),
                 title: 'Exporter une sauvegarde',
                 subtitle:
-                    'Crée un fichier avec vos matières, cours, fiches et '
+                    'Crée un fichier avec vos dossiers, cours, fiches et '
                     'révisions, sans la clé API.',
                 enabled: task == null,
                 onTap: _export,
@@ -193,7 +193,7 @@ class _ConfirmImportDialog extends StatelessWidget {
       content: Text(
         'Sauvegarde du ${twoDigits(date.day)}/${twoDigits(date.month)}/'
         '${date.year} : '
-        '${_count(backup.subjects.length, 'matière', 'matières')}, '
+        '${_count(backup.subjects.length, 'dossier', 'dossiers')}, '
         '${backup.courses.length} cours, '
         '${_count(backup.cards.length, 'fiche', 'fiches')}, '
         '${_count(backup.reviews.length, 'révision', 'révisions')}.\n\n'

@@ -1,6 +1,16 @@
 import 'package:drift/drift.dart';
 
+import '../../../domain/models/subject.dart';
+import '../../../domain/models/subject_tree.dart';
 import 'app_database.dart';
+
+/// Converts one database row into a domain model.
+Subject toSubject(SubjectRow row) =>
+    Subject(id: row.id, name: row.name, parentId: row.parentId);
+
+/// The tree made of all the [rows] of the subjects table.
+SubjectTree subjectTreeOf(List<SubjectRow> rows) =>
+    SubjectTree(rows.map(toSubject));
 
 /// True if [subjectId] is the folder [rootId] or a folder inside it, at any
 /// depth. Used to filter the courses and cards of a whole folder.

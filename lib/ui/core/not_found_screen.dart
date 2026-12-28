@@ -37,7 +37,7 @@ class NotFoundScreen extends StatelessWidget {
             ),
           ),
           PrimaryActionBlock(
-            label: 'Retour aux matières',
+            label: 'Retour aux dossiers',
             trailing: const Icon(Icons.arrow_back),
             isBottomOfScreen: true,
             onPressed: () => context.go(Routes.courses),

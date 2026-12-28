@@ -4,6 +4,7 @@ import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/domain/models/course_summary.dart';
 import 'package:big_brain/domain/models/subject.dart';
+import 'package:big_brain/domain/models/subject_tree.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/cards/cards_screen.dart';
 import 'package:big_brain/ui/core/design/action_block.dart';
@@ -63,18 +64,18 @@ void main() {
     expect(semantics.flagsCollection.isHeader, isTrue);
 
     expect(find.text('Réviser tout'), findsOneWidget);
-    expect(find.text('Réviser cette matière'), findsNothing);
+    expect(find.text('Réviser ce dossier'), findsNothing);
 
     await tester.tap(find.text('Algèbre linéaire'));
     await tester.pumpAndSettle();
-    expect(find.text('Réviser cette matière'), findsOneWidget);
-    expect(find.text('Toutes les fiches de la matière'), findsOneWidget);
+    expect(find.text('Réviser ce dossier'), findsOneWidget);
+    expect(find.text('Toutes les fiches du dossier'), findsOneWidget);
     expect(find.text('Espaces vectoriels'), findsOneWidget);
 
     // Tapping again collapses the band.
     await tester.tap(find.text('Algèbre linéaire'));
     await tester.pumpAndSettle();
-    expect(find.text('Réviser cette matière'), findsNothing);
+    expect(find.text('Réviser ce dossier'), findsNothing);
     await app.close(tester);
   });
 
@@ -156,7 +157,7 @@ class _FakeSubjectRepo implements SubjectRepository {
   final Stream<List<Subject>> _stream;
 
   @override
-  Stream<List<Subject>> watchSubjects() => _stream;
+  Stream<SubjectTree> watchTree() => _stream.map(SubjectTree.new);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

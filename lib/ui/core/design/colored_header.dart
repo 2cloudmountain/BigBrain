@@ -4,6 +4,7 @@ import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
 import 'art_panel.dart';
+import 'path_bar.dart';
 import 'word_fit.dart';
 
 /// Colored header for template B/C screens (DESIGN.md section 6).
@@ -21,6 +22,7 @@ class ColoredHeader extends StatelessWidget {
     required this.flatColor,
     required this.artIndex,
     this.actions = const [],
+    this.path = const [],
     this.isWideColumn = false,
     this.bodyMinHeight = AppSizes.headerBodyMinHeight,
   });
@@ -29,6 +31,10 @@ class ColoredHeader extends StatelessWidget {
   final Color flatColor;
   final int artIndex;
   final List<Widget> actions;
+
+  /// The folders that contain the open one, shown next to the back button, or
+  /// under it if there is not enough room. Empty: no path.
+  final List<PathStep> path;
   final bool isWideColumn;
 
   /// Height under the top row in the compact layout. Lower on a review
@@ -47,8 +53,14 @@ class ColoredHeader extends StatelessWidget {
     return _buildCompactHeader(context, canPop, titleScaler);
   }
 
-  Widget _buildTopRow(bool canPop) {
-    return ConstrainedBox(
+  Widget _buildTopRow(BuildContext context, bool canPop, double width) {
+    final pathWidth =
+        width - AppSizes.minTouchTarget * ((canPop ? 1 : 0) + actions.length);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final isInline =
+        pathWidth >= AppSizes.pathMinWidth &&
+        textScale <= AppSizes.pathMaxInlineTextScale;
+    final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: AppSizes.headerTopBarHeight),
       child: Row(
         children: [
@@ -56,10 +68,26 @@ class ColoredHeader extends StatelessWidget {
             const BackButton(color: AppColors.onFlat)
           else
             const SizedBox(height: AppSizes.headerTopBarHeight),
-          const Spacer(),
+          if (path.isNotEmpty && isInline)
+            Expanded(child: PathBar(steps: path))
+          else
+            const Spacer(),
           ...actions,
         ],
       ),
+    );
+    if (path.isEmpty || isInline) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.pageMargin - AppSizes.spaceXs,
+          ),
+          child: PathBar(steps: path),
+        ),
+      ],
     );
   }
 
@@ -99,7 +127,7 @@ class ColoredHeader extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildTopRow(canPop),
+                _buildTopRow(context, canPop, width),
                 ConstrainedBox(
                   constraints: BoxConstraints(minHeight: bodyMinHeight),
                   child: IntrinsicHeight(
@@ -168,7 +196,7 @@ class ColoredHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildTopRow(canPop),
+              _buildTopRow(context, canPop, AppSizes.wideHeaderWidth),
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(

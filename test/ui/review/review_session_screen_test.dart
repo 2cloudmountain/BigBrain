@@ -203,9 +203,9 @@ void main() {
       // Open subject-specific review for Analyse (which has no cards -> empty).
       await tester.tap(find.text('Analyse'));
       await tester.pumpAndSettle();
-      expect(find.text('Réviser cette matière'), findsOneWidget);
+      expect(find.text('Réviser ce dossier'), findsOneWidget);
 
-      await tester.tap(find.text('Réviser cette matière'));
+      await tester.tap(find.text('Réviser ce dossier'));
       await tester.pumpAndSettle();
 
       // Outside the tab shell: bottom NavigationBar is hidden.
