@@ -38,7 +38,7 @@ void main() {
     for (final name in ['Topologie', 'analyse', 'Électronique']) {
       await subjects.addSubject(name);
     }
-    final list = await subjects.watchSubjects().first;
+    final list = (await subjects.watchTree().first).childrenOf(null);
     expect(list.map((s) => s.name), ['analyse', 'Électronique', 'Topologie']);
   });
 

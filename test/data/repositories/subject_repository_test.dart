@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
@@ -6,9 +7,11 @@ import 'package:big_brain/data/repositories/generation_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/data/services/files/generation_files.dart';
+import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_type.dart';
+import 'package:big_brain/domain/models/subject.dart';
 
 void main() {
   late AppDatabase db;
@@ -23,18 +26,20 @@ void main() {
     await db.close();
   });
 
-  test('watchSubjects returns Subject models sorted by name', () async {
+  /// Every folder, in the order of the tree.
+  Future<List<Subject>> allSubjects() async =>
+      (await repository.watchTree().first).inOrder;
+
+  test('watchTree gives Subject models sorted by name', () async {
     await repository.addSubject('Analyse');
     await repository.addSubject('Algèbre');
 
-    final subjects = await repository.watchSubjects().first;
-
-    expect(subjects.map((s) => s.name), ['Algèbre', 'Analyse']);
+    expect((await allSubjects()).map((s) => s.name), ['Algèbre', 'Analyse']);
   });
 
-  test('watchSubjects emits a new list when a subject is added', () async {
+  test('watchTree emits a new tree when a subject is added', () async {
     final check = expectLater(
-      repository.watchSubjects().map((list) => list.map((s) => s.name)),
+      repository.watchTree().map((tree) => tree.inOrder.map((s) => s.name)),
       emitsInOrder([
         isEmpty,
         ['Analyse'],
@@ -53,11 +58,11 @@ void main() {
     final id = await repository.addSubject('Analyse');
 
     await repository.renameSubject(id, 'Analyse 1');
-    final renamed = await repository.watchSubjects().first;
+    final renamed = await allSubjects();
     expect(renamed.map((s) => s.name), ['Analyse 1']);
 
     await repository.deleteSubject(id);
-    expect(await repository.watchSubjects().first, isEmpty);
+    expect(await allSubjects(), isEmpty);
   });
 
   test('getSubject returns the subject with this id', () async {
@@ -96,7 +101,7 @@ void main() {
   test('renaming a subject to its own name is allowed', () async {
     final id = await repository.addSubject('Analyse');
     await repository.renameSubject(id, 'Analyse');
-    final subjects = await repository.watchSubjects().first;
+    final subjects = await allSubjects();
     expect(subjects.single.name, 'Analyse');
   });
 
@@ -111,7 +116,7 @@ void main() {
   test('a subject can change only the capitals of its own name', () async {
     final id = await repository.addSubject('analyse');
     await repository.renameSubject(id, 'Analyse');
-    final subjects = await repository.watchSubjects().first;
+    final subjects = await allSubjects();
     expect(subjects.single.name, 'Analyse');
   });
 
@@ -121,7 +126,7 @@ void main() {
 
     await repository.renameSubject(id, 'Algèbre');
 
-    final subjects = await repository.watchSubjects().first;
+    final subjects = await allSubjects();
     expect(subjects.map((s) => s.name), ['Algèbre', 'Topologie']);
   });
 
@@ -138,11 +143,11 @@ void main() {
     });
 
     Future<List<String>> childrenOf(int? id) async => [
-      for (final s in await repository.watchChildren(id).first) s.name,
+      for (final s in (await repository.watchTree().first).childrenOf(id))
+        s.name,
     ];
     Future<String> pathOf(int id) async =>
-        [for (final s in await repository.watchPath(id).first) s.name]
-            .join('/');
+        (await repository.watchTree().first).pathLabel(id);
 
     test('children in the French order, and path', () async {
       await repository.addSubject('Chapitre 10', parentId: analysis);
@@ -158,14 +163,14 @@ void main() {
         'Chapitre 10',
       ]);
       expect(await childrenOf(chapter), isEmpty);
-      expect(await pathOf(chapter), 'Semestre 1/Analyse/Chapitre 1');
+      expect(await pathOf(chapter), 'Semestre 1 / Analyse / Chapitre 1');
       expect(await pathOf(year), 'Semestre 1');
       expect(await pathOf(999), isEmpty);
     });
 
     test('the path follows a renamed parent', () async {
       final check = expectLater(
-        repository.watchPath(chapter).map((path) => path.first.name),
+        repository.watchTree().map((tree) => tree.pathTo(chapter).first.name),
         emitsInOrder(['Semestre 1', 'S1']),
       );
       await pumpEventQueue();
@@ -198,17 +203,17 @@ void main() {
         repository.moveSubject(chapter, parentId: 999),
         throwsA(anything),
       );
-      expect(await pathOf(chapter), 'Semestre 1/Analyse/Chapitre 1');
+      expect(await pathOf(chapter), 'Semestre 1 / Analyse / Chapitre 1');
     });
 
     test('moveSubject takes its content along, also to the root', () async {
       final other = await repository.addSubject('Semestre 2');
       await repository.moveSubject(analysis, parentId: other);
-      expect(await pathOf(chapter), 'Semestre 2/Analyse/Chapitre 1');
+      expect(await pathOf(chapter), 'Semestre 2 / Analyse / Chapitre 1');
       expect(await childrenOf(year), isEmpty);
 
       await repository.moveSubject(analysis, parentId: null);
-      expect(await pathOf(chapter), 'Analyse/Chapitre 1');
+      expect(await pathOf(chapter), 'Analyse / Chapitre 1');
       // Already there: nothing changes.
       await repository.moveSubject(analysis, parentId: null);
       expect(await childrenOf(null), ['Analyse', 'Semestre 1', 'Semestre 2']);
@@ -226,7 +231,7 @@ void main() {
         repository.moveSubject(analysis, parentId: null),
         throwsA(isA<SubjectNameTakenException>()),
       );
-      expect(await pathOf(chapter), 'Semestre 1/Analyse/Chapitre 1');
+      expect(await pathOf(chapter), 'Semestre 1 / Analyse / Chapitre 1');
     });
 
     test('findOrAddSubject', () async {
@@ -266,23 +271,41 @@ void main() {
       await addCourse(chapter, 3);
       await addCourse(chapter, 0);
 
-      expect(await repository.watchContents().first, {
-        year: (subfolders: 2, courses: 3, cards: 5),
-        analysis: (subfolders: 1, courses: 3, cards: 5),
-        chapter: (subfolders: 0, courses: 2, cards: 3),
-        kept: (subfolders: 0, courses: 0, cards: 0),
-      });
-      expect(await repository.getContents(analysis), (
-        subfolders: 1,
-        courses: 3,
-        cards: 5,
-      ));
+      // Two courses not finished, one of them stopped by an error, and one
+      // finished: it already counts as a course.
+      final finished = await addCourse(chapter, 0);
+      for (final (courseId, error) in [
+        (null, null),
+        (null, AiErrorKind.network),
+        (finished, null),
+      ]) {
+        await db
+            .into(db.generations)
+            .insert(
+              GenerationsCompanion.insert(
+                subjectId: chapter,
+                files: const [],
+                createdAt: DateTime.utc(2026, 12, 28),
+                courseId: Value(courseId),
+                errorKind: Value(error),
+              ),
+            );
+      }
+
+      for (final (id, contents) in [
+        (year, (subfolders: 2, courses: 4, cards: 5, unfinishedCourses: 2)),
+        (analysis, (subfolders: 1, courses: 4, cards: 5, unfinishedCourses: 2)),
+        (chapter, (subfolders: 0, courses: 3, cards: 3, unfinishedCourses: 2)),
+        (kept, (subfolders: 0, courses: 0, cards: 0, unfinishedCourses: 0)),
+      ]) {
+        expect(await repository.getContents(id), contents);
+      }
       await expectLater(repository.getContents(999), throwsStateError);
 
       // Deleting the subject also updates the Streams of the other tables.
       final check = expectLater(
         courses.watchAllCourses().map((list) => list.length),
-        emitsInOrder([3, 0]),
+        emitsInOrder([4, 0]),
       );
       await pumpEventQueue();
       await repository.deleteSubject(year);
@@ -290,6 +313,7 @@ void main() {
       expect(await childrenOf(null), ['Vide']);
       expect(await db.select(db.subjects).get(), hasLength(1));
       expect(await db.select(db.cards).get(), isEmpty);
+      expect(await db.select(db.generations).get(), isEmpty);
     });
 
     test(

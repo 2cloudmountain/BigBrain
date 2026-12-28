@@ -63,8 +63,8 @@ class CourseSelectionViewModel extends ChangeNotifier {
   /// The courses of the folder and of the folders inside it, sorted by title.
   List<CourseSummary> get courses => _courses ?? const [];
 
-  /// The same courses, folder by folder in the order of the tree, each with
-  /// the path of its folder. The folders without any course are left out.
+  /// The same courses, folder by folder (subfolders first), each with the path
+  /// of its folder. The folders without any course are left out.
   List<({String path, List<CourseSummary> courses})> get groups {
     final tree = _tree;
     if (tree == null) return const [];
@@ -73,7 +73,7 @@ class CourseSelectionViewModel extends ChangeNotifier {
       byFolder.putIfAbsent(course.subjectId, () => []).add(course);
     }
     return [
-      for (final subject in tree.inOrder)
+      for (final subject in tree.inCourseOrder)
         if (byFolder[subject.id] case final courses?)
           (path: tree.pathLabel(subject.id), courses: courses),
     ];
