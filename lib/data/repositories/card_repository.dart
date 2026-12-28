@@ -40,9 +40,9 @@ class CardRepository {
   }
 
   /// Cards of all courses of one subject and of the folders inside it. The
-  /// folders are in the order of the tree (see SubjectTree.inOrder); inside
-  /// each one, the cards are sorted by course title then by card id. Suspended
-  /// cards are included (used by Browse mode).
+  /// subfolders come first (see SubjectTree.inCourseOrder); inside each folder,
+  /// the cards are sorted by course title then by card id. Suspended cards are
+  /// included (used by Browse mode).
   Stream<List<Card>> watchCardsOfSubject(int subjectId) {
     final query = _db.select(_db.cards).join([_courseOfCard()])
       ..addColumns([_db.courses.title, _db.courses.subjectId])
@@ -58,7 +58,8 @@ class CardRepository {
       ];
       final tree = subjectTreeOf(await _db.select(_db.subjects).get());
       final folderRank = {
-        for (final (rank, subject) in tree.inOrder.indexed) subject.id: rank,
+        for (final (rank, subject) in tree.inCourseOrder.indexed)
+          subject.id: rank,
       };
       // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
       // Comparing titles is slow and many cards share the same one: each title

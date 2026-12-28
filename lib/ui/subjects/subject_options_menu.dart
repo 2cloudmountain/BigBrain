@@ -128,20 +128,21 @@ class SubjectOptionsMenu extends StatelessWidget {
   }
 }
 
-/// "2 dossiers, 7 cours et 84 fiches seront supprimés aussi. Cette action est
-/// définitive." Only what exists is mentioned.
+/// "2 dossiers, 7 cours, 84 fiches et 1 cours en préparation seront supprimés
+/// aussi. Cette action est définitive." Only what exists is mentioned.
 String deletionWarning(SubjectContents contents) {
   const isFinal = 'Cette action est définitive.';
-  final (:subfolders, :courses, :cards) = contents;
+  final (:subfolders, :courses, :cards, :unfinishedCourses) = contents;
   final parts = [
     if (subfolders > 0) subfolders == 1 ? '1 dossier' : '$subfolders dossiers',
     if (courses > 0) '$courses cours',
     if (cards > 0) cards == 1 ? '1 fiche' : '$cards fiches',
+    if (unfinishedCourses > 0) '$unfinishedCourses cours en préparation',
   ];
   if (parts.isEmpty) return isFinal;
   final last = parts.removeLast();
   final list = parts.isEmpty ? last : '${parts.join(', ')} et $last';
-  final verb = subfolders + courses + cards == 1
+  final verb = subfolders + courses + cards + unfinishedCourses == 1
       ? 'sera supprimé'
       : 'seront supprimés';
   return '$list $verb aussi. $isFinal';

@@ -52,6 +52,20 @@ class SubjectTree {
   /// contains, then comes its next sibling.
   late final List<Subject> inOrder = List.unmodifiable(_withContents(null));
 
+  /// Every folder in the order of their courses: the folders inside come first,
+  /// then the folder itself, as on the screen of a folder (subfolders, then
+  /// courses).
+  late final List<Subject> inCourseOrder = List.unmodifiable(
+    _contentsFirst(null),
+  );
+
+  Iterable<Subject> _contentsFirst(int? parentId) sync* {
+    for (final child in childrenOf(parentId)) {
+      yield* _contentsFirst(child.id);
+      yield child;
+    }
+  }
+
   Iterable<Subject> _withContents(int? parentId) sync* {
     for (final child in childrenOf(parentId)) {
       yield child;

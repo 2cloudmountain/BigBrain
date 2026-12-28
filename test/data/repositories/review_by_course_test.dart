@@ -194,13 +194,13 @@ void main() {
       other: (due: 0, newCards: 1),
     });
 
-    // Folder by folder in the order of the tree, not titles all together:
-    // "Anneaux" of the first folder, then those of Algèbre.
+    // Folder by folder, not titles all together: Algèbre, inside, comes
+    // first, then the course directly in the folder.
     final browsed = await cards.watchCardsOfSubject(year).first;
     expect(browsed.map((c) => c.courseId), [
-      other,
       ...List.filled(6, rings),
       ...List.filled(4, groups),
+      other,
     ]);
   });
 

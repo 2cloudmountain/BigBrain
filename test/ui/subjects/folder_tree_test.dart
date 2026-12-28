@@ -259,7 +259,7 @@ void main() {
         for (final row in tester.widgetList<CheckRow>(find.byType(CheckRow)))
           row.title,
       ],
-      ['Programme', 'Limites', 'Cauchy'],
+      ['Cauchy', 'Limites', 'Programme'],
     );
     expect(find.text('Semestre 1 / Analyse / Suites'), findsOneWidget);
     await tester.ensureVisible(find.text('Cauchy'));
@@ -374,18 +374,30 @@ void main() {
 
   test('deletionWarning only mentions what exists', () {
     const end = 'Cette action est définitive.';
-    expect(deletionWarning((subfolders: 0, courses: 0, cards: 0)), end);
-    expect(
-      deletionWarning((subfolders: 0, courses: 1, cards: 0)),
-      '1 cours sera supprimé aussi. $end',
-    );
-    expect(
-      deletionWarning((subfolders: 0, courses: 1, cards: 1)),
-      '1 cours et 1 fiche seront supprimés aussi. $end',
-    );
-    expect(
-      deletionWarning((subfolders: 2, courses: 7, cards: 84)),
-      '2 dossiers, 7 cours et 84 fiches seront supprimés aussi. $end',
-    );
+    for (final (subfolders, courses, cards, unfinishedCourses, text) in [
+      (0, 0, 0, 0, end),
+      (0, 1, 0, 0, '1 cours sera supprimé aussi. $end'),
+      (0, 0, 0, 1, '1 cours en préparation sera supprimé aussi. $end'),
+      (0, 0, 0, 2, '2 cours en préparation seront supprimés aussi. $end'),
+      (0, 1, 1, 0, '1 cours et 1 fiche seront supprimés aussi. $end'),
+      (
+        2,
+        7,
+        84,
+        1,
+        '2 dossiers, 7 cours, 84 fiches et 1 cours en préparation seront '
+            'supprimés aussi. $end',
+      ),
+    ]) {
+      expect(
+        deletionWarning((
+          subfolders: subfolders,
+          courses: courses,
+          cards: cards,
+          unfinishedCourses: unfinishedCourses,
+        )),
+        text,
+      );
+    }
   });
 }

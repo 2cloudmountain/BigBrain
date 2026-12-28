@@ -24,6 +24,17 @@ void main() {
     ]);
   });
 
+  test('inCourseOrder: the folders inside come first', () {
+    expect(tree.inCourseOrder.map((s) => s.name), [
+      'Été',
+      'Algèbre',
+      'Chapitre 2',
+      'Chapitre 10',
+      'Analyse',
+      'Semestre 1',
+    ]);
+  });
+
   test('isInside', () {
     expect(tree.isInside(1, 2), isTrue);
     expect(tree.isInside(2, 2), isTrue);
@@ -35,6 +46,7 @@ void main() {
     final empty = SubjectTree(const []);
     expect(empty.childrenOf(null), isEmpty);
     expect(empty.inOrder, isEmpty);
+    expect(empty.inCourseOrder, isEmpty);
     expect(empty.pathTo(1), isEmpty);
   });
 }

@@ -3,7 +3,6 @@ import 'package:drift/drift.dart';
 import '../../domain/models/subject.dart';
 import '../../domain/models/subject_contents.dart';
 import '../../domain/models/subject_tree.dart';
-import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
 import '../services/database/subject_subtree.dart';
 
@@ -33,24 +32,6 @@ class SubjectRepository {
 
   final AppDatabase _db;
 
-  /// All subjects of every folder, sorted by name. Emits a new list each time
-  /// the subjects table changes (insertion, renaming, deletion).
-  ///
-  /// Sorted in Dart: SQLite does not know the French order (see
-  /// [compareFrench]).
-  Stream<List<Subject>> watchSubjects() {
-    // The first map works on the Stream (one list per change), the second on
-    // the list (one Subject per row).
-    return _db
-        .select(_db.subjects)
-        .watch()
-        .map(
-          (rows) =>
-              rows.map(toSubject).toList()
-                ..sort((a, b) => compareFrench(a.name, b.name)),
-        );
-  }
-
   /// The whole tree of folders, again each time one of them changes.
   Stream<SubjectTree> watchTree() =>
       _db.select(_db.subjects).watch().map(subjectTreeOf);
@@ -58,57 +39,43 @@ class SubjectRepository {
   Future<SubjectTree> _getTree() async =>
       subjectTreeOf(await _db.select(_db.subjects).get());
 
-  /// The folders directly inside [parentId] (null: the roots), in the French
-  /// order.
-  Stream<List<Subject>> watchChildren(int? parentId) =>
-      watchTree().map((tree) => tree.childrenOf(parentId));
-
-  /// From the root to the folder [id], both included, for the path shown above
-  /// a screen. Empty once the folder is deleted.
-  Stream<List<Subject>> watchPath(int id) =>
-      watchTree().map((tree) => tree.pathTo(id));
-
-  /// What each folder contains, by id. Emits again when a folder, a course or
-  /// a card is added, moved or deleted.
-  Stream<Map<int, SubjectContents>> watchContents() =>
-      _contents().watch().map((rows) => Map.fromEntries(rows.map(_toContents)));
-
   /// What would be lost by deleting the folder [id], for the confirmation.
   /// Throws a [StateError] if it does not exist.
-  Future<SubjectContents> getContents(int id) async =>
-      _toContents(await _contents(id).getSingle()).value;
-
-  /// One row per folder, or only the folder [id].
   ///
-  /// "inside" lists every pair (folder, folder that it contains at any depth),
-  /// itself included: hence the -1. Only the ids are read, never the texts.
-  Selectable<QueryRow> _contents([int? id]) => _db.customSelect(
-    '''
-      WITH RECURSIVE inside(root, id) AS (
-        SELECT id, id FROM subjects ${id == null ? '' : 'WHERE id = ?'}
-        UNION
-        SELECT inside.root, s.id
-        FROM subjects s JOIN inside ON s.parent_id = inside.id
-      )
-      SELECT inside.root AS root,
-          COUNT(DISTINCT inside.id) - 1 AS subfolders,
-          COUNT(DISTINCT courses.id) AS courses,
-          COUNT(cards.id) AS cards
-      FROM inside
-      LEFT JOIN courses ON courses.subject_id = inside.id
-      LEFT JOIN cards ON cards.course_id = courses.id
-      GROUP BY inside.root
-    ''',
-    variables: [if (id != null) Variable.withInt(id)],
-    readsFrom: {_db.subjects, _db.courses, _db.cards},
-  );
-
-  static MapEntry<int, SubjectContents> _toContents(QueryRow row) =>
-      MapEntry(row.read<int>('root'), (
-        subfolders: row.read<int>('subfolders'),
-        courses: row.read<int>('courses'),
-        cards: row.read<int>('cards'),
-      ));
+  /// "inside" lists the folder and those that it contains, at any depth: hence
+  /// the -1. A generation has no course until its end, even if an error
+  /// stopped it. Only the ids are read, never the texts.
+  Future<SubjectContents> getContents(int id) async {
+    final row = await _db
+        .customSelect(
+          '''
+            WITH RECURSIVE inside(id) AS (
+              SELECT ?1
+              UNION
+              SELECT s.id FROM subjects s JOIN inside ON s.parent_id = inside.id
+            )
+            SELECT
+                (SELECT COUNT(*) - 1 FROM inside) AS subfolders,
+                (SELECT COUNT(*) FROM courses
+                  WHERE subject_id IN inside) AS courses,
+                (SELECT COUNT(*) FROM cards
+                  JOIN courses ON courses.id = cards.course_id
+                  WHERE courses.subject_id IN inside) AS cards,
+                (SELECT COUNT(*) FROM generations
+                  WHERE subject_id IN inside
+                  AND course_id IS NULL) AS unfinished_courses
+            FROM subjects WHERE id = ?1
+          ''',
+          variables: [Variable.withInt(id)],
+        )
+        .getSingle();
+    return (
+      subfolders: row.read<int>('subfolders'),
+      courses: row.read<int>('courses'),
+      cards: row.read<int>('cards'),
+      unfinishedCourses: row.read<int>('unfinished_courses'),
+    );
+  }
 
   /// One subject, again each time it changes (renaming), or null once it is
   /// deleted.
