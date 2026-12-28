@@ -1,4 +1,5 @@
 import '../generation/ai_answers.dart';
+import '../text/name_key.dart';
 import 'front_matter.dart';
 import 'note_masker.dart';
 import 'obsidian_callouts.dart';
@@ -78,8 +79,7 @@ ConvertedNote _withTitle(
 
   // The heading is replaced only if it says the same thing: another one is a
   // part of the text.
-  final isSame =
-      hasHeading && headingTitle.toLowerCase() == chosen.toLowerCase();
+  final isSame = hasHeading && nameKey(headingTitle) == nameKey(chosen);
   return ConvertedNote(
     title: chosen,
     content: isSame ? withTitle(note, chosen) : '# $chosen\n\n$note',

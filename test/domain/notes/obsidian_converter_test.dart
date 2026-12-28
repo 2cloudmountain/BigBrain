@@ -49,6 +49,14 @@ void main() {
       );
     });
 
+    test('nor if its accents are stored in another way', () {
+      expect(
+        convert('---\ntitle: \u00C9t\u00E9\n---\n# E\u0301te\u0301\nTexte')
+            .content,
+        '# \u00C9t\u00E9\nTexte',
+      );
+    });
+
     test('is always the first line of the content', () {
       for (final text in [
         'Texte',

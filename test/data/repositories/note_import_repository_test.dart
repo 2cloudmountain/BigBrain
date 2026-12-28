@@ -200,6 +200,23 @@ void main() {
       ]);
     });
 
+    test('kept with the new one: a copy whose accents are stored in another '
+        'way counts too', () async {
+      final (subject, _) = await addExisting();
+      for (final title in ['Th\u00E9 (2)', 'Th\u00E9']) {
+        await import({'$title.md': 'a'}, to: subject);
+      }
+      await import(
+        {'The\u0301.md': 'b'},
+        to: subject,
+        choice: ConflictChoice.keepBoth,
+      );
+      expect(
+        (await content()).last,
+        'Analyse/The\u0301 (3): # The\u0301 (3)\n\nb',
+      );
+    });
+
     test('importing the same notes again finds them all', () async {
       const twins = {'x/a.md': '# T\n1', 'x/b.md': '# T\n2'};
       await import(twins);
