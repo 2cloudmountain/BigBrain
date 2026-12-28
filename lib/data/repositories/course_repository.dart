@@ -5,6 +5,7 @@ import '../../domain/models/course.dart';
 import '../../domain/models/course_summary.dart';
 import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
+import '../services/database/subject_subtree.dart';
 
 /// The only way for the rest of the app to read and change courses.
 /// Same structure as subject_repository.dart.
@@ -17,29 +18,52 @@ class CourseRepository {
   /// a new list each time the courses table changes.
   Stream<List<CourseSummary>> watchAllCourses() => _watchSummaries();
 
-  /// Courses of one subject, sorted by title, without their text. Emits a new
-  /// list each time the courses table changes.
+  /// Courses directly in one subject, sorted by title, without their text.
+  /// Emits a new list each time the courses table changes.
   Stream<List<CourseSummary>> watchCoursesOfSubject(int subjectId) =>
-      _watchSummaries(subjectId: subjectId);
+      _watchSummaries(where: _db.courses.subjectId.equals(subjectId));
+
+  /// Courses of one subject and of all the folders inside it, sorted by title,
+  /// without their text. Emits again when a course or a folder changes.
+  Stream<List<CourseSummary>> watchCoursesInSubtree(int subjectId) =>
+      _watchSummaries(
+        where: isInSubtree(_db, _db.courses.subjectId, subjectId),
+      );
 
   /// selectOnly reads only the columns named here: the text of the courses
   /// stays in the database.
-  Stream<List<CourseSummary>> _watchSummaries({int? subjectId}) {
+  Stream<List<CourseSummary>> _watchSummaries({Expression<bool>? where}) =>
+      _summaries(where: where).watch().map(
+        // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
+        (list) => list..sort((a, b) => compareFrench(a.title, b.title)),
+      );
+
+  Selectable<CourseSummary> _summaries({Expression<bool>? where}) {
     final courses = _db.courses;
     final query = _db.selectOnly(courses)
       ..addColumns([courses.id, courses.subjectId, courses.title]);
-    if (subjectId != null) query.where(courses.subjectId.equals(subjectId));
-    return query.watch().map(
-      // Sorted in Dart: SQLite would put "Chapitre 10" before "Chapitre 2".
-      (rows) => [
-        for (final row in rows)
-          CourseSummary(
-            id: row.read(courses.id)!,
-            subjectId: row.read(courses.subjectId)!,
-            title: row.read(courses.title)!,
-          ),
-      ]..sort((a, b) => compareFrench(a.title, b.title)),
+    if (where != null) query.where(where);
+    return query.map(
+      (row) => CourseSummary(
+        id: row.read(courses.id)!,
+        subjectId: row.read(courses.subjectId)!,
+        title: row.read(courses.title)!,
+      ),
     );
+  }
+
+  /// Courses called [title] directly in one subject, oldest first. Capitals
+  /// are ignored, as for the names of the subjects.
+  Future<List<CourseSummary>> findCoursesByTitle(
+    int subjectId,
+    String title,
+  ) async {
+    final lowerTitle = title.toLowerCase();
+    final courses = await _summaries(
+      where: _db.courses.subjectId.equals(subjectId),
+    ).get();
+    return courses.where((c) => c.title.toLowerCase() == lowerTitle).toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
   }
 
   /// Title of one course, or null if it does not exist. Emits again when the
@@ -86,6 +110,18 @@ class CourseRepository {
         content: Value(withTitle(course.content, title)),
       ),
     );
+  });
+
+  /// Moves a course, with its cards, to another subject.
+  ///
+  /// The generation that wrote it follows: otherwise, deleting the old folder
+  /// would delete it too.
+  Future<void> moveCourse(int id, int subjectId) => _db.transaction(() async {
+    await (_db.update(_db.courses)..where((c) => c.id.equals(id))).write(
+      CoursesCompanion(subjectId: Value(subjectId)),
+    );
+    await (_db.update(_db.generations)..where((g) => g.courseId.equals(id)))
+        .write(GenerationsCompanion(subjectId: Value(subjectId)));
   });
 
   /// Deletes a course. Its cards and reviews are deleted too (cascade).

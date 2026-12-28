@@ -58,7 +58,8 @@ class BackupException implements Exception {
 ///
 /// - 1: cards scheduled with SM-2.
 /// - 2: cards scheduled with FSRS (their old SM-2 values are kept).
-const backupFormat = 2;
+/// - 3: subjects arranged as a tree of folders.
+const backupFormat = 3;
 
 const _appName = 'big_brain';
 
@@ -70,7 +71,8 @@ List<int> encodeBackup(Backup backup) => utf8.encode(
     'format': backupFormat,
     'exportedAt': backup.exportedAt.toUtc().toIso8601String(),
     'subjects': [
-      for (final s in backup.subjects) {'id': s.id, 'name': s.name},
+      for (final s in backup.subjects)
+        {'id': s.id, 'name': s.name, 'parentId': s.parentId},
     ],
     'courses': [
       for (final c in backup.courses)
@@ -141,11 +143,19 @@ Backup decodeBackup(List<int> bytes) {
   // As in the migration of the database: the cards of an old file become new
   // cards, and keep their content, their history and their SM-2 values.
   final hasFsrs = format >= 2;
+  // The subjects of an older file have no parent: they are all at the root.
+  final hasFolders = format >= 3;
 
   final subjects = _readList(json, 'subjects', (s) {
     final name = s.text('name');
     if (name.trim().isEmpty) throw _damaged('empty subject name');
-    return SubjectRow(id: s.id('id'), name: name);
+    return SubjectRow(
+      id: s.id('id'),
+      name: name,
+      parentId: hasFolders && s.value<int?>('parentId') != null
+          ? s.id('parentId')
+          : null,
+    );
   });
   final courses = _readList(
     json,
@@ -203,11 +213,21 @@ Backup decodeBackup(List<int> bytes) {
     );
   });
 
-  _checkUnique('subject names', subjects.map((s) => s.name));
+  // As in SubjectRepository: only inside the same folder, without capitals.
+  _checkUnique(
+    'subject names',
+    subjects.map((s) => (s.parentId, s.name.toLowerCase())),
+  );
   final subjectIds = _checkUnique('subject ids', subjects.map((s) => s.id));
   final courseIds = _checkUnique('course ids', courses.map((c) => c.id));
   final cardIds = _checkUnique('card ids', cards.map((c) => c.id));
   _checkUnique('review ids', reviews.map((r) => r.id));
+  _checkParents(
+    'subjects',
+    subjects.map((s) => s.parentId).nonNulls,
+    subjectIds,
+  );
+  parentsFirst(subjects);
   _checkParents('courses', courses.map((c) => c.subjectId), subjectIds);
   _checkParents('cards', cards.map((c) => c.courseId), courseIds);
   _checkParents('reviews', reviews.map((r) => r.cardId), cardIds);
@@ -219,6 +239,28 @@ Backup decodeBackup(List<int> bytes) {
     cards: cards,
     reviews: reviews,
   );
+}
+
+/// Sorts [subjects] so that each folder comes after its parent: the database
+/// refuses a folder whose parent is not there yet.
+///
+/// Throws a BackupException if some of them are not linked to the root, for
+/// example two folders that contain each other.
+List<SubjectRow> parentsFirst(List<SubjectRow> subjects) {
+  final children = <int?, List<SubjectRow>>{};
+  for (final subject in subjects) {
+    children.putIfAbsent(subject.parentId, () => []).add(subject);
+  }
+  // Starts with the roots. The list grows during the loop: each folder adds
+  // its children at the end.
+  final sorted = [...?children[null]];
+  for (var i = 0; i < sorted.length; i++) {
+    sorted.addAll(children[sorted[i].id] ?? const []);
+  }
+  if (sorted.length != subjects.length) {
+    throw _damaged('subjects not linked to the root');
+  }
+  return sorted;
 }
 
 BackupException _damaged(String detail) =>

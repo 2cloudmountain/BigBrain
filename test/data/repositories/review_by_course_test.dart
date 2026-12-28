@@ -153,6 +153,56 @@ void main() {
     expect(emissions.last.newCardsIntroducedToday, 1);
   });
 
+  test('a folder: its cards and those of the folders inside it', () async {
+    final subjects = SubjectRepository(db);
+    final year = await subjects.addSubject('Année');
+    await subjects.moveSubject(algebra, parentId: year);
+    // Same title as a course of Algèbre.
+    final other = await courses.addCourse(
+      subjectId: year,
+      title: 'Anneaux',
+      content: '',
+    );
+    await addCard(rings, 'R new 3');
+    await addCard(other, 'O new');
+    await addCard(rings, 'R new 4');
+
+    Future<List<String>> dueIn(int id) async => [
+      for (final c in await cards.getDueCards(subjectId: id, before: end))
+        c.front,
+    ];
+    expect(await dueIn(year), ['R due', 'G due', 'R in its steps']);
+    expect(await dueIn(year), await dueIn(algebra));
+    expect(
+      [
+        for (final c in await cards.getNewCards(subjectId: year, limit: 5))
+          c.front,
+      ],
+      ['G new', 'R new 1', 'R new 2', 'R new 3', 'O new'],
+    );
+
+    final counts = await cards
+        .watchSubjectReviewCounts(
+          subjectId: year,
+          startOfToday: start,
+          endOfToday: end,
+        )
+        .first;
+    expect(counts.byCourse, {
+      groups: (due: 1, newCards: 1),
+      rings: (due: 2, newCards: 4),
+      other: (due: 0, newCards: 1),
+    });
+
+    // The two courses called "Anneaux" are not mixed.
+    final browsed = await cards.watchCardsOfSubject(year).first;
+    expect(browsed.map((c) => c.courseId), [
+      ...List.filled(6, rings),
+      other,
+      ...List.filled(4, groups),
+    ]);
+  });
+
   test('the limit applies to the whole session', () {
     const counts = SubjectReviewCounts(
       byCourse: {1: (due: 3, newCards: 15), 2: (due: 0, newCards: 15)},

@@ -35,7 +35,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,25 +44,31 @@ class AppDatabase extends _$AppDatabase {
     // Runs once on a phone whose database has an older version.
     // In a transaction: if the app is stopped in the middle, nothing is
     // changed and the migration starts again at the next opening.
-    onUpgrade: (m, from, to) => transaction(() async {
-      if (from < 2) {
-        await m.createTable(generations);
-        await m.createIndex(coursesSubjectId);
-        await m.createIndex(cardsCourseId);
-        await m.createIndex(reviewsCardId);
-        await m.createIndex(generationsSubjectId);
-        await m.createIndex(generationsCourseId);
-      } else if (from < 3) {
-        // "else": createTable above already creates the current columns.
-        await m.addColumn(generations, generations.calls);
-      }
-      if (from < 4) {
-        await m.createTable(settings);
-        await m.createTable(aiExpenses);
-        // Copies the calls still known. json_each gives one row per element
-        // of the list. Their exact date was not saved: the date of the
-        // generation is close enough.
-        await customStatement(r'''
+    onUpgrade: (m, from, to) async {
+      // Version 6 deletes the old subjects table: with the foreign keys on,
+      // SQLite would delete all the courses with it. They are normally still
+      // off here (see beforeOpen), but too much depends on it. To do before
+      // the transaction: inside, SQLite ignores this command.
+      await customStatement('PRAGMA foreign_keys = OFF');
+      await transaction(() async {
+        if (from < 2) {
+          await m.createTable(generations);
+          await m.createIndex(coursesSubjectId);
+          await m.createIndex(cardsCourseId);
+          await m.createIndex(reviewsCardId);
+          await m.createIndex(generationsSubjectId);
+          await m.createIndex(generationsCourseId);
+        } else if (from < 3) {
+          // "else": createTable above already creates the current columns.
+          await m.addColumn(generations, generations.calls);
+        }
+        if (from < 4) {
+          await m.createTable(settings);
+          await m.createTable(aiExpenses);
+          // Copies the calls still known. json_each gives one row per element
+          // of the list. Their exact date was not saved: the date of the
+          // generation is close enough.
+          await customStatement(r'''
           INSERT INTO ai_expenses (spent_at, model, input_tokens, output_tokens)
           SELECT g.created_at,
               json_extract(c.value, '$.model'),
@@ -71,23 +77,33 @@ class AppDatabase extends _$AppDatabase {
           FROM generations g, json_each(g.calls) c
           ORDER BY g.id, c.key
         ''');
-      }
-      if (from < 5) {
-        // FSRS replaces SM-2. Only new columns, whose default values make
-        // every card a new card: the user chose to start again from zero.
-        // Nothing is erased, not even the SM-2 progress.
-        await m.addColumn(cards, cards.phase);
-        await m.addColumn(cards, cards.step);
-        await m.addColumn(cards, cards.scheduledDays);
-        await m.addColumn(cards, cards.stability);
-        await m.addColumn(cards, cards.difficulty);
-        await m.addColumn(cards, cards.lastReviewedAt);
-        await m.addColumn(reviews, reviews.phaseBefore);
-      }
-      // Drift also writes the version, but after the transaction: stopped just
-      // between the two, the app would try to create the same table again.
-      await customStatement('PRAGMA user_version = $to');
-    }),
+        }
+        if (from < 5) {
+          // FSRS replaces SM-2. Only new columns, whose default values make
+          // every card a new card: the user chose to start again from zero.
+          // Nothing is erased, not even the SM-2 progress.
+          await m.addColumn(cards, cards.phase);
+          await m.addColumn(cards, cards.step);
+          await m.addColumn(cards, cards.scheduledDays);
+          await m.addColumn(cards, cards.stability);
+          await m.addColumn(cards, cards.difficulty);
+          await m.addColumn(cards, cards.lastReviewedAt);
+          await m.addColumn(reviews, reviews.phaseBefore);
+        }
+        if (from < 6) {
+          // The subjects become folders, all at the root (no parent). SQLite
+          // cannot remove the "unique" of the name: alterTable creates a new
+          // table, copies the rows with their ids, and replaces the old one.
+          await m.alterTable(
+            TableMigration(subjects, newColumns: [subjects.parentId]),
+          );
+          await m.createIndex(subjectsParentId);
+        }
+        // Drift also writes the version, but after the transaction: stopped just
+        // between the two, the app would try to create the same table again.
+        await customStatement('PRAGMA user_version = $to');
+      });
+    },
     // Runs at each opening. SQLite ignores foreign keys (and so the cascade
     // deletions) unless we switch them on for each connection.
     beforeOpen: (details) async {

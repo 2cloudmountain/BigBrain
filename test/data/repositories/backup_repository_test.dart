@@ -34,13 +34,15 @@ void main() {
   });
   tearDown(() => db.close());
 
-  /// Two subjects, a course, two cards (one with every field changed) and a
+  /// Three subjects (one inside another), a course, two cards (one with every field changed) and a
   /// review, with gaps in the ids.
   Future<void> fill() => db.batch((batch) {
     batch
       ..insertAll(db.subjects, const [
         SubjectRow(id: 3, name: 'Algèbre'),
         SubjectRow(id: 9, name: 'Vide'),
+        // Created before the folder that contains it, then moved into it.
+        SubjectRow(id: 2, name: 'Anneaux', parentId: 9),
       ])
       ..insert(
         db.courses,
@@ -303,6 +305,7 @@ void main() {
     final before = await contentOf(db);
     await chooseChanged((json) {
       json['format'] = 1;
+      _removeFolders(json);
       for (final card in json['cards'] as List) {
         for (final key in [
           'phase',
@@ -335,6 +338,8 @@ void main() {
           )
         else if (row is ReviewRow)
           row.copyWith(phaseBefore: const Value(null))
+        else if (row is SubjectRow)
+          row.copyWith(parentId: const Value(null))
         else
           row,
     ]);
@@ -344,8 +349,28 @@ void main() {
     expect(await cards.getDueCards(before: DateTime.utc(2100)), isEmpty);
   });
 
+  test('a file of format 2: the subjects are at the root, the cards keep their '
+      'progress', () async {
+    await fill();
+    final before = await contentOf(db);
+    await chooseChanged((json) {
+      json['format'] = 2;
+      _removeFolders(json);
+    });
+
+    await backups.restore((await backups.choose())!);
+
+    expect(await contentOf(db), [
+      for (final row in before)
+        if (row is SubjectRow)
+          row.copyWith(parentId: const Value(null))
+        else
+          row,
+    ]);
+  });
+
   test('made by a more recent version', () async {
-    await chooseChanged((json) => json['format'] = 3);
+    await chooseChanged((json) => json['format'] = 4);
     await expectLater(backups.choose(), throwsProblem(BackupProblem.tooRecent));
   });
 
@@ -375,7 +400,17 @@ void main() {
           j['courses'][0]['createdAt'] = '2026-12-25T10:00:00',
       'not a date': (j) => j['cards'][0]['dueAt'] = 'demain',
       'blank subject': (j) => j['subjects'][0]['name'] = ' ',
-      'same subject name': (j) => j['subjects'][1]['name'] = 'Algèbre',
+      'same subject name': (j) => j['subjects'][2]['name'] = 'Algèbre',
+      'same name in a folder, other capitals': (j) => (j['subjects'] as List)
+          .add({'id': 20, 'name': 'ANNEAUX', 'parentId': 9}),
+      'parent of the wrong type': (j) => j['subjects'][0]['parentId'] = '9',
+      'missing parent': (j) => j['subjects'][0]['parentId'] = 4,
+      'folder inside itself': (j) => j['subjects'][0]['parentId'] = 2,
+      'two folders inside each other': (j) {
+        final [first, second, ...] = j['subjects'] as List;
+        first['parentId'] = second['id'];
+        second['parentId'] = first['id'];
+      },
       'same id': (j) => j['cards'][1]['id'] = 7,
       'course without subject': (j) => j['courses'][0]['subjectId'] = 4,
       'card without course': (j) => j['cards'][0]['courseId'] = 6,
@@ -403,4 +438,12 @@ void main() {
       await expectLater(backups.choose(), throwsProblem(BackupProblem.damaged));
     });
   });
+}
+
+/// The subjects of a file made before format 3. The names must be different:
+/// they are all at the root.
+void _removeFolders(Json json) {
+  for (final subject in json['subjects'] as List) {
+    (subject as Json).remove('parentId');
+  }
 }

@@ -20,11 +20,25 @@ import '../../../domain/models/card_type.dart';
 // rows of one parent (e.g. the cards of a course) without reading the whole
 // table. SQLite does not create it by itself for a foreign key.
 
-/// One subject, e.g. "Analyse".
+/// One folder of the tree, e.g. "Semestre 1" or "Analyse". It holds courses
+/// and other folders. It is still called a subject in the code: before version
+/// 6 of the database, there was a single level.
 @DataClassName('SubjectRow')
+@TableIndex(name: 'subjects_parent_id', columns: {#parentId})
 class Subjects extends Table {
   IntColumn get id => integer().autoIncrement()();
-  TextColumn get name => text().unique()();
+
+  /// Two folders of the same parent cannot have the same name, but SQLite does
+  /// not check it: SubjectRepository does, because capitals are ignored.
+  TextColumn get name => text()();
+
+  /// The folder that contains this one; null at the root of the tree.
+  /// Cascade: deleting a folder deletes everything inside, at any depth.
+  IntColumn get parentId => integer().nullable().references(
+    Subjects,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
 }
 
 /// One course: the Markdown text written by the AI for one subject.

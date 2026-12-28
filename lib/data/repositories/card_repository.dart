@@ -11,6 +11,7 @@ import '../../domain/models/review_grade.dart';
 import '../../domain/models/review_state.dart';
 import '../../domain/text/french_order.dart';
 import '../services/database/app_database.dart';
+import '../services/database/subject_subtree.dart';
 
 /// Opaque snapshot of a deleted card and its review history.
 ///
@@ -38,17 +39,19 @@ class CardRepository {
     return query.watch().map((rows) => rows.map(_toCard).toList());
   }
 
-  /// Cards of all courses of one subject, sorted by course title then by
-  /// card id. Suspended cards are included (used by Browse mode).
+  /// Cards of all courses of one subject and of the folders inside it, sorted
+  /// by course title then by card id. Suspended cards are included (used by
+  /// Browse mode).
   Stream<List<Card>> watchCardsOfSubject(int subjectId) {
     final query = _db.select(_db.cards).join([_courseOfCard()])
-      ..addColumns([_db.courses.title])
-      ..where(_db.courses.subjectId.equals(subjectId));
+      ..addColumns([_db.courses.title, _db.courses.subjectId])
+      ..where(isInSubtree(_db, _db.courses.subjectId, subjectId));
     return query.watch().map((rows) {
       final entries = [
         for (final row in rows)
           (
             title: row.read(_db.courses.title)!,
+            subjectId: row.read(_db.courses.subjectId)!,
             card: _toCard(row.readTable(_db.cards)),
           ),
       ];
@@ -60,7 +63,10 @@ class CardRepository {
       final rankOf = {for (final (rank, title) in titles.indexed) title: rank};
       entries.sort((a, b) {
         final byTitle = rankOf[a.title]!.compareTo(rankOf[b.title]!);
-        return byTitle != 0 ? byTitle : a.card.id.compareTo(b.card.id);
+        if (byTitle != 0) return byTitle;
+        // Two folders can each have a "Chapitre 1": their cards stay apart.
+        final byFolder = a.subjectId.compareTo(b.subjectId);
+        return byFolder != 0 ? byFolder : a.card.id.compareTo(b.card.id);
       });
       return [for (final entry in entries) entry.card];
     });
@@ -107,8 +113,9 @@ class CardRepository {
   /// includes the cards still in their learning steps.
   ///
   /// When [subjectId] is provided, only cards belonging to courses of that
-  /// subject are returned. When [courseIds] is provided, only cards of those
-  /// courses are returned; ids of deleted courses are ignored.
+  /// subject, or of the folders inside it, are returned. When [courseIds] is
+  /// provided, only cards of those courses are returned; ids of deleted courses
+  /// are ignored.
   Future<List<Card>> getDueCards({
     int? subjectId,
     List<int>? courseIds,
@@ -226,9 +233,9 @@ class CardRepository {
         });
   }
 
-  /// Watches what each course of [subjectId] has to review today, with the
-  /// same conditions as [getDueCards], [getNewCards] and
-  /// [countNewCardsReviewedBetween].
+  /// Watches what each course of [subjectId] and of the folders inside it has
+  /// to review today, with the same conditions as [getDueCards], [getNewCards]
+  /// and [countNewCardsReviewedBetween].
   Stream<SubjectReviewCounts> watchSubjectReviewCounts({
     required int subjectId,
     required DateTime startOfToday,
@@ -245,7 +252,7 @@ class CardRepository {
     );
     final query = _db.selectOnly(_db.cards).join([_courseOfCard()])
       ..addColumns([courseId, due, newCards, introducedToday])
-      ..where(_db.courses.subjectId.equals(subjectId))
+      ..where(isInSubtree(_db, _db.courses.subjectId, subjectId))
       ..groupBy([courseId]);
     return query.watch().map(
       (rows) => SubjectReviewCounts(
@@ -397,7 +404,7 @@ class CardRepository {
   /// Filter of a review session. The query must be joined to the courses.
   Expression<bool> _isInReview(int? subjectId, List<int>? courseIds) {
     return Expression.and([
-      if (subjectId != null) _db.courses.subjectId.equals(subjectId),
+      if (subjectId != null) isInSubtree(_db, _db.courses.subjectId, subjectId),
       if (courseIds != null) _db.cards.courseId.isIn(courseIds),
     ], ifEmpty: const Constant(true));
   }

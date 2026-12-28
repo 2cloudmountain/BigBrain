@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
@@ -90,6 +91,80 @@ void main() {
     );
     await repository.deleteCourse(id);
     expect(await repository.watchCoursesOfSubject(algebra).first, isEmpty);
+  });
+
+  test('watchCoursesInSubtree: also the folders inside, at any depth, and '
+      'follows a moved folder', () async {
+    final subjects = SubjectRepository(db);
+    final chapter = await subjects.addSubject('Chapitre', parentId: algebra);
+    final part = await subjects.addSubject('Partie', parentId: chapter);
+    for (final (subjectId, title) in [
+      (algebra, 'C'),
+      (chapter, 'B'),
+      (part, 'A'),
+      (analysis, 'D'),
+    ]) {
+      await repository.addCourse(
+        subjectId: subjectId,
+        title: title,
+        content: '',
+      );
+    }
+    Stream<String> titlesIn(int id) => repository
+        .watchCoursesInSubtree(id)
+        .map((list) => list.map((c) => c.title).join());
+
+    expect(await titlesIn(algebra).first, 'ABC');
+    expect(await titlesIn(part).first, 'A');
+    expect(
+      (await repository.watchCoursesOfSubject(algebra).first),
+      hasLength(1),
+    );
+
+    // The courses do not change here, only the folders.
+    final check = expectLater(titlesIn(analysis), emitsInOrder(['D', 'ABD']));
+    await pumpEventQueue();
+    await subjects.moveSubject(chapter, parentId: analysis);
+    await check;
+  });
+
+  test('moveCourse: its generation follows, so deleting the old folder keeps '
+      'both', () async {
+    final id = await repository.addCourse(
+      subjectId: algebra,
+      title: 'Groupes',
+      content: 'x',
+    );
+    await db
+        .into(db.generations)
+        .insert(
+          GenerationsCompanion.insert(
+            subjectId: algebra,
+            files: const ['a.jpg'],
+            createdAt: DateTime.utc(2026, 12, 28),
+            courseId: Value(id),
+          ),
+        );
+
+    await repository.moveCourse(id, analysis);
+    await SubjectRepository(db).deleteSubject(algebra);
+
+    final course = await repository.getCourse(id);
+    expect((course.subjectId, course.content), (analysis, 'x'));
+    expect((await db.select(db.generations).getSingle()).subjectId, analysis);
+  });
+
+  test('findCoursesByTitle: only this folder, without capitals', () async {
+    Future<int> add(int subjectId, String title) =>
+        repository.addCourse(subjectId: subjectId, title: title, content: '');
+    final first = await add(algebra, 'Éléments');
+    await add(algebra, 'Éléments 2');
+    await add(analysis, 'Éléments');
+    final second = await add(algebra, 'éléments');
+
+    final found = await repository.findCoursesByTitle(algebra, 'ÉLÉMENTS');
+    expect(found.map((c) => c.id), [first, second]);
+    expect(await repository.findCoursesByTitle(analysis, 'x'), isEmpty);
   });
 
   test('watchAllCourses returns every course, sorted by title', () async {

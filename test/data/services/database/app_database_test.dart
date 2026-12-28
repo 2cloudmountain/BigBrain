@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:big_brain/domain/models/card_phase.dart';
@@ -105,9 +106,15 @@ void main() {
     expect(await db.select(db.reviews).get(), isEmpty);
   });
 
-  test('two subjects cannot have the same name', () async {
-    await addSubject('Analyse');
-    expect(addSubject('Analyse'), throwsA(isA<SqliteException>()));
+  test('a folder cannot be in a folder that does not exist', () async {
+    await expectLater(
+      db
+          .into(db.subjects)
+          .insert(
+            SubjectsCompanion.insert(name: 'A', parentId: const Value(999)),
+          ),
+      throwsA(isA<SqliteException>()),
+    );
   });
 
   test('a course cannot point to a subject that does not exist', () async {

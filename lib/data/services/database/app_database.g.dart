@@ -30,10 +30,23 @@ class $SubjectsTable extends Subjects
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _parentIdMeta = const VerificationMeta(
+    'parentId',
   );
   @override
-  List<GeneratedColumn> get $columns => [id, name];
+  late final GeneratedColumn<int> parentId = GeneratedColumn<int>(
+    'parent_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES subjects (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, parentId];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -57,6 +70,12 @@ class $SubjectsTable extends Subjects
     } else if (isInserting) {
       context.missing(_nameMeta);
     }
+    if (data.containsKey('parent_id')) {
+      context.handle(
+        _parentIdMeta,
+        parentId.isAcceptableOrUnknown(data['parent_id']!, _parentIdMeta),
+      );
+    }
     return context;
   }
 
@@ -74,6 +93,10 @@ class $SubjectsTable extends Subjects
         DriftSqlType.string,
         data['${effectivePrefix}name'],
       )!,
+      parentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}parent_id'],
+      ),
     );
   }
 
@@ -85,18 +108,34 @@ class $SubjectsTable extends Subjects
 
 class SubjectRow extends DataClass implements Insertable<SubjectRow> {
   final int id;
+
+  /// Two folders of the same parent cannot have the same name, but SQLite does
+  /// not check it: SubjectRepository does, because capitals are ignored.
   final String name;
-  const SubjectRow({required this.id, required this.name});
+
+  /// The folder that contains this one; null at the root of the tree.
+  /// Cascade: deleting a folder deletes everything inside, at any depth.
+  final int? parentId;
+  const SubjectRow({required this.id, required this.name, this.parentId});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['name'] = Variable<String>(name);
+    if (!nullToAbsent || parentId != null) {
+      map['parent_id'] = Variable<int>(parentId);
+    }
     return map;
   }
 
   SubjectsCompanion toCompanion(bool nullToAbsent) {
-    return SubjectsCompanion(id: Value(id), name: Value(name));
+    return SubjectsCompanion(
+      id: Value(id),
+      name: Value(name),
+      parentId: parentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentId),
+    );
   }
 
   factory SubjectRow.fromJson(
@@ -107,6 +146,7 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
     return SubjectRow(
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
+      parentId: serializer.fromJson<int?>(json['parentId']),
     );
   }
   @override
@@ -115,15 +155,24 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
+      'parentId': serializer.toJson<int?>(parentId),
     };
   }
 
-  SubjectRow copyWith({int? id, String? name}) =>
-      SubjectRow(id: id ?? this.id, name: name ?? this.name);
+  SubjectRow copyWith({
+    int? id,
+    String? name,
+    Value<int?> parentId = const Value.absent(),
+  }) => SubjectRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    parentId: parentId.present ? parentId.value : this.parentId,
+  );
   SubjectRow copyWithCompanion(SubjectsCompanion data) {
     return SubjectRow(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
+      parentId: data.parentId.present ? data.parentId.value : this.parentId,
     );
   }
 
@@ -131,42 +180,59 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
   String toString() {
     return (StringBuffer('SubjectRow(')
           ..write('id: $id, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('parentId: $parentId')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name);
+  int get hashCode => Object.hash(id, name, parentId);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is SubjectRow && other.id == this.id && other.name == this.name);
+      (other is SubjectRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.parentId == this.parentId);
 }
 
 class SubjectsCompanion extends UpdateCompanion<SubjectRow> {
   final Value<int> id;
   final Value<String> name;
+  final Value<int?> parentId;
   const SubjectsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
+    this.parentId = const Value.absent(),
   });
   SubjectsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
+    this.parentId = const Value.absent(),
   }) : name = Value(name);
   static Insertable<SubjectRow> custom({
     Expression<int>? id,
     Expression<String>? name,
+    Expression<int>? parentId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
+      if (parentId != null) 'parent_id': parentId,
     });
   }
 
-  SubjectsCompanion copyWith({Value<int>? id, Value<String>? name}) {
-    return SubjectsCompanion(id: id ?? this.id, name: name ?? this.name);
+  SubjectsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<int?>? parentId,
+  }) {
+    return SubjectsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      parentId: parentId ?? this.parentId,
+    );
   }
 
   @override
@@ -178,6 +244,9 @@ class SubjectsCompanion extends UpdateCompanion<SubjectRow> {
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
+    if (parentId.present) {
+      map['parent_id'] = Variable<int>(parentId.value);
+    }
     return map;
   }
 
@@ -185,7 +254,8 @@ class SubjectsCompanion extends UpdateCompanion<SubjectRow> {
   String toString() {
     return (StringBuffer('SubjectsCompanion(')
           ..write('id: $id, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('parentId: $parentId')
           ..write(')'))
         .toString();
   }
@@ -3433,6 +3503,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $GenerationsTable generations = $GenerationsTable(this);
   late final $AiExpensesTable aiExpenses = $AiExpensesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final Index subjectsParentId = Index(
+    'subjects_parent_id',
+    'CREATE INDEX subjects_parent_id ON subjects (parent_id)',
+  );
   late final Index coursesSubjectId = Index(
     'courses_subject_id',
     'CREATE INDEX courses_subject_id ON courses (subject_id)',
@@ -3465,6 +3539,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     generations,
     aiExpenses,
     settings,
+    subjectsParentId,
     coursesSubjectId,
     cardsCourseId,
     reviewsCardId,
@@ -3473,6 +3548,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'subjects',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('subjects', kind: UpdateKind.delete)],
+    ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'subjects',
@@ -3517,15 +3599,34 @@ abstract class _$AppDatabase extends GeneratedDatabase {
 typedef $$SubjectsTableCreateCompanionBuilder = SubjectsCompanion Function({
   Value<int> id,
   required String name,
+  Value<int?> parentId,
 });
 typedef $$SubjectsTableUpdateCompanionBuilder = SubjectsCompanion Function({
   Value<int> id,
   Value<String> name,
+  Value<int?> parentId,
 });
 
 final class $$SubjectsTableReferences
     extends BaseReferences<_$AppDatabase, $SubjectsTable, SubjectRow> {
   $$SubjectsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $SubjectsTable _parentIdTable(_$AppDatabase db) =>
+      db.subjects.createAlias('subjects__parent_id__subjects__id');
+
+  $$SubjectsTableProcessedTableManager? get parentId {
+    final $_column = $_itemColumn<int>('parent_id');
+    if ($_column == null) return null;
+    final manager = $$SubjectsTableTableManager(
+      $_db,
+      $_db.subjects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_parentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
 
   static MultiTypedResultKey<$CoursesTable, List<CourseRow>> _coursesRefsTable(
     _$AppDatabase db,
@@ -3583,6 +3684,29 @@ class $$SubjectsTableFilterComposer
     column: $table.name,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$SubjectsTableFilterComposer get parentId {
+    final $$SubjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<bool> coursesRefs(
     Expression<bool> Function($$CoursesTableFilterComposer f) f,
@@ -3653,6 +3777,29 @@ class $$SubjectsTableOrderingComposer
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$SubjectsTableOrderingComposer get parentId {
+    final $$SubjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SubjectsTableAnnotationComposer
@@ -3669,6 +3816,29 @@ class $$SubjectsTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  $$SubjectsTableAnnotationComposer get parentId {
+    final $$SubjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.parentId,
+      referencedTable: $db.subjects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.subjects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<T> coursesRefs<T extends Object>(
     Expression<T> Function($$CoursesTableAnnotationComposer a) f,
@@ -3734,7 +3904,11 @@ class $$SubjectsTableTableManager
           $$SubjectsTableUpdateCompanionBuilder,
           (SubjectRow, $$SubjectsTableReferences),
           SubjectRow,
-          PrefetchHooks Function({bool coursesRefs, bool generationsRefs})
+          PrefetchHooks Function({
+            bool parentId,
+            bool coursesRefs,
+            bool generationsRefs,
+          })
         > {
   $$SubjectsTableTableManager(_$AppDatabase db, $SubjectsTable table)
     : super(
@@ -3750,11 +3924,18 @@ class $$SubjectsTableTableManager
           updateCompanionCallback: ({
             Value<int> id = const Value.absent(),
             Value<String> name = const Value.absent(),
-          }) => SubjectsCompanion(id: id, name: name),
-          createCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            required String name,
-          }) => SubjectsCompanion.insert(id: id, name: name),
+            Value<int?> parentId = const Value.absent(),
+          }) => SubjectsCompanion(id: id, name: name, parentId: parentId),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                Value<int?> parentId = const Value.absent(),
+              }) => SubjectsCompanion.insert(
+                id: id,
+                name: name,
+                parentId: parentId,
+              ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
@@ -3764,14 +3945,47 @@ class $$SubjectsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({coursesRefs = false, generationsRefs = false}) {
+              ({
+                parentId = false,
+                coursesRefs = false,
+                generationsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (coursesRefs) db.courses,
                     if (generationsRefs) db.generations,
                   ],
-                  addJoins: null,
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (parentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.parentId,
+                            referencedTable: $$SubjectsTableReferences
+                                ._parentIdTable(db),
+                            referencedColumn: $$SubjectsTableReferences
+                                ._parentIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (coursesRefs)
@@ -3834,7 +4048,11 @@ typedef $$SubjectsTableProcessedTableManager =
       $$SubjectsTableUpdateCompanionBuilder,
       (SubjectRow, $$SubjectsTableReferences),
       SubjectRow,
-      PrefetchHooks Function({bool coursesRefs, bool generationsRefs})
+      PrefetchHooks Function({
+        bool parentId,
+        bool coursesRefs,
+        bool generationsRefs,
+      })
     >;
 typedef $$CoursesTableCreateCompanionBuilder = CoursesCompanion Function({
   Value<int> id,

@@ -95,7 +95,7 @@ class BackupRepository {
     // subject keeps its color.
     await _db.batch((batch) {
       batch
-        ..insertAll(_db.subjects, backup.subjects)
+        ..insertAll(_db.subjects, parentsFirst(backup.subjects))
         ..insertAll(_db.courses, backup.courses)
         ..insertAll(_db.cards, backup.cards)
         ..insertAll(_db.reviews, backup.reviews);

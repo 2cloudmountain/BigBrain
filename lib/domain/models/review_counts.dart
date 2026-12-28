@@ -3,7 +3,7 @@ import 'dart:math' as math;
 /// What one course has to review today, before the daily limit of new cards.
 typedef CourseReviewCounts = ({int due, int newCards});
 
-/// What each course of one subject has to review today.
+/// What each course of one subject, or of the folders inside it, has to review today.
 class SubjectReviewCounts {
   const SubjectReviewCounts({
     required this.byCourse,
