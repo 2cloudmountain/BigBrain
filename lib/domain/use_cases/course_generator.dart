@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../../data/repositories/generation_repository.dart';
+import '../../data/services/background/generation_background.dart';
 import '../generation/ai_answers.dart';
 import '../models/ai_call.dart';
 import '../models/ai_exception.dart';
@@ -19,6 +20,7 @@ class CourseGenerator {
     required this._ask,
     required this._loadPrompt,
     this._now = DateTime.now,
+    this._background = const NoGenerationBackground(),
   });
 
   final GenerationRepository _generations;
@@ -32,6 +34,12 @@ class CourseGenerator {
   /// The clock, replaced in the tests. Not a Stopwatch: on Android it stops
   /// while the phone sleeps, and a call can go on with the screen off.
   final DateTime Function() _now;
+
+  /// Keeps the app alive during the work, and shows the notifications.
+  final GenerationBackground _background;
+
+  /// The generations shown as in progress, with their current step.
+  final _steps = <int, GenerationStep>{};
 
   /// The generations at work, so that none runs twice at the same time.
   final _running = <int, Future<void>>{};
@@ -72,8 +80,24 @@ class CourseGenerator {
   /// Continues, one after the other, the generations cut by the closing of
   /// the app. To call once, at launch.
   Future<void> resumeInterrupted() async {
-    for (final id in await _generations.getInterruptedIds()) {
-      await run(id);
+    final ids = await _generations.getInterruptedIds();
+    try {
+      // All announced at once. Otherwise the phone could close the app between
+      // two of them, and it forbids starting again from the background.
+      for (final id in ids) {
+        final generation = await _generations.getGeneration(id);
+        if (generation != null) _steps[id] ??= generation.nextStep;
+      }
+      _showProgress();
+      for (final id in ids) {
+        await run(id);
+      }
+    } finally {
+      // Nothing to remove, unless an error stopped the loop.
+      for (final id in ids) {
+        if (!_running.containsKey(id)) _steps.remove(id);
+      }
+      _showProgress();
     }
   }
 
@@ -85,12 +109,34 @@ class CourseGenerator {
   });
 
   Future<void> _run(int id) async {
+    try {
+      await _doSteps(id);
+    } finally {
+      _steps.remove(id);
+      _showProgress();
+    }
+  }
+
+  Future<void> _doSteps(int id) async {
+    // False until something is done: a generation already finished must not be
+    // announced again.
+    var hasWorked = false;
     while (true) {
       // Read again at each turn: the database is the only truth.
       final generation = await _generations.getGeneration(id);
       // Deleted in the meantime, or stopped by an error.
-      if (generation == null || generation.error != null) return;
-      switch (generation.nextStep) {
+      if (generation == null) return;
+      if (generation.error != null) {
+        if (hasWorked) _tell(() => _background.showFailure(id));
+        return;
+      }
+      final step = generation.nextStep;
+      if (step != GenerationStep.done) {
+        hasWorked = true;
+        _steps[id] = step;
+        _showProgress();
+      }
+      switch (step) {
         case GenerationStep.course:
           await _call(generation, AiTask.course);
         case GenerationStep.review:
@@ -100,10 +146,25 @@ class CourseGenerator {
         case GenerationStep.save:
           await _save(generation);
         case GenerationStep.done:
+          if (hasWorked) {
+            _tell(
+              () => _background.showReady(
+                id,
+                title: courseTitle(_correctedCourse(generation)),
+              ),
+            );
+          }
           return;
       }
     }
   }
+
+  void _showProgress() => _tell(() => _background.showProgress({..._steps}));
+
+  /// Does not wait, and ignores the errors: the notifications must never
+  /// block or break a generation.
+  static void _tell(Future<void> Function() action) =>
+      unawaited(Future.sync(action).catchError((Object _) {}));
 
   /// Makes one AI call and saves its result, or the error.
   Future<void> _call(Generation generation, AiTask task) async {

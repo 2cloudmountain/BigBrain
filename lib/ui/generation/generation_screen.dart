@@ -372,8 +372,8 @@ class _GenerationScreenState extends State<GenerationScreen> {
                   _buildReadingBlock(
                     verticalPadding: AppSizes.spaceL,
                     child: Text(
-                      'Cela prend quelques minutes. Vous pouvez quitter cet '
-                      'écran, mais gardez l’app ouverte. Si elle se ferme, le '
+                      'Cela prend quelques minutes. Vous pouvez quitter l’app '
+                      'ou verrouiller le téléphone. Si l’app est fermée, le '
                       'travail reprendra à la prochaine ouverture.',
                       style: AppText.body.copyWith(color: colors.inkSoft),
                     ),

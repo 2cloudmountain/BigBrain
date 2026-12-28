@@ -21,6 +21,8 @@ import 'data/sample_data_seeder.dart';
 import 'data/services/ai/ai_settings_storage.dart';
 import 'data/services/ai/claude_api_service.dart';
 import 'data/services/ai/fake_ai_service.dart';
+import 'data/services/background/android_generation_background.dart';
+import 'data/services/background/generation_background.dart';
 import 'data/services/backup/backup_files.dart';
 import 'data/services/database/app_database.dart';
 import 'data/services/files/generation_files.dart';
@@ -28,6 +30,9 @@ import 'data/services/files/page_picker.dart';
 import 'domain/scheduling/fsrs_scheduler.dart';
 import 'domain/scheduling/scheduler.dart';
 import 'domain/use_cases/course_generator.dart';
+import 'routing/notification_taps.dart';
+import 'routing/router.dart';
+import 'ui/generation/generation_step_label.dart';
 
 /// Entry point: Dart always starts with the main function.
 ///
@@ -67,10 +72,14 @@ Future<void> main() async {
     courses: courses,
     cards: cards,
   );
+  final background = AndroidGenerationBackground(
+    stepLabel: generationStepLabel,
+  );
   final generator = CourseGenerator(
     generations: generations,
     ask: ai.ask,
     loadPrompt: rootBundle.loadString,
+    background: background,
   );
 
   // kDebugMode is true only when the app is started from the computer
@@ -118,6 +127,7 @@ Future<void> main() async {
         Provider<GenerationRepository>.value(value: generations),
         Provider<SettingsRepository>.value(value: SettingsRepository(database)),
         Provider<CourseGenerator>.value(value: generator),
+        Provider<GenerationBackground>.value(value: background),
         Provider<PageRepository>.value(
           value: const PageRepository(PagePicker()),
         ),
@@ -131,5 +141,15 @@ Future<void> main() async {
       ],
       child: const BigBrainApp(),
     ),
+  );
+
+  // After the first frame: before, there is no screen to put another one on.
+  await WidgetsBinding.instance.endOfFrame;
+  background.taps.listen(
+    NotificationTaps(
+      router: router,
+      generations: generations,
+      courses: courses,
+    ).open,
   );
 }

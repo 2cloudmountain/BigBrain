@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/subject_repository.dart';
+import '../../data/services/background/generation_background.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/use_cases/course_generator.dart';
 import '../../routing/router.dart';
@@ -18,6 +19,7 @@ import '../core/design/status_line.dart';
 import '../core/snack_bars.dart';
 import '../subjects/subject_name_dialog.dart';
 import 'new_course_view_model.dart';
+import 'notification_question.dart';
 
 /// Choice of the subject and of the pages, then sending to the AI.
 ///
@@ -79,6 +81,9 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
     final (:id, :error) = await _viewModel.send();
     if (error != null) showMessage(messenger, error);
     if (id == null || !mounted) return;
+    // The generation is already running: the answer changes nothing for it.
+    await askForNotifications(context, context.read<GenerationBackground>());
+    if (!mounted) return;
     // Replaces this screen: "back" must not return to pages already sent.
     context.pushReplacement(Routes.generation(id));
   }
