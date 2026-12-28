@@ -83,6 +83,22 @@ void main() {
     },
   );
 
+  test('findCoursesByTitle: capitals and the way an accent is stored do not '
+      'matter', () async {
+    Future<int> add(int subjectId, String title) =>
+        repository.addCourse(subjectId: subjectId, title: title, content: '');
+    final typed = await add(algebra, 'Théorème de Bézout');
+    final imported = await add(algebra, 'The\u0301ore\u0300me de Be\u0301zout');
+    await add(algebra, 'Theoreme de Bezout');
+    await add(analysis, 'Théorème de Bézout');
+
+    final found = await repository.findCoursesByTitle(
+      algebra,
+      'THÉORÈME DE BÉZOUT',
+    );
+    expect(found.map((c) => c.id), [typed, imported]);
+  });
+
   test('deleteCourse removes the course', () async {
     final id = await repository.addCourse(
       subjectId: algebra,

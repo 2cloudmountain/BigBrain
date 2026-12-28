@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/models/subject.dart';
 import '../../domain/models/subject_contents.dart';
 import '../../domain/models/subject_tree.dart';
+import '../../domain/text/name_key.dart';
 import '../services/database/app_database.dart';
 import '../services/database/subject_subtree.dart';
 
@@ -111,7 +112,8 @@ class SubjectRepository {
       });
 
   /// Returns the id of the subject called [name] inside [parentId] (null: at
-  /// the root), and creates it if there is none. Capitals are ignored.
+  /// the root), and creates it if there is none. Names are compared with
+  /// [nameKey].
   Future<int> findOrAddSubject(String name, {int? parentId}) =>
       _db.transaction(() async {
         final existing = _childNamed(await _getTree(), name, parentId);
@@ -128,6 +130,9 @@ class SubjectRepository {
   Future<void> renameSubject(int id, String newName) =>
       _db.transaction(() async {
         final subject = await getSubject(id);
+        // Nothing to change. Without this, one of two folders already called
+        // the same (see _childNamed) would be refused its own name.
+        if (newName == subject.name) return;
         _checkNameIsFree(
           await _getTree(),
           newName,
@@ -148,6 +153,7 @@ class SubjectRepository {
   Future<void> moveSubject(int id, {required int? parentId}) =>
       _db.transaction(() async {
         final subject = await getSubject(id);
+        if (parentId == subject.parentId) return; // As in renameSubject.
         final tree = await _getTree();
         if (parentId != null && tree.isInside(parentId, id)) {
           throw const SubjectMovedIntoItselfException();
@@ -179,19 +185,23 @@ class SubjectRepository {
 
   /// The subject called [name] inside [parentId], or null.
   ///
-  /// Capitals are ignored: "analyse" is refused if "Analyse" exists. The
-  /// comparison is done in Dart, because SQLite's lower() only knows the
-  /// letters without accents ("È" would stay "È").
+  /// "analyse" is refused if "Analyse" exists: see [nameKey]. The comparison is
+  /// done in Dart, because SQLite's lower() only knows the letters without
+  /// accents ("È" would stay "È").
+  ///
+  /// An older version of the app could make two folders whose names only differ
+  /// by the way an accent is stored. The one written exactly like [name] is
+  /// then returned, else the first in the French order.
   static Subject? _childNamed(
     SubjectTree tree,
     String name,
     int? parentId, {
     int? exceptId,
   }) {
-    final lowerName = name.toLowerCase();
-    return tree
+    final key = nameKey(name);
+    final same = tree
         .childrenOf(parentId)
-        .where((s) => s.id != exceptId && s.name.toLowerCase() == lowerName)
-        .firstOrNull;
+        .where((s) => s.id != exceptId && nameKey(s.name) == key);
+    return same.where((s) => s.name == name).firstOrNull ?? same.firstOrNull;
   }
 }
