@@ -77,11 +77,7 @@ class GenerationRepository {
           _db.courses,
         )..where((c) => c.id.equals(courseId))).getSingleOrNull();
         if (course == null) return null;
-        final unfinished =
-            await (_unfinished()
-                  ..where((g) => g.cardsForCourseId.equals(courseId))
-                  ..limit(1))
-                .getSingleOrNull();
+        final unfinished = await _unfinishedCards(courseId);
         if (unfinished != null) return (id: unfinished.id, isNew: false);
         final card =
             await (_db.select(_db.cards)
@@ -101,6 +97,17 @@ class GenerationRepository {
             );
         return (id: id, isNew: true);
       });
+
+  /// The generation, not finished, that makes the cards of the course
+  /// [courseId]; null if there is none.
+  Future<int?> findUnfinishedCards(int courseId) async =>
+      (await _unfinishedCards(courseId))?.id;
+
+  Future<GenerationRow?> _unfinishedCards(int courseId) =>
+      (_unfinished()
+            ..where((g) => g.cardsForCourseId.equals(courseId))
+            ..limit(1))
+          .getSingleOrNull();
 
   /// The present text of the course that waits for its cards.
   Future<Course> getCourseForCards(Generation generation) =>

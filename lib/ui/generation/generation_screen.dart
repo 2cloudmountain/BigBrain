@@ -81,13 +81,20 @@ class _GenerationScreenState extends State<GenerationScreen> {
 
   Future<void> _giveUp() async {
     final messenger = ScaffoldMessenger.of(context);
+    final cardsOnly = _viewModel.generation?.isCardsOnly ?? false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text('Abandonner ce cours ?'),
-        content: const Text(
-          'Les pages envoyées et le travail déjà fait par l’IA seront perdus.',
+        title: Text(
+          cardsOnly ? 'Abandonner ces fiches ?' : 'Abandonner ce cours ?',
+        ),
+        content: Text(
+          cardsOnly
+              ? 'Le cours est gardé. Un appel déjà envoyé à l’IA est quand même '
+                    'payé.'
+              : 'Les pages envoyées et le travail déjà fait par l’IA seront '
+                    'perdus.',
         ),
         actions: [
           TextButton(
@@ -131,6 +138,14 @@ class _GenerationScreenState extends State<GenerationScreen> {
     if (!await LeaveGuard.confirmLeavingAll() || !mounted) return;
     // go: "back" then returns to the courses of the subject.
     context.go(Routes.courseReader(course.subjectId, course.id));
+  }
+
+  Future<void> _openCards() async {
+    final course = _viewModel.course;
+    if (course == null) return;
+    // As in _openCourse.
+    if (!await LeaveGuard.confirmLeavingAll() || !mounted) return;
+    context.go(Routes.courseCards(course.subjectId, course.id));
   }
 
   void _syncTitleController(Course? course) {
@@ -253,19 +268,25 @@ class _GenerationScreenState extends State<GenerationScreen> {
 
   Widget _buildHeader(Generation generation, {required bool isWideColumn}) {
     return ColoredHeader(
-      title: 'Préparation du cours',
+      title: generation.isCardsOnly
+          ? 'Création des fiches'
+          : 'Préparation du cours',
       flatColor: ArtPanel.flatColorFor(generation.subjectId),
       artIndex: generation.subjectId,
       isWideColumn: isWideColumn,
-      actions: [if (generation.courseId == null) _buildGiveUpButton()],
+      actions: [
+        if (generation.courseId == null) _buildGiveUpButton(generation),
+      ],
     );
   }
 
-  Widget _buildGiveUpButton() {
+  Widget _buildGiveUpButton(Generation generation) {
     return FlatIconButton(
       onPressed: _giveUp,
       icon: Icons.delete_outline,
-      tooltip: 'Abandonner ce cours',
+      tooltip: generation.isCardsOnly
+          ? 'Abandonner ces fiches'
+          : 'Abandonner ce cours',
     );
   }
 
@@ -276,6 +297,14 @@ class _GenerationScreenState extends State<GenerationScreen> {
         trailing: const Icon(Icons.refresh),
         isBottomOfScreen: true,
         onPressed: _retry,
+      );
+    }
+    if (course != null && generation.isCardsOnly) {
+      return PrimaryActionBlock(
+        label: 'Voir les fiches',
+        trailing: const Icon(Icons.style_outlined),
+        isBottomOfScreen: true,
+        onPressed: _openCards,
       );
     }
     if (course != null) {
@@ -306,8 +335,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
     final stepsSection = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final step in GenerationStep.values)
-          if (step != GenerationStep.done) _buildStep(step),
+        for (final step in _viewModel.steps) _buildStep(step),
         if (total != null)
           DecoratedBox(
             decoration: BoxDecoration(
@@ -356,7 +384,10 @@ class _GenerationScreenState extends State<GenerationScreen> {
                     child: _buildReadingBlock(
                       verticalPadding: AppSizes.spaceL,
                       child: Text(
-                        aiErrorMessage(error),
+                        aiErrorMessage(
+                          error,
+                          cardsOnly: generation.isCardsOnly,
+                        ),
                         style: AppText.body.copyWith(color: colors.error),
                       ),
                     ),
@@ -374,7 +405,12 @@ class _GenerationScreenState extends State<GenerationScreen> {
                     ),
                     child: _buildReadingBlock(
                       verticalPadding: AppSizes.spaceL,
-                      child: _buildFinishedSection(context),
+                      child: generation.isCardsOnly
+                          ? Text(
+                              _summary(),
+                              style: AppText.body.copyWith(color: colors.ink),
+                            )
+                          : _buildFinishedSection(context),
                     ),
                   ),
                   stepsSection,

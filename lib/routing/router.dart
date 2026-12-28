@@ -10,6 +10,7 @@ import '../ui/course_reader/course_reader_screen.dart';
 import '../ui/courses/courses_screen.dart';
 import '../ui/generation/generation_screen.dart';
 import '../ui/new_course/new_course_screen.dart';
+import '../ui/note_import/note_import_screen.dart';
 import '../ui/review/course_selection_screen.dart';
 import '../ui/review/review_session_screen.dart';
 import '../ui/settings/settings_screen.dart';
@@ -22,9 +23,14 @@ abstract final class Routes {
   static const settings = '/settings';
   static const newCourse = '/new-course';
   static const review = '/review';
+  static const importNotes = '/import-notes';
 
   /// New course with a folder already chosen, e.g. /new-course?subject=3.
   static String newCourseIn(int subjectId) => '$newCourse?subject=$subjectId';
+
+  /// Import of notes into a folder, e.g. /import-notes?subject=3.
+  static String importNotesIn(int subjectId) =>
+      '$importNotes?subject=$subjectId';
 
   /// Progress of one generation, e.g. /generations/3.
   static String generation(int id) => '/generations/$id';
@@ -190,6 +196,12 @@ final GoRouter router = GoRouter(
     GoRoute(
       path: Routes.newCourse,
       builder: (context, state) => NewCourseScreen(
+        subjectId: int.tryParse(state.uri.queryParameters['subject'] ?? ''),
+      ),
+    ),
+    GoRoute(
+      path: Routes.importNotes,
+      builder: (context, state) => NoteImportScreen(
         subjectId: int.tryParse(state.uri.queryParameters['subject'] ?? ''),
       ),
     ),

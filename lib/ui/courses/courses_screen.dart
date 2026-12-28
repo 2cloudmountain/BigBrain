@@ -19,13 +19,14 @@ import '../core/design/poster_message.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/snack_bars.dart';
+import '../generation/create_cards.dart';
 import '../subjects/subject_name_dialog.dart';
 import '../subjects/subject_options_menu.dart';
 import '../subjects/subject_picker_screen.dart';
 import 'courses_view_model.dart';
 
 /// Choices of the menu of a course.
-enum _CourseAction { review, rename, move, delete }
+enum _CourseAction { review, createCards, rename, move, delete }
 
 /// One folder: the folders inside it, then its courses. The path at the top
 /// leads to the folders that contain it, and "back" to its parent.
@@ -165,6 +166,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
             actions: _viewModel,
             tooltip: 'Options du dossier',
             iconColor: AppColors.onFlat,
+            canImport: true,
             onDeleted: () {
               if (mounted) _openFolder(subject.parentId);
             },
@@ -294,6 +296,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
           case _CourseAction.review:
             // push: closing the session returns to this list.
             context.push(Routes.reviewCourses(widget.subjectId, [course.id]));
+          case _CourseAction.createCards:
+            createCards(context, courseId: course.id, title: course.title);
           case _CourseAction.rename:
             _renameCourse(course);
           case _CourseAction.move:
@@ -302,11 +306,25 @@ class _CoursesScreenState extends State<CoursesScreen> {
             _deleteCourse(course);
         }
       },
-      itemBuilder: (context) => const [
-        PopupMenuItem(value: _CourseAction.review, child: Text('Réviser')),
-        PopupMenuItem(value: _CourseAction.rename, child: Text('Renommer')),
-        PopupMenuItem(value: _CourseAction.move, child: Text('Déplacer')),
-        PopupMenuItem(value: _CourseAction.delete, child: Text('Supprimer')),
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: _CourseAction.review,
+          child: Text('Réviser'),
+        ),
+        if (_viewModel.hasNoCards(course))
+          const PopupMenuItem(
+            value: _CourseAction.createCards,
+            child: Text('Créer les fiches'),
+          ),
+        const PopupMenuItem(
+          value: _CourseAction.rename,
+          child: Text('Renommer'),
+        ),
+        const PopupMenuItem(value: _CourseAction.move, child: Text('Déplacer')),
+        const PopupMenuItem(
+          value: _CourseAction.delete,
+          child: Text('Supprimer'),
+        ),
       ],
     );
   }

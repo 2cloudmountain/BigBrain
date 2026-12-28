@@ -14,6 +14,8 @@ import 'data/repositories/backup_repository.dart';
 import 'data/repositories/card_repository.dart';
 import 'data/repositories/course_repository.dart';
 import 'data/repositories/generation_repository.dart';
+import 'data/repositories/import_lock.dart';
+import 'data/repositories/note_import_repository.dart';
 import 'data/repositories/page_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/repositories/subject_repository.dart';
@@ -27,6 +29,7 @@ import 'data/services/backup/backup_files.dart';
 import 'data/services/database/app_database.dart';
 import 'data/services/files/generation_files.dart';
 import 'data/services/files/page_picker.dart';
+import 'data/services/notes/note_picker.dart';
 import 'domain/scheduling/fsrs_scheduler.dart';
 import 'domain/scheduling/scheduler.dart';
 import 'domain/use_cases/course_generator.dart';
@@ -79,6 +82,7 @@ Future<void> main() async {
     courses: courses,
     cards: cards,
   );
+  final importLock = ImportLock();
   final background = AndroidGenerationBackground(
     stepLabel: generationStepLabel,
   );
@@ -142,7 +146,11 @@ Future<void> main() async {
           value: BackupRepository(
             database,
             const BackupFiles(getTemporaryDirectory),
+            lock: importLock,
           ),
+        ),
+        Provider<NoteImportRepository>.value(
+          value: NoteImportRepository(database, const NotePicker(), importLock),
         ),
         Provider<Scheduler>.value(value: const FsrsScheduler()),
       ],

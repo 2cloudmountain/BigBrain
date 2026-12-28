@@ -60,6 +60,49 @@ void main() {
     await db.close();
   });
 
+  test(
+    'from version 6: the generations are kept, and can make cards',
+    () async {
+      final schema = await verifier.schemaAt(6);
+      schema.rawDatabase.execute('''
+      INSERT INTO subjects (id, name) VALUES (1, 'Analyse');
+      INSERT INTO courses (id, subject_id, title, content, created_at)
+        VALUES (2, 1, 'Suites', '# Suites', '2026-12-28T09:30:00.000Z');
+      INSERT INTO generations (id, subject_id, files, created_at, draft,
+          course_id)
+        VALUES (5, 1, '["a.jpg"]', '2026-12-28T09:30:00.000Z', '# Suites', 2),
+          (6, 1, '["b.jpg"]', '2026-12-28T10:30:00.000Z', NULL, NULL);
+    ''');
+      List<Map<String, Object?>> rows() => [
+        for (final row in schema.rawDatabase.select(
+          'SELECT * FROM generations ORDER BY id',
+        ))
+          {...row},
+      ];
+      final before = rows();
+      final db = AppDatabase(schema.newConnection());
+      await verifier.migrateAndValidate(db, 7);
+      expect(rows(), [
+        for (final row in before) {...row, 'cards_for_course_id': null},
+      ]);
+
+      await db
+          .into(db.generations)
+          .insert(
+            GenerationsCompanion.insert(
+              subjectId: 1,
+              files: const [],
+              createdAt: DateTime.utc(2026, 12, 28),
+              cardsForCourseId: const Value(2),
+            ),
+          );
+      // Deleting the course deletes the work that was made for it.
+      await (db.delete(db.courses)..where((c) => c.id.equals(2))).go();
+      expect((await db.select(db.generations).getSingle()).id, 6);
+      await db.close();
+    },
+  );
+
   test('from version 1: the data is kept', () async {
     final schema = await verifier.schemaAt(1);
     schema.rawDatabase.execute('''
@@ -215,6 +258,9 @@ void main() {
 
       for (final subject in before['subjects']!) {
         subject['parent_id'] = null;
+      }
+      for (final generation in before['generations']!) {
+        generation['cards_for_course_id'] = null;
       }
       expect(content(), before);
       expect(raw.select('PRAGMA foreign_key_check'), isEmpty);

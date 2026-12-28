@@ -9,7 +9,7 @@ import 'subject_actions.dart';
 import 'subject_name_dialog.dart';
 import 'subject_picker_screen.dart';
 
-enum _SubjectAction { review, rename, move, delete }
+enum _SubjectAction { review, importNotes, rename, move, delete }
 
 /// Menu of a folder: on its band or its row, and in the header of its screen.
 class SubjectOptionsMenu extends StatelessWidget {
@@ -20,6 +20,7 @@ class SubjectOptionsMenu extends StatelessWidget {
     this.tooltip = 'Options',
     this.iconColor,
     this.onDeleted,
+    this.canImport = false,
   });
 
   final Subject subject;
@@ -32,6 +33,9 @@ class SubjectOptionsMenu extends StatelessWidget {
   /// Called once the folder is deleted.
   final VoidCallback? onDeleted;
 
+  /// True for the menu of the open folder: notes are imported into it.
+  final bool canImport;
+
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton<_SubjectAction>(
@@ -42,6 +46,8 @@ class SubjectOptionsMenu extends StatelessWidget {
           case _SubjectAction.review:
             // push: closing the session returns here.
             context.push(Routes.reviewSubject(subject.id));
+          case _SubjectAction.importNotes:
+            context.push(Routes.importNotesIn(subject.id));
           case _SubjectAction.rename:
             _rename(context);
           case _SubjectAction.move:
@@ -50,11 +56,28 @@ class SubjectOptionsMenu extends StatelessWidget {
             _delete(context);
         }
       },
-      itemBuilder: (context) => const [
-        PopupMenuItem(value: _SubjectAction.review, child: Text('Réviser')),
-        PopupMenuItem(value: _SubjectAction.rename, child: Text('Renommer')),
-        PopupMenuItem(value: _SubjectAction.move, child: Text('Déplacer')),
-        PopupMenuItem(value: _SubjectAction.delete, child: Text('Supprimer')),
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: _SubjectAction.review,
+          child: Text('Réviser'),
+        ),
+        if (canImport)
+          const PopupMenuItem(
+            value: _SubjectAction.importNotes,
+            child: Text('Importer des notes'),
+          ),
+        const PopupMenuItem(
+          value: _SubjectAction.rename,
+          child: Text('Renommer'),
+        ),
+        const PopupMenuItem(
+          value: _SubjectAction.move,
+          child: Text('Déplacer'),
+        ),
+        const PopupMenuItem(
+          value: _SubjectAction.delete,
+          child: Text('Supprimer'),
+        ),
       ],
     );
   }

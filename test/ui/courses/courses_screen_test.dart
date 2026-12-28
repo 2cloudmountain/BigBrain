@@ -237,5 +237,8 @@ class _FakeCourseRepository implements CourseRepository {
   Stream<List<CourseSummary>> watchCoursesOfSubject(int subjectId) => _stream;
 
   @override
+  Stream<Set<int>> watchCoursesWithCards(int subjectId) => const Stream.empty();
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

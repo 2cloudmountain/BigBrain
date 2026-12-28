@@ -73,7 +73,9 @@ class _UnfinishedGenerationsState extends State<UnfinishedGenerations> {
         .where((subject) => subject.id == generation.subjectId)
         .firstOrNull;
     return StatusLine(
-      label: hasError ? 'Cours à reprendre' : 'Cours en préparation',
+      label:
+          '${generation.isCardsOnly ? 'Fiches' : 'Cours'} '
+          '${hasError ? 'à reprendre' : 'en préparation'}',
       subtitle: [
         ?subject?.name,
         hasError

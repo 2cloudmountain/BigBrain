@@ -59,7 +59,14 @@ class BackupViewModel extends ChangeNotifier {
     try {
       await action();
       return null;
-    } on CourseInPreparationException {
+    } on ImportInProgressException {
+      return 'Des notes sont en cours d’import. Terminez ou annulez cet '
+          'import, puis recommencez.';
+    } on CourseInPreparationException catch (error) {
+      if (error.cardsOnly) {
+        return 'Des fiches sont en préparation. Attendez la fin ou '
+            'abandonnez-les, puis recommencez.';
+      }
       return 'Un cours est en préparation. Attendez la fin ou abandonnez-le, '
           'puis recommencez.';
     } on BackupException catch (error) {

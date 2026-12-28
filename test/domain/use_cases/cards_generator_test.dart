@@ -1,0 +1,172 @@
+import 'dart:async';
+
+import 'package:big_brain/domain/generation/ai_answers.dart';
+import 'package:big_brain/domain/models/ai_call.dart';
+import 'package:big_brain/domain/models/ai_exception.dart';
+import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/data/repositories/backup_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/test_app.dart';
+import '../../helpers/test_files.dart';
+
+/// The cards of a course that already exists.
+void main() {
+  late TestApp app;
+  late int subject;
+  late int course;
+  late List<AiRequest> requests;
+
+  /// Done during the call to the AI. Can throw.
+  late FutureOr<void> Function() duringCall;
+
+  setUp(() async {
+    requests = [];
+    duringCall = () {};
+    app = TestApp(
+      ask: (request) async {
+        requests.add(request);
+        await duringCall();
+        final answer = await exampleAi.ask(request);
+        return AiResponse(
+          text: answer.text,
+          model: 'test',
+          inputTokens: 100,
+          outputTokens: 10,
+        );
+      },
+    );
+    subject = await app.subjects.addSubject('Analyse');
+    course = await app.addCourse(subject, 'Suites');
+  });
+  tearDown(() => app.db.close());
+
+  Future<int> cardCount() async =>
+      (await app.db.select(app.db.cards).get()).length;
+  Future<int> expenseCount() async =>
+      (await app.db.select(app.db.aiExpenses).get()).length;
+
+  test('one call, the cards go to the course, its text stays', () async {
+    final before = await app.courses.getCourse(course);
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+
+    expect(requests.single.task, AiTask.cards);
+    expect(requests.single.text, 'Texte de Suites');
+    final after = await app.courses.getCourse(course);
+    expect((after.title, after.content), (before.title, before.content));
+    expect(await app.db.select(app.db.courses).get(), hasLength(1));
+    final expected = readCards(
+      (await app.generations.getGeneration(id))!.cardsJson!,
+    ).cards.length;
+    expect(await cardCount(), expected);
+    expect(await expenseCount(), 1);
+    expect(app.background.log, [
+      'progress {$id: cards}',
+      'progress {$id: save}',
+      'cards ready $id Suites',
+      'progress {}',
+    ]);
+    // Finished: there are cards now, so there is nothing to do any more.
+    expect(await app.generator.startCards(course), isNull);
+    expect(requests, hasLength(1));
+  });
+
+  test('a double tap pays once', () async {
+    final ids = await Future.wait([
+      app.generator.startCards(course),
+      app.generator.startCards(course),
+    ]);
+    expect(ids.toSet(), hasLength(1));
+    await app.generator.run(ids.first!);
+    expect(requests, hasLength(1));
+    expect(await expenseCount(), 1);
+  });
+
+  test('closed after the answer: not asked for again', () async {
+    final row = (await app.generations.addCardsGeneration(course))!;
+    final generation = (await app.generations.getGeneration(row.id))!;
+    await app.generations.saveAnswer(
+      generation,
+      (await exampleAi.ask(
+        const AiRequest(task: AiTask.cards, instructions: ''),
+      )).text,
+      const AiCall(
+        task: AiTask.cards,
+        model: 'test',
+        inputTokens: 1,
+        outputTokens: 1,
+        duration: Duration.zero,
+      ),
+    );
+    await app.generator.resumeInterrupted();
+    expect(requests, isEmpty);
+    expect(await cardCount(), greaterThan(0));
+    // A second launch adds nothing.
+    final count = await cardCount();
+    await app.generator.resumeInterrupted();
+    expect(await cardCount(), count);
+  });
+
+  test('after an error, a new try reads the present text', () async {
+    duringCall = () => throw const AiException(AiErrorKind.network);
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+    expect(app.background.log, contains('cards failure $id'));
+    // Not a second generation: the one that failed is shown.
+    expect(await app.generator.startCards(course), id);
+    expect(requests, hasLength(1));
+
+    duringCall = () {};
+    await app.db.customStatement("UPDATE courses SET content = 'Corrigé'");
+    await app.generator.retry(id);
+    expect(requests.last.text, 'Corrigé');
+    expect(await cardCount(), greaterThan(0));
+  });
+
+  test('text changed during the call: the cards are kept', () async {
+    duringCall = () => app.courses.renameCourse(course, 'Les suites');
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+    expect(await cardCount(), greaterThan(0));
+    expect(app.background.log, contains('cards ready $id Les suites'));
+  });
+
+  test('course moved, then its old folder deleted: the cards follow', () async {
+    final other = await app.subjects.addSubject('Archives');
+    duringCall = () async {
+      await app.courses.moveCourse(course, other);
+      await app.subjects.deleteSubject(subject);
+    };
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+    final cards = await app.db.select(app.db.cards).get();
+    expect(cards.map((card) => card.courseId).toSet(), {course});
+  });
+
+  test('course deleted during the call: only the expense stays', () async {
+    duringCall = () => app.courses.deleteCourse(course);
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+    expect(await cardCount(), 0);
+    expect(await app.db.select(app.db.generations).get(), isEmpty);
+    expect(await expenseCount(), 1);
+    expect(app.background.log.where((l) => l.startsWith('cards')), isEmpty);
+    expect(await app.generator.startCards(course), isNull);
+  });
+
+  test('no backup is imported meanwhile', () async {
+    final backups = BackupRepository(app.db, app.backupFiles);
+    await app.generations.addCardsGeneration(course);
+    await expectLater(
+      backups.choose(),
+      throwsA(
+        isA<CourseInPreparationException>().having(
+          (e) => e.cardsOnly,
+          'cardsOnly',
+          isTrue,
+        ),
+      ),
+    );
+  });
+}

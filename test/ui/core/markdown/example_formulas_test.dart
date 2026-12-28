@@ -45,7 +45,10 @@ List<String> unreadable(List<String> formulas) {
 }
 
 void main() {
-  for (final path in ['assets/examples/course.md', 'assets/examples/latex.md']) {
+  for (final path in [
+    'assets/examples/course.md',
+    'assets/examples/latex.md',
+  ]) {
     test('every formula of $path can be read', () {
       final formulas = formulasOf(File(path).readAsStringSync());
 

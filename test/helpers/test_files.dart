@@ -6,6 +6,7 @@ import 'package:big_brain/data/services/ai/fake_ai_service.dart';
 import 'package:big_brain/data/services/backup/backup_files.dart';
 import 'package:big_brain/data/services/files/generation_files.dart';
 import 'package:big_brain/data/services/files/page_picker.dart';
+import 'package:big_brain/data/services/notes/note_picker.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
@@ -61,6 +62,50 @@ class FakePagePicker implements PagePicker {
   @override
   Future<XFile?> choosePdf() async => pdf;
 }
+
+/// Plays the role of the pickers for the notes. [files] and [folder] are what
+/// the user chooses; null: they give up.
+class FakeNotePicker implements NotePicker {
+  List<NoteFile> files = [];
+  NoteFolder? folder;
+  int cancels = 0;
+
+  @override
+  Future<List<NoteFile>> chooseFiles() async => files;
+
+  @override
+  Future<NoteFolder?> chooseFolder() async => folder;
+
+  @override
+  Future<void> cancel() async => cancels++;
+}
+
+/// A file at [path], e.g. "Analyse/Suites.md".
+NoteFile testNote(String path, String text) {
+  final parts = path.split('/');
+  final bytes = utf8.encode(text);
+  return NoteFile(
+    name: parts.removeLast(),
+    folders: parts,
+    size: bytes.length,
+    read: () async => bytes,
+  );
+}
+
+NoteFolder testNoteFolder(
+  String name,
+  Map<String, String> notes, {
+  List<String> unreadable = const [],
+}) => NoteFolder(
+  name: name,
+  list: () async => (
+    files: [
+      for (final MapEntry(key: path, value: text) in notes.entries)
+        testNote(path, text),
+    ],
+    unreadable: unreadable,
+  ),
+);
 
 /// Keeps the last shared and saved backups, and gives [toChoose] to the import.
 class FakeBackupFiles implements BackupFiles {

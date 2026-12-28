@@ -28,6 +28,16 @@ class CoursesViewModel extends ChangeNotifier with SubjectActions {
           _coursesError = null;
           notifyListeners();
         }, onError: (Object error) => _onError(() => _coursesError = error));
+    _cardsSubscription = _courseRepository
+        .watchCoursesWithCards(subjectId)
+        .listen(
+          (ids) {
+            _withCards = ids;
+            notifyListeners();
+          },
+          // Only a choice of a menu depends on it: the screen still works.
+          onError: (Object error) => debugPrint('CoursesViewModel: $error'),
+        );
     _treeSubscription = subjectRepository.watchTree().listen((tree) {
       _tree = tree;
       _treeError = null;
@@ -43,11 +53,13 @@ class CoursesViewModel extends ChangeNotifier with SubjectActions {
 
   /// The links to the Streams. Kept so that dispose can cancel them.
   late final StreamSubscription<List<CourseSummary>> _coursesSubscription;
+  late final StreamSubscription<Set<int>> _cardsSubscription;
   late final StreamSubscription<SubjectTree> _treeSubscription;
 
   // The state. Private: only this class can change it. Null until the first
   // answer has arrived.
   List<CourseSummary>? _courses;
+  Set<int>? _withCards;
   SubjectTree? _tree;
 
   // One error per Stream: an answer only clears its own error.
@@ -56,6 +68,10 @@ class CoursesViewModel extends ChangeNotifier with SubjectActions {
 
   /// The courses directly in the folder, sorted by title.
   List<CourseSummary> get courses => _courses ?? const [];
+
+  /// True if [course] certainly has no card: some can be created.
+  bool hasNoCards(CourseSummary course) =>
+      !(_withCards?.contains(course.id) ?? true);
 
   /// The folders directly in the folder, sorted by name.
   List<Subject> get children => _tree?.childrenOf(subjectId) ?? const [];
@@ -131,6 +147,7 @@ class CoursesViewModel extends ChangeNotifier with SubjectActions {
   @override
   void dispose() {
     _coursesSubscription.cancel();
+    _cardsSubscription.cancel();
     _treeSubscription.cancel();
     super.dispose();
   }

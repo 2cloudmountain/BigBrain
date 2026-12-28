@@ -116,7 +116,7 @@ Lecture des tables :
 - Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas. Seule exception : la frise du mot géant, qui a la hauteur des lettres.
 - Il peut être recadré (`BoxFit.cover`), jamais déformé.
 - Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
-- **Sans dossier** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de tous les dossiers, 1 ; préparation d'un cours tant que son dossier n'est pas connu, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans dossier connu, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session et des écrans vides, 2-3.
+- **Sans dossier** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de tous les dossiers, 1 ; préparation d'un cours tant que son dossier n'est pas connu, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans dossier connu, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session, de fin d'import et des écrans vides, 2-3 ; import de notes, 0.
 - **Écran ouvert depuis un dossier** : son tableau et son aplat viennent de l'identifiant de dossier que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
 - **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
 
@@ -131,12 +131,12 @@ Lecture des tables :
 
 Au défilement, le mot géant laisse place à une barre de 64 (`CollapsedBar`) : titre entier en `bar`, puis les actions, l'action principale devenant un carré `action` de 64. Le bloc d'action du bas disparaît alors : jamais deux actions noires. La barre n'apparaît que lorsque le mot géant est **entièrement** sorti de l'écran ; si la liste est trop courte pour ça, ou si la fenêtre fait moins de 420 de haut, il n'y a pas de barre. Son apparition ne décale jamais le contenu et ne clignote pas.
 
-Une action secondaire (« Nouveau dossier ») se place en haut à droite, au-dessus du mot géant, puis dans la barre. Un onglet vide garde son mot géant : seul le texte du vide remplace la liste.
+Une action secondaire (« Nouveau dossier ») se place en haut à droite, au-dessus du mot géant, puis dans la barre. Deux au plus : « Importer des notes », puis « Nouveau dossier ». Un onglet vide garde son mot géant : seul le texte du vide remplace la liste.
 
 ### B. Écran ouvert (dossier, parcours des fiches, préparation)
 **En-tête coloré**, puis zone `paper` jusqu'en bas. L'en-tête a l'aplat du dossier. Ligne du haut, 48 : retour à gauche, chemin s'il y en a un, actions à droite. Dessous, le titre `poster` à gauche, sur deux lignes au maximum, calé en bas ; à droite, le tableau, collé au bord droit et au bord bas, sur 35 à 50 % de la largeur. Hauteur totale : 176 environ, 200 avec un titre sur deux lignes. Le titre ne passe jamais sur le tableau.
 
-**Écran d'un dossier** : le chemin en haut, les dossiers qu'il contient (lignes de dossier), puis ses cours (lignes de lecture). Le même ordre, les sous-dossiers d'abord, vaut pour le parcours des fiches et le choix des cours à réviser. « Nouveau dossier » et le menu du dossier ouvert sont en haut à droite ; une nouvelle action sur le dossier s'ajoute dans ce menu. Action principale : « Nouveau cours », en bas. Le retour mène au dossier parent.
+**Écran d'un dossier** : le chemin en haut, les dossiers qu'il contient (lignes de dossier), puis ses cours (lignes de lecture). Le même ordre, les sous-dossiers d'abord, vaut pour le parcours des fiches et le choix des cours à réviser. « Nouveau dossier » et le menu du dossier ouvert sont en haut à droite ; une nouvelle action sur le dossier s'ajoute dans ce menu (« Importer des notes »), pour laisser sa place au chemin. Action principale : « Nouveau cours », en bas. Le retour mène au dossier parent.
 
 ### C. Formulaire ou tâche (créer, envoyer)
 En-tête de B. Dessous, zone `paper` d'un seul tenant, découpée par des filets, dans l'ordre où on remplit. Les choix de même niveau forment une **rangée de blocs collés**, bord à bord. L'action principale est un bloc `action` pleine largeur, collé en bas de l'écran.
@@ -198,6 +198,8 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 **Boîte de dialogue** : fond `paper`, angles droits, marge 24, titre en 26 graisse 500. Bouton de confirmation : rectangle `action`. Annuler : texte seul. Une suppression n'est pas rouge : c'est le titre qui prévient.
 
 **Boîte de choix** : boîte de dialogue où l'on choisit une action parmi deux ou trois. Titre, puis une ligne de lecture par choix (icône, nom, explication), collées aux bords et séparées par un filet, puis Annuler en texte seul en bas à droite. Marge de 20 pour aligner le titre sur les lignes. Toucher une ligne suffit : pas de bouton de confirmation.
+
+**Boîte de liste** : boîte de dialogue qui montre une longue liste de noms, ouverte par une ligne de lecture qui en donne le nombre. Titre, noms en `small`, puis Fermer en texte seul en bas à droite. Tout défile ensemble (`NameListDialog`).
 
 **Message temporaire** : rectangle `action` pleine largeur, texte `onAction` 16, action en `strong` et en `coral` (en mode sombre : `onAction`, graisse 600), au-dessus des blocs du bas.
 

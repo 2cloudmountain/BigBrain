@@ -15,9 +15,7 @@ Future<void> showMarkdown(WidgetTester tester, String data) {
   addTearDown(tester.view.reset);
   return tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(child: MathMarkdown(data)),
-      ),
+      home: Scaffold(body: SingleChildScrollView(child: MathMarkdown(data))),
     ),
   );
 }
@@ -80,7 +78,10 @@ void main() {
   testWidgets('an image is never loaded: only its text is shown', (
     WidgetTester tester,
   ) async {
-    await showMarkdown(tester, '![Schéma du cercle](https://example.com/a.png)');
+    await showMarkdown(
+      tester,
+      '![Schéma du cercle](https://example.com/a.png)',
+    );
 
     expect(find.byType(Image), findsNothing);
     expect(find.text('[Image : Schéma du cercle]'), findsOneWidget);

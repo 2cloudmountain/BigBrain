@@ -16,6 +16,7 @@ import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/flash_card.dart';
 import '../core/snack_bars.dart';
+import '../generation/create_cards.dart';
 import 'browse_view_model.dart';
 
 /// Browse screen: lets the user swipe through the cards of a subject or a
@@ -174,7 +175,14 @@ class _BrowseScreenState extends State<BrowseScreen> {
     final onShuffle = cards.isEmpty ? null : _toggleShuffle;
 
     if (!_viewModel.isLoading && (_viewModel.hasError || cards.isEmpty)) {
+      final courseId = widget.courseId;
+      final courseTitle = _viewModel.title;
       return Scaffold(
+        // Without a title, the course is not read yet, or was deleted.
+        bottomNavigationBar:
+            _viewModel.hasError || courseId == null || courseTitle == null
+            ? null
+            : CreateCardsBlock(courseId: courseId, title: courseTitle),
         body: PosterMessage(
           shrinksInLowWindow: true,
           message: _viewModel.hasError

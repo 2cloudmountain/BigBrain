@@ -56,7 +56,7 @@ class GenerationViewModel extends ChangeNotifier {
   /// null if it was deleted (or could not be read: see [hasError]).
   Generation? get generation => _generation;
 
-  /// The course created, null until the end.
+  /// The course created, or that received the cards. null until the end.
   Course? get course => _course;
 
   /// Corrections of the AI whose place in the course was not certain.
@@ -66,6 +66,16 @@ class GenerationViewModel extends ChangeNotifier {
 
   /// Cards of the AI that were unusable.
   int get ignoredCards => _ignoredCards;
+
+  /// The steps to show, without the ones that this generation does not have.
+  List<GenerationStep> get steps => [
+    if (!_generation!.isCardsOnly) ...[
+      GenerationStep.course,
+      GenerationStep.review,
+    ],
+    GenerationStep.cards,
+    GenerationStep.save,
+  ];
 
   StepStatus statusOf(GenerationStep step) {
     final generation = _generation!;
@@ -98,10 +108,12 @@ class GenerationViewModel extends ChangeNotifier {
     try {
       final course = await _courses.getCourse(courseId);
       if (_isDisposed) return;
-      _ignoredFixes = applyFixes(
-        generation.draft!,
-        generation.reviewJson!,
-      ).ignored;
+      if (!generation.isCardsOnly) {
+        _ignoredFixes = applyFixes(
+          generation.draft!,
+          generation.reviewJson!,
+        ).ignored;
+      }
       final cards = readCards(generation.cardsJson!);
       _cardCount = cards.cards.length;
       _ignoredCards = cards.ignored;
@@ -142,7 +154,9 @@ class GenerationViewModel extends ChangeNotifier {
       return null;
     } catch (error) {
       debugPrint('GenerationViewModel.giveUp: $error');
-      return 'Impossible d’abandonner ce cours.';
+      return _generation?.isCardsOnly ?? false
+          ? 'Impossible d’abandonner ces fiches.'
+          : 'Impossible d’abandonner ce cours.';
     }
   }
 

@@ -1,7 +1,19 @@
 import '../../domain/models/ai_exception.dart';
 
-/// The text to show to the user when a call to the AI failed.
-String aiErrorMessage(AiException error) => switch (error.kind) {
+/// The text to show to the user when a call to the AI failed. [cardsOnly]: it
+/// was making the cards of an existing course, so no page was sent.
+String aiErrorMessage(
+  AiException error, {
+  bool cardsOnly = false,
+}) => switch (error.kind) {
+  AiErrorKind.tooLarge when cardsOnly =>
+    'Cours trop long pour l’IA. Importez-le en plusieurs parties.',
+  AiErrorKind.truncated when cardsOnly =>
+    'Réponse trop longue, donc coupée. Importez ce cours en plusieurs '
+        'parties.',
+  AiErrorKind.notSaved when cardsOnly =>
+    'Les fiches n’ont pas pu être enregistrées sur le téléphone. '
+        'Vérifiez l’espace libre, puis réessayez.',
   AiErrorKind.missingKey =>
     'Aucune clé API. Ajoutez-en une dans l’onglet Réglages.',
   AiErrorKind.invalidKey => 'Clé refusée : elle est fausse ou a été supprimée.',

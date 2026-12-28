@@ -63,7 +63,8 @@ class SubjectRepository {
                   WHERE courses.subject_id IN inside) AS cards,
                 (SELECT COUNT(*) FROM generations
                   WHERE subject_id IN inside
-                  AND course_id IS NULL) AS unfinished_courses
+                  AND course_id IS NULL
+                  AND cards_for_course_id IS NULL) AS unfinished_courses
             FROM subjects WHERE id = ?1
           ''',
           variables: [Variable.withInt(id)],

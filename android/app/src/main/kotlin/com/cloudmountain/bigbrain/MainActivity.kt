@@ -19,6 +19,7 @@ import io.flutter.plugin.common.MethodChannel
  */
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
+    private var noteFolders: NoteFolderReader? = null
 
     /** The last tapped notification, until Dart takes it. */
     private var pendingTap: Map<String, Any>? = null
@@ -57,12 +58,23 @@ class MainActivity : FlutterActivity() {
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).apply {
             setMethodCallHandler(::onCall)
         }
+        noteFolders = NoteFolderReader(this, flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    @Deprecated("Deprecated by Android, but the only way with this kind of activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (noteFolders?.onActivityResult(requestCode, resultCode, data) == true) return
+        // The plugins also wait for their answers.
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     /** The Dart side ends here, and the generations with it. */
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         channel?.setMethodCallHandler(null)
         channel = null
+        noteFolders?.close()
+        noteFolders = null
         permissionResult = null
         // Unless another MainActivity has already taken over.
         if (active === this) {

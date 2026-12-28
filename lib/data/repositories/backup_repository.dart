@@ -3,13 +3,18 @@ import 'package:drift/drift.dart' show TableInfo;
 import '../services/backup/backup_codec.dart';
 import '../services/backup/backup_files.dart';
 import '../services/database/app_database.dart';
+import 'import_lock.dart';
 
+export 'import_lock.dart' show ImportInProgressException;
 export '../services/backup/backup_codec.dart'
     show Backup, BackupException, BackupProblem;
 
-/// Thrown when a course is being prepared: importing would destroy it.
+/// Thrown when a course, or the cards of a course ([cardsOnly]), are being
+/// prepared: importing would destroy them.
 class CourseInPreparationException implements Exception {
-  const CourseInPreparationException();
+  const CourseInPreparationException({this.cardsOnly = false});
+
+  final bool cardsOnly;
 }
 
 /// Where the user wants to put a backup.
@@ -17,11 +22,19 @@ enum BackupDestination { phone, otherApp }
 
 /// Copies all the user's data to a file, and puts it back.
 class BackupRepository {
-  BackupRepository(this._db, this._files, {this._now = DateTime.now});
+  BackupRepository(
+    this._db,
+    this._files, {
+    ImportLock? lock,
+    this._now = DateTime.now,
+  }) : _lock = lock ?? ImportLock();
 
   final AppDatabase _db;
   final BackupFiles _files;
   final DateTime Function() _now;
+
+  /// Shared with NoteImportRepository.
+  final ImportLock _lock;
 
   /// Far more than years of courses. Beyond, it is another kind of file, which
   /// could fill the memory of the phone.
@@ -76,8 +89,18 @@ class BackupRepository {
   /// Replaces all the data of the app by [backup].
   ///
   /// In one transaction: if anything fails, everything stays as it was.
-  /// Throws a CourseInPreparationException.
-  Future<void> restore(Backup backup) => _db.transaction(() async {
+  /// Throws a CourseInPreparationException, or an ImportInProgressException if
+  /// notes are being imported.
+  Future<void> restore(Backup backup) async {
+    _lock.take(backup);
+    try {
+      await _replaceAll(backup);
+    } finally {
+      _lock.release(backup);
+    }
+  }
+
+  Future<void> _replaceAll(Backup backup) => _db.transaction(() async {
     // Checked again: one may have been started since the choice of the file.
     await _checkNothingInPreparation();
     // Deleting the subjects would be enough (cascade), but Drift only updates
@@ -108,6 +131,9 @@ class BackupRepository {
               ..where((g) => g.courseId.isNull())
               ..limit(1))
             .get();
-    if (unfinished.isNotEmpty) throw const CourseInPreparationException();
+    if (unfinished.isEmpty) return;
+    throw CourseInPreparationException(
+      cardsOnly: unfinished.single.cardsForCourseId != null,
+    );
   }
 }

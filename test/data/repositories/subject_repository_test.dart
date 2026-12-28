@@ -271,9 +271,21 @@ void main() {
       await addCourse(chapter, 3);
       await addCourse(chapter, 0);
 
+      final finished = await addCourse(chapter, 0);
+      // The cards of an existing course: this one is already counted.
+      await db
+          .into(db.generations)
+          .insert(
+            GenerationsCompanion.insert(
+              subjectId: chapter,
+              files: const [],
+              createdAt: DateTime.utc(2026, 12, 28),
+              cardsForCourseId: Value(finished),
+            ),
+          );
+
       // Two courses not finished, one of them stopped by an error, and one
       // finished: it already counts as a course.
-      final finished = await addCourse(chapter, 0);
       for (final (courseId, error) in [
         (null, null),
         (null, AiErrorKind.network),

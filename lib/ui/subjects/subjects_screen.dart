@@ -114,11 +114,12 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       leftPart: 'Dos',
       rightPart: 'siers',
       artIndices: _tabArtIndices,
-      topAction: _buildAddSubjectButton(),
+      topAction: _buildTopActions(),
       bottomActionLabel: 'Nouveau cours',
       bottomActionIcon: Icons.add,
       onBottomAction: _openNewCourse,
       collapsedActions: [
+        _buildImportButton(),
         _buildAddSubjectButton(),
         const SizedBox(width: AppSizes.spaceS),
         CompactActionSquare(
@@ -166,7 +167,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
                           padding: const EdgeInsets.only(
                             right: AppSizes.spaceS,
                           ),
-                          child: _buildAddSubjectButton(),
+                          child: _buildTopActions(),
                         ),
                       ),
                     ),
@@ -369,7 +370,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
         Positioned(
           top: AppSizes.spaceNone,
           right: AppSizes.spaceS,
-          child: _buildAddSubjectButton(),
+          child: _buildTopActions(),
         ),
       ],
     );
@@ -408,6 +409,20 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The two secondary actions, side by side.
+  Widget _buildTopActions() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [_buildImportButton(), _buildAddSubjectButton()],
+  );
+
+  Widget _buildImportButton() {
+    return IconButton(
+      onPressed: () => context.push(Routes.importNotes),
+      icon: const Icon(Icons.file_download_outlined),
+      tooltip: 'Importer des notes',
     );
   }
 
