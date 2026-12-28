@@ -110,6 +110,31 @@ void main() {
       expect(answer(fresh, [good]).dueAt.isUtc, isTrue);
     });
 
+    test(
+      'an hour skipped by the clocks does not add a review day',
+      () {
+        // Answered at 3:30 in the night of the 9th to the 10th of March.
+        final night = DateTime(2026, 3, 10, 3, 30);
+        for (var days = 1; days <= 40; days++) {
+          final next = exact.schedule(
+            known(days, last: night.toUtc()),
+            hard,
+            night,
+            cardId: 1,
+          );
+          expect(
+            ReviewDay.of(night).daysUntil(ReviewDay.of(next.dueAt)),
+            next.intervalDays,
+            reason: '$next',
+          );
+        }
+      },
+      // Run it with TZ=Europe/Athens to check this case.
+      skip: DateTime(2026, 3, 29, 3, 30).hour == 3
+          ? 'The clocks of this time zone never skip 3:30.'
+          : false,
+    );
+
     test('days are review days, not blocks of 24 hours', () {
       ReviewState reviewedAt(DateTime last, DateTime now) =>
           exact.schedule(known(10, last: last.toUtc()), good, now, cardId: 1);
