@@ -17,6 +17,8 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/fake_generation_background.dart';
+
 Future<String> readAsset(String path) => File(path).readAsString();
 
 void main() {
@@ -28,6 +30,7 @@ void main() {
   late AppDatabase db;
   late GenerationRepository generations;
   late CourseGenerator generator;
+  late FakeGenerationBackground background;
   late int subjectId;
 
   /// The requests received by the AI since the beginning of the test.
@@ -51,7 +54,9 @@ void main() {
       cards: CardRepository(db),
     );
     const fake = FakeAiService(loadAsset: readAsset, delay: Duration.zero);
+    background = FakeGenerationBackground();
     generator = CourseGenerator(
+      background: background,
       generations: generations,
       loadPrompt: readAsset,
       now: () => clock,
@@ -349,5 +354,114 @@ void main() {
     await generator.run(id);
     await steps;
     await unfinished;
+  });
+
+  group('background', () {
+    test('each step is shown, then the course is announced', () async {
+      final id = await add();
+      await generator.run(id);
+      final title = (await CourseRepository(
+        db,
+      ).getCourse((await read(id)).courseId!)).title;
+      expect(background.log, [
+        'progress {$id: course}',
+        'progress {$id: review}',
+        'progress {$id: cards}',
+        'progress {$id: save}',
+        'ready $id $title',
+        'progress {}',
+      ]);
+
+      // Already done: nothing is announced twice.
+      background.log.clear();
+      await generator.run(id);
+      expect(background.log, ['progress {}']);
+    });
+
+    test('an error is announced, then a new attempt', () async {
+      answer = (_) => throw const AiException(AiErrorKind.network);
+      final id = await add();
+      await generator.run(id);
+      expect(background.log, [
+        'progress {$id: course}',
+        'failure $id',
+        'progress {}',
+      ]);
+
+      background.log.clear();
+      answer = (_) => null;
+      await generator.retry(id);
+      expect(background.log.first, 'progress {$id: course}');
+      expect(background.log, contains(startsWith('ready $id ')));
+      expect(background.log.last, 'progress {}');
+    });
+
+    test('two generations: stops only after the last one', () async {
+      final [first, second] = [await add(), await add()];
+      final wait = Completer<void>();
+      answer = (_) async {
+        // The first call belongs to the first generation: it stays blocked.
+        if (requests.length == 1) await wait.future;
+        return null;
+      };
+      final firstRun = generator.run(first);
+      while (requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      await generator.run(second);
+      expect(
+        background.log,
+        contains('progress {$first: course, $second: cards}'),
+      );
+      expect(background.log.last, 'progress {$first: course}');
+      wait.complete();
+      await firstRun;
+      expect(
+        background.log.where((line) => line == 'progress {}'),
+        hasLength(1),
+      );
+      expect(background.log.last, 'progress {}');
+    });
+
+    test('resuming never stops between two generations', () async {
+      final [first, second] = [await add(), await add()];
+      await generator.resumeInterrupted();
+      expect(
+        background.log.first,
+        'progress {$first: course, $second: course}',
+      );
+      expect(
+        background.log.indexOf('progress {}'),
+        greaterThan(
+          background.log.indexWhere((l) => l.startsWith('ready $second')),
+        ),
+      );
+      expect(tasks(), [...AiTask.values, ...AiTask.values]);
+    });
+
+    test('deleted during a call: stops without a notification', () async {
+      answer = (_) async {
+        await SubjectRepository(db).deleteSubject(subjectId);
+        return null;
+      };
+      final id = await add();
+      await generator.run(id);
+      expect(background.log, ['progress {$id: course}', 'progress {}']);
+    });
+
+    test('a broken or silent phone does not change the generation', () async {
+      background.isBroken = true;
+      final id = await add();
+      await generator.run(id);
+      await expectDone(id);
+      expect(tasks(), AiTask.values);
+
+      background
+        ..isBroken = false
+        ..isStuck = true;
+      final other = await add();
+      await generator.run(other);
+      expect((await read(other)).nextStep, GenerationStep.done);
+    });
   });
 }

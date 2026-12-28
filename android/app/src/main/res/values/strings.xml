@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Names of the two kinds of notifications, shown in the settings of
+         Android. The texts of the notifications themselves come from Dart. -->
+    <string name="channel_progress">Préparation des cours</string>
+    <string name="channel_outcome">Cours prêts ou interrompus</string>
+</resources>

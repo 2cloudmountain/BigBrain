@@ -7,6 +7,7 @@ import 'package:big_brain/data/repositories/generation_repository.dart';
 import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/background/generation_background.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
@@ -21,6 +22,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'fake_generation_background.dart';
 import 'test_ai.dart';
 import 'test_files.dart';
 
@@ -45,6 +47,7 @@ class TestApp {
       generations: generations,
       ask: ask ?? exampleAi.ask,
       loadPrompt: readAsset,
+      background: background,
     );
   }
 
@@ -63,6 +66,7 @@ class TestApp {
   final AiRepository ai;
   late final GenerationRepository generations;
   late final CourseGenerator generator;
+  final background = FakeGenerationBackground();
   final files = MemoryFiles();
   final picker = FakePagePicker();
   final backupFiles = FakeBackupFiles();
@@ -101,6 +105,7 @@ class TestApp {
           Provider<GenerationRepository>.value(value: generations),
           Provider<SettingsRepository>.value(value: settings),
           Provider<CourseGenerator>.value(value: generator),
+          Provider<GenerationBackground>.value(value: background),
           Provider<PageRepository>.value(
             // Shrinking needs a real thread: tested apart.
             value: PageRepository(picker, shrink: (bytes) async => bytes),
@@ -142,6 +147,7 @@ List<Provider> generationProviders(AppDatabase db) {
         loadPrompt: readAsset,
       ),
     ),
+    Provider<GenerationBackground>.value(value: FakeGenerationBackground()),
     Provider<PageRepository>.value(value: PageRepository(FakePagePicker())),
     Provider<BackupRepository>.value(
       value: BackupRepository(db, FakeBackupFiles()),

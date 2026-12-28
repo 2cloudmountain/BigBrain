@@ -8,6 +8,7 @@ import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/generation_repository.dart';
 import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
+import 'package:big_brain/data/services/background/generation_background.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
@@ -250,6 +251,7 @@ void main() {
           Provider<AiRepository>.value(value: app.ai),
           Provider<GenerationRepository>.value(value: app.generations),
           Provider<CourseGenerator>.value(value: app.generator),
+          Provider<GenerationBackground>.value(value: app.background),
           Provider<PageRepository>.value(
             value: PageRepository(
               app.picker,
@@ -384,6 +386,49 @@ void main() {
       expect(find.text('Quitter sans envoyer ?'), findsOneWidget);
       await tester.tap(find.text('Rester'));
       await tester.pumpAndSettle();
+      await app.close(tester);
+    });
+  }
+
+  /// Sends one photo, up to the question about the notifications.
+  Future<void> sendOnePhoto(WidgetTester tester, TestApp app) async {
+    app.picker.photos = [testPhoto(1)];
+    await openNewCourse(tester, app);
+    await tester.tap(find.text('Galerie'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Envoyer'));
+    // Not pumpAndSettle: the ring of the button turns behind the dialog.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  for (final (button, requests) in [('Continuer', 1), ('Plus tard', 0)]) {
+    testWidgets('notifications explained once, answer: $button', (
+      tester,
+    ) async {
+      final app = TestApp();
+      app.background.mustAskPermission = true;
+      await app.subjects.addSubject('Algèbre');
+      await sendOnePhoto(tester, app);
+
+      expect(find.text('Suivre la préparation'), findsOneWidget);
+      // The generation did not wait for the answer.
+      expect(app.background.log, isNotEmpty);
+      expect(app.background.permissionRequests, 0);
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      expect(app.background.permissionRequests, requests);
+      expect(find.textContaining('fiches créées'), findsOneWidget);
+
+      // The second course: no question.
+      router.go(Routes.courses);
+      await tester.pumpAndSettle();
+      await sendOnePhoto(tester, app);
+      expect(find.text('Suivre la préparation'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(app.background.permissionRequests, requests);
+      expect(await app.db.select(app.db.courses).get(), hasLength(2));
       await app.close(tester);
     });
   }

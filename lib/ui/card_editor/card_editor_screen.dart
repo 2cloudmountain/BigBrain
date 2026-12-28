@@ -16,6 +16,7 @@ import '../core/design/message_top_bar.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/select_row.dart';
 import '../core/design/status_line.dart';
+import '../core/leave_guard.dart';
 import '../core/markdown/math_markdown.dart';
 import '../core/snack_bars.dart';
 import 'card_editor_view_model.dart';
@@ -118,8 +119,8 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
     }
   }
 
-  Future<void> _confirmLeaving() async {
-    if (_viewModel.isSaving) return;
+  Future<bool> _confirmLeaving() async {
+    if (_viewModel.isSaving) return false;
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -138,7 +139,7 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
         ],
       ),
     );
-    if (leave == true && mounted) _close();
+    return leave == true;
   }
 
   @override
@@ -155,11 +156,10 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
             ),
           );
         }
-        return PopScope(
-          canPop: !_viewModel.hasChanges && !_viewModel.isSaving,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _confirmLeaving();
-          },
+        return LeaveGuard(
+          hasWorkToLose: _viewModel.hasChanges || _viewModel.isSaving,
+          confirmLeaving: _confirmLeaving,
+          onLeave: _close,
           child: LayoutBuilder(builder: _buildLayout),
         );
       },
