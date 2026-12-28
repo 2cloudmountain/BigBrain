@@ -51,6 +51,10 @@ class CourseGenerator {
   /// The calls to [retry] that are not finished.
   final _retrying = <int, Future<void>>{};
 
+  /// The answers that could not be saved (phone full), by generation. Kept for
+  /// the next attempt: they are already paid for.
+  final _unsaved = <int, String>{};
+
   /// Saves the [files] and starts the generation. Returns its id without
   /// waiting for the end: follow it with GenerationRepository.watchGeneration.
   Future<int> start({
@@ -143,7 +147,10 @@ class CourseGenerator {
       // Read again at each turn: the database is the only truth.
       final generation = await _generations.getGeneration(id);
       // Deleted in the meantime, or stopped by an error.
-      if (generation == null) return;
+      if (generation == null) {
+        _unsaved.remove(id);
+        return;
+      }
       if (generation.error != null) {
         if (hasWorked) {
           _tell(
@@ -209,6 +216,8 @@ class CourseGenerator {
 
   /// Makes one AI call and saves its result, or the error.
   Future<void> _call(Generation generation, AiTask task) async {
+    final unsaved = _unsaved[generation.id];
+    if (unsaved != null) return _saveAgain(generation, task, unsaved);
     AiResponse? response;
     final start = _now();
     var duration = Duration.zero;
@@ -242,11 +251,16 @@ class CourseGenerator {
         case AiTask.cards:
           readCards(text);
       }
-      await _generations.saveAnswer(
-        generation,
-        text,
-        _toCall(task, response, duration),
-      );
+      try {
+        await _generations.saveAnswer(
+          generation,
+          text,
+          _toCall(task, response, duration),
+        );
+      } catch (error) {
+        _unsaved[generation.id] = text;
+        throw _notSaved(error);
+      }
     } catch (error) {
       if (response == null && error is AiException) {
         response = error.response;
@@ -257,6 +271,21 @@ class CourseGenerator {
         _toAiException(error),
         response == null ? null : _toCall(task, response, duration),
       );
+    }
+  }
+
+  /// Saves an answer that could not be saved the first time. What it used was
+  /// counted then, with the error.
+  Future<void> _saveAgain(
+    Generation generation,
+    AiTask task,
+    String text,
+  ) async {
+    try {
+      await _generations.saveCountedAnswer(generation.id, task, text);
+      _unsaved.remove(generation.id);
+    } catch (error) {
+      await _generations.saveError(generation, _notSaved(error));
     }
   }
 
@@ -275,12 +304,12 @@ class CourseGenerator {
         cards: cards,
       );
     } catch (error) {
-      await _generations.saveError(
-        generation,
-        AiException(AiErrorKind.notSaved, '${error.runtimeType}'),
-      );
+      await _generations.saveError(generation, _notSaved(error));
     }
   }
+
+  static AiException _notSaved(Object error) =>
+      AiException(AiErrorKind.notSaved, '${error.runtimeType}');
 
   static AiCall _toCall(AiTask task, AiResponse response, Duration duration) =>
       AiCall(

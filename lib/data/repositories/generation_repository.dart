@@ -118,14 +118,19 @@ class GenerationRepository {
       _files.read(generation.files);
 
   /// Saves the result of one AI call: [text] is the cleaned answer.
-  Future<void> saveAnswer(Generation generation, String text, AiCall call) {
-    final result = switch (call.task) {
-      AiTask.course => GenerationsCompanion(draft: Value(text)),
-      AiTask.review => GenerationsCompanion(reviewJson: Value(text)),
-      AiTask.cards => GenerationsCompanion(cardsJson: Value(text)),
-    };
-    return _saveCall(generation, result, call);
-  }
+  Future<void> saveAnswer(Generation generation, String text, AiCall call) =>
+      _saveCall(generation, _answer(call.task, text), call);
+
+  /// The same, for a call already counted by [saveError].
+  Future<void> saveCountedAnswer(int id, AiTask task, String text) =>
+      _update(id, _answer(task, text));
+
+  static GenerationsCompanion _answer(AiTask task, String text) =>
+      switch (task) {
+        AiTask.course => GenerationsCompanion(draft: Value(text)),
+        AiTask.review => GenerationsCompanion(reviewJson: Value(text)),
+        AiTask.cards => GenerationsCompanion(cardsJson: Value(text)),
+      };
 
   /// [call]: the answer, if there was one but it was unusable. It was billed
   /// all the same.

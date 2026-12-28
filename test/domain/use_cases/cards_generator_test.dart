@@ -155,6 +155,30 @@ void main() {
     expect(await app.generator.startCards(course), isNull);
   });
 
+  test('answer not saved: a new try saves it, without a new call', () async {
+    await app.db.customStatement(
+      'CREATE TRIGGER full BEFORE UPDATE OF cards_json ON generations '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+    final stopped = (await app.generations.getGeneration(id))!;
+    expect(stopped.error!.kind, AiErrorKind.notSaved);
+    expect(await expenseCount(), 1);
+
+    // Still impossible: the answer is kept all the same.
+    await app.generator.retry(id);
+    expect(requests, hasLength(1));
+
+    await app.db.customStatement('DROP TRIGGER full');
+    await app.generator.retry(id);
+    expect(requests, hasLength(1));
+    expect(await cardCount(), greaterThan(0));
+    // Counted once.
+    expect(await expenseCount(), 1);
+    expect((await app.generations.getGeneration(id))!.calls, hasLength(1));
+  });
+
   test('no backup is imported meanwhile', () async {
     final backups = BackupRepository(app.db, app.backupFiles);
     await app.generations.addCardsGeneration(course);
