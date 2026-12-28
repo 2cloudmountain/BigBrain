@@ -62,8 +62,10 @@ class _SubjectNameDialogState extends State<SubjectNameDialog> {
     if (_isSaving) return; // Double tap: the first one is enough.
     setState(() => _isSaving = true);
     final error = await widget.onConfirm(_controller.text);
-    // mounted is false if the dialog was closed during the await.
-    if (!mounted) return;
+    // The dialog may have been closed during the await. mounted is still true
+    // during its closing animation, but isActive is not: pop would then close
+    // the screen under it.
+    if (!mounted || !ModalRoute.of(context)!.isActive) return;
     if (error == null) {
       Navigator.pop(context);
       return;

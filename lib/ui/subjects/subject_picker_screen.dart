@@ -102,7 +102,9 @@ class _SubjectPickerScreenState extends State<SubjectPickerScreen> {
     _isSaving = false;
     if (error != null) {
       showMessage(messenger, error);
-    } else if (mounted) {
+    } else if (mounted && ModalRoute.of(context)!.isActive) {
+      // Not active: "back" is already closing it, although it is still mounted.
+      // pop would then close the screen under it.
       Navigator.pop(context);
     }
   }
