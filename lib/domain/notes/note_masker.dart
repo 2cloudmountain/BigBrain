@@ -58,7 +58,8 @@ class NoteMasker {
   String mask(String text) {
     text = text.replaceAll(RegExp('[$_open$_close]'), '\uFFFD');
     _paragraph = (start: 0, end: -1);
-    _signsLeft = const {};
+    _signs = const [];
+    _signIndex = const {};
     final out = StringBuffer();
     var i = 0;
     var isInList = false;
@@ -269,31 +270,58 @@ class NoteMasker {
     return _paragraph.end;
   }
 
-  /// How many $$ there are from each $$ to the end of the text, itself
-  /// included. Counted once, for the same reason.
-  var _signsLeft = const <int, int>{};
+  /// The place of each $$ from one of them to the end of the text, except
+  /// those of a code. Searched once, for the same reason.
+  var _signs = const <int>[];
 
-  int _countSignsFrom(String text, int start) {
-    if (_signsLeft[start] == null) {
-      final signs = _displaySigns(text, start).toList();
-      _signsLeft = {
-        for (final (index, sign) in signs.indexed)
-          sign.start: signs.length - index,
-      };
+  /// The index in [_signs] of each place.
+  var _signIndex = const <int, int>{};
+
+  int _indexOfSign(String text, int start) {
+    if (_signIndex[start] == null) {
+      _signs = _displaySigns(text, start);
+      _signIndex = {for (final (index, sign) in _signs.indexed) sign: index};
     }
-    return _signsLeft[start]!;
+    return _signIndex[start]!;
   }
 
-  static Iterable<Match> _displaySigns(String text, int start) =>
-      _displaySign.allMatches(text, start).where((match) => match[0] == r'$$');
+  List<int> _displaySigns(String text, int start) {
+    final signs = <int>[];
+    var i = start;
+    while (i < text.length) {
+      if (i == 0 || text[i - 1] == '\n') {
+        final fence = _fence.matchAsPrefix(text, i);
+        if (fence != null) {
+          i = _endOfFence(text, i + fence[1]!.length, fence);
+          continue;
+        }
+      }
+      if (text[i] == r'\') {
+        i += 2;
+      } else if (text[i] == '`') {
+        final ticks = _backticks.matchAsPrefix(text, i)!;
+        i = _endOfCode(text, ticks.end, ticks.end - i) ?? ticks.end;
+      } else if (text.startsWith(r'$$', i)) {
+        signs.add(i);
+        i += 2;
+      } else {
+        i++;
+      }
+    }
+    return signs;
+  }
 
   /// End of the $$ formula opened at [start], or null if it is not closed.
   int? _endOfDisplayMath(String text, int start) {
-    final closing = _displaySigns(text, start + 2).firstOrNull;
+    final closing = _displaySign
+        .allMatches(text, start + 2)
+        .where((match) => match[0] == r'$$')
+        .firstOrNull;
     if (closing == null || closing.start == start + 2) return null;
     if (closing.start <= _endOfParagraph(text, start)) return closing.end;
     // There is a blank line before the closing $$. With an odd number of $$,
     // one of them was forgotten: this could be the start of another formula.
-    return _countSignsFrom(text, closing.start).isOdd ? closing.end : null;
+    final index = _indexOfSign(text, start);
+    return (_signs.length - index).isEven ? _signs[index + 1] + 2 : null;
   }
 }

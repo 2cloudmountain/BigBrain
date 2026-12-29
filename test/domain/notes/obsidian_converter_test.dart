@@ -313,6 +313,14 @@ void main() {
       expect(body(text), text.replaceAll('==', '**'));
     });
 
+    test(r'the $$ of a code are not counted', () {
+      const code = '```bash\necho \$\$ > pid\n```';
+      expect(
+        body('\$\$\na==b\n\nc\n\$\$\n\n[[d]]\n\n$code'),
+        '\$\$\na==b\nc\n\$\$\n\nd\n\n$code',
+      );
+    });
+
     test('keep their | in a table', () {
       expect(
         body('| a | b |\n|---|---|\n| \$|x|\$ | \$\\|y\\|\$ |\n\n\$|z|\$'),
