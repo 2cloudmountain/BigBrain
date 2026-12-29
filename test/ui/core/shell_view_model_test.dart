@@ -127,6 +127,39 @@ void main() {
     },
   );
 
+  test('an answer given after 4 in the morning moves the badge to the new '
+      'day', () async {
+    var now = DateTime(2026, 12, 21, 3, 50);
+    await cards.addCards(courseId, const [
+      CardDraft(type: CardType.memorize, context: '', front: 'Q1', back: 'A1'),
+      CardDraft(type: CardType.memorize, context: '', front: 'Q2', back: 'A2'),
+    ]);
+    final loaded = await cards.watchCardsOfCourse(courseId).first;
+    Future<void> answer(int index, {required DateTime dueAt}) =>
+        cards.saveReview(
+          card: loaded[index],
+          newState: ReviewState(
+            phase: CardPhase.review,
+            intervalDays: 1,
+            memory: const MemoryState(stability: 1, difficulty: 5),
+            dueAt: dueAt.toUtc(),
+          ),
+          grade: ReviewGrade.good,
+          reviewedAt: now.toUtc(),
+        );
+    // Due at 10 in the morning: in the review day that starts at 4.
+    await answer(0, dueAt: DateTime(2026, 12, 21, 10));
+    final vm = ShellViewModel(cards, settings, clock: () => now);
+    await changeUntil(vm, () => vm.reviewCount == 1);
+
+    // The session goes past 4, and the app never leaves the screen.
+    now = DateTime(2026, 12, 21, 4, 10);
+    await answer(1, dueAt: DateTime(2026, 12, 22, 4, 10));
+    await pumpEventQueue();
+    expect(vm.reviewCount, 1, reason: 'the first card is due now');
+    vm.dispose();
+  });
+
   test('uses the daily limit of the settings, and follows it', () async {
     await cards.addCards(courseId, [
       for (var i = 0; i < 5; i++)
