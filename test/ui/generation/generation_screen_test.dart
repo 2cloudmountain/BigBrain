@@ -77,6 +77,60 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('phone too full to save even the error: "retry" is offered, '
+      'and the answer is not paid again', (tester) async {
+    final asked = <AiTask>[];
+    final answer = Completer<void>();
+    final app = TestApp(
+      ask: (request) async {
+        asked.add(request.task);
+        if (asked.length == 1) await answer.future;
+        return exampleAi.ask(request);
+      },
+    );
+    final id = await addGeneration(app);
+    unawaited(app.generator.run(id));
+    await app.open(tester, Routes.settings);
+    router.go(Routes.generation(id));
+    await pumpABit(tester);
+    for (final (name, event) in [
+      ('generations', 'UPDATE ON generations'),
+      ('expenses', 'INSERT ON ai_expenses'),
+    ]) {
+      await app.db.customStatement(
+        'CREATE TRIGGER full_$name BEFORE $event '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+    }
+    answer.complete();
+    await pumpABit(tester);
+    expect(find.text('En cours'), findsNothing);
+    expect(find.textContaining('Vérifiez l’espace libre'), findsOneWidget);
+    expect(app.background.log, contains('failure $id'));
+
+    // Still full: the button stays.
+    await tester.tap(find.text('Réessayer'));
+    await pumpABit(tester);
+    expect(find.text('Impossible de réessayer.'), findsOneWidget);
+    expect(find.text('Réessayer'), findsOneWidget);
+    expect(asked, [AiTask.course]);
+
+    // The message covers the button for a few seconds.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await app.db.customStatement('DROP TRIGGER full_generations');
+    await app.db.customStatement('DROP TRIGGER full_expenses');
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fait'), findsNWidgets(4));
+    expect(asked, AiTask.values);
+    // Each answer is counted, once.
+    expect(await app.db.select(app.db.aiExpenses).get(), hasLength(3));
+    final generation = (await app.generations.getGeneration(id))!;
+    expect([for (final call in generation.calls) call.task], AiTask.values);
+    await app.close(tester);
+  });
+
   testWidgets('giving up during a call leaves nothing behind', (tester) async {
     final answer = Completer<AiResponse>();
     final app = TestApp(ask: (_) => answer.future);

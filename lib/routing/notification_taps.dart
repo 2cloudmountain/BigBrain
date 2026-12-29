@@ -5,6 +5,7 @@ import '../data/repositories/course_repository.dart';
 import '../data/repositories/generation_repository.dart';
 import '../data/services/background/generation_background.dart';
 import '../ui/core/leave_guard.dart';
+import 'close_all_and_go.dart';
 import 'router.dart';
 
 /// Opens the right screen after a tap on a notification.
@@ -30,27 +31,20 @@ class NotificationTaps {
         if (location == null || _hasWorkToLose) {
           _openProgress(tap.generationId);
         } else {
-          _go(location);
+          _router.closeAllAndGo(location);
         }
       case GenerationTapTarget.courses:
         if (_hasWorkToLose) {
           // Like "back": the screen asks before losing anything.
           await _navigator?.maybePop();
         } else {
-          _go(Routes.courses);
+          _router.closeAllAndGo(Routes.courses);
         }
     }
   }
 
   NavigatorState? get _navigator =>
       _router.routerDelegate.navigatorKey.currentState;
-
-  void _go(String location) {
-    // The folder picker is not a page of the router: go would leave it above
-    // the new screen. It holds nothing to lose, so it is closed first.
-    _navigator?.popUntil((route) => route.isFirst || route.settings is Page);
-    _router.go(location);
-  }
 
   void _openProgress(int id) {
     final location = Routes.generation(id);
