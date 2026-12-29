@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/backup_repository.dart';
 import '../../routing/router.dart';
 import '../core/design/app_colors.dart';
-import '../core/design/app_sizes.dart';
+import '../core/design/choice_dialog.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/snack_bars.dart';
@@ -32,7 +32,25 @@ class _BackupRowsState extends State<BackupRows> {
     final messenger = ScaffoldMessenger.of(context);
     final destination = await showDialog<BackupDestination>(
       context: context,
-      builder: (context) => const _DestinationDialog(),
+      builder: (context) => const ChoiceDialog<BackupDestination>(
+        title: 'Où mettre la sauvegarde\u00A0?',
+        choices: [
+          (
+            value: BackupDestination.phone,
+            icon: Icons.folder_outlined,
+            title: 'Enregistrer sur le téléphone',
+            subtitle:
+                'Dans un dossier de votre choix. Le fichier reste si vous '
+                'désinstallez l’app, mais pas si vous perdez le téléphone.',
+          ),
+          (
+            value: BackupDestination.otherApp,
+            icon: Icons.share_outlined,
+            title: 'Partager',
+            subtitle: 'Vers une autre app : cloud, mail...',
+          ),
+        ],
+      ),
     );
     if (destination == null || !mounted) return;
     final message = await _viewModel.export(destination);
@@ -109,68 +127,6 @@ class _BackupRowsState extends State<BackupRows> {
           ],
         );
       },
-    );
-  }
-}
-
-/// "Boîte de choix" of DESIGN.md.
-class _DestinationDialog extends StatelessWidget {
-  const _DestinationDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      // Large text on a small phone: everything scrolls.
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSizes.pageMargin,
-                AppSizes.dialogPadding,
-                AppSizes.pageMargin,
-                AppSizes.spaceM,
-              ),
-              child: Text(
-                'Où mettre la sauvegarde\u00A0?',
-                style: Theme.of(context).dialogTheme.titleTextStyle,
-              ),
-            ),
-            ReadingRow(
-              leading: const Icon(Icons.folder_outlined),
-              title: 'Enregistrer sur le téléphone',
-              subtitle:
-                  'Dans un dossier de votre choix. Le fichier reste si vous '
-                  'désinstallez l’app, mais pas si vous perdez le téléphone.',
-              onTap: () => Navigator.pop(context, BackupDestination.phone),
-              showBottomHairline: true,
-            ),
-            ReadingRow(
-              leading: const Icon(Icons.share_outlined),
-              title: 'Partager',
-              subtitle: 'Vers une autre app : cloud, mail...',
-              onTap: () => Navigator.pop(context, BackupDestination.otherApp),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSizes.pageMargin,
-                  AppSizes.spaceS,
-                  AppSizes.pageMargin,
-                  AppSizes.pageMargin,
-                ),
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Annuler'),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

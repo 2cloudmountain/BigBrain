@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/design/app_colors.dart';
-import '../core/design/app_sizes.dart';
-import '../core/design/app_text.dart';
+import 'app_colors.dart';
+import 'app_sizes.dart';
+import 'app_text.dart';
 
 /// Shows a list of names, which can be very long ("Boîte de liste" in
 /// DESIGN.md, section 7).
@@ -16,6 +16,7 @@ class NameListDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     const margin = EdgeInsets.symmetric(horizontal: AppSizes.dialogPadding);
     return Dialog(
+      constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
       // One scrolling list: the title and the button scroll too, so they never
       // fill a small screen with a large text. Lazy: only the visible names
       // are drawn.
