@@ -27,6 +27,14 @@ class GenerationRepository {
   final CourseRepository _courses;
   final CardRepository _cards;
 
+  /// The errors that could not be saved (phone full), by generation. Read as if
+  /// they were in the database: otherwise it would look in progress forever.
+  final _unsavedErrors = <int, AiException>{};
+
+  /// The calls that could not be counted, by generation. Counted with the next
+  /// result that is saved.
+  final _uncounted = <int, List<AiCall>>{};
+
   /// Emits again after each step. null if the generation was deleted.
   Stream<Generation?> watchGeneration(int id) =>
       _byId(id).watchSingleOrNull().map(_toGenerationOrNull);
@@ -121,9 +129,12 @@ class GenerationRepository {
   Future<void> saveAnswer(Generation generation, String text, AiCall call) =>
       _saveCall(generation, _answer(call.task, text), call);
 
-  /// The same, for a call already counted by [saveError].
-  Future<void> saveCountedAnswer(int id, AiTask task, String text) =>
-      _update(id, _answer(task, text));
+  /// The same, for a call already given to [saveError].
+  Future<void> saveLateAnswer(
+    Generation generation,
+    AiTask task,
+    String text,
+  ) => _saveCall(generation, _answer(task, text), null);
 
   static GenerationsCompanion _answer(AiTask task, String text) =>
       switch (task) {
@@ -133,19 +144,29 @@ class GenerationRepository {
       };
 
   /// [call]: the answer, if there was one but it was unusable. It was billed
-  /// all the same.
+  /// all the same. If the phone is too full to save them, both are kept in
+  /// memory: never throws for that.
   Future<void> saveError(
     Generation generation,
     AiException error, [
     AiCall? call,
-  ]) => _saveCall(
-    generation,
-    GenerationsCompanion(
-      errorKind: Value(error.kind),
-      errorDetail: Value(error.detail),
-    ),
-    call,
-  );
+  ]) async {
+    try {
+      await _saveCall(
+        generation,
+        GenerationsCompanion(
+          errorKind: Value(error.kind),
+          errorDetail: Value(error.detail),
+        ),
+        call,
+      );
+    } catch (_) {
+      _unsavedErrors[generation.id] = error;
+      if (call != null) (_uncounted[generation.id] ??= []).add(call);
+      // Nothing changed in the database: the screens must read it again.
+      _db.notifyUpdates({TableUpdate.onTable(_db.generations)});
+    }
+  }
 
   /// Everything the AI was asked since the first course, deleted ones
   /// included. Emits again after each call.
@@ -164,13 +185,23 @@ class GenerationRepository {
         ],
       );
 
-  Future<void> clearError(int id) => _update(
-    id,
-    const GenerationsCompanion(
-      errorKind: Value(null),
-      errorDetail: Value(null),
-    ),
-  );
+  Future<void> clearError(int id) async {
+    // Before: the screens read the generation again after the update. Put back
+    // if the phone is still too full.
+    final unsaved = _unsavedErrors.remove(id);
+    try {
+      await _update(
+        id,
+        const GenerationsCompanion(
+          errorKind: Value(null),
+          errorDetail: Value(null),
+        ),
+      );
+    } catch (_) {
+      if (unsaved != null) _unsavedErrors[id] = unsaved;
+      rethrow;
+    }
+  }
 
   /// Creates the course and its cards and marks the generation as done, all
   /// in one transaction: a failure in the middle leaves no half-made course,
@@ -236,38 +267,49 @@ class GenerationRepository {
     Generation generation,
     GenerationsCompanion changes,
     AiCall? call,
-  ) => _db.transaction(() async {
-    if (call != null) {
-      await _db
-          .into(_db.aiExpenses)
-          .insert(
-            AiExpensesCompanion.insert(
-              spentAt: DateTime.now().toUtc(),
-              model: call.model,
-              inputTokens: call.inputTokens,
-              outputTokens: call.outputTokens,
-            ),
-          );
-    }
-    await _update(generation.id, _withUsage(changes, generation, call));
-  });
+  ) async {
+    final calls = [...?_uncounted[generation.id], ?call];
+    await _db.transaction(() async {
+      for (final call in calls) {
+        await _db
+            .into(_db.aiExpenses)
+            .insert(
+              AiExpensesCompanion.insert(
+                spentAt: DateTime.now().toUtc(),
+                model: call.model,
+                inputTokens: call.inputTokens,
+                outputTokens: call.outputTokens,
+              ),
+            );
+      }
+      await _update(generation.id, _withUsage(changes, generation, calls));
+    });
+    _uncounted.remove(generation.id);
+  }
 
   static GenerationsCompanion _withUsage(
     GenerationsCompanion changes,
     Generation generation,
-    AiCall? call,
-  ) => call == null
+    List<AiCall> calls,
+  ) => calls.isEmpty
       ? changes
       : changes.copyWith(
-          inputTokens: Value(generation.inputTokens + call.inputTokens),
-          outputTokens: Value(generation.outputTokens + call.outputTokens),
-          calls: Value([...generation.calls, call]),
+          inputTokens: Value(
+            calls.fold(generation.inputTokens, (sum, c) => sum + c.inputTokens),
+          ),
+          outputTokens: Value(
+            calls.fold(
+              generation.outputTokens,
+              (sum, c) => sum + c.outputTokens,
+            ),
+          ),
+          calls: Value([...generation.calls, ...calls]),
         );
 
-  static Generation? _toGenerationOrNull(GenerationRow? row) =>
+  Generation? _toGenerationOrNull(GenerationRow? row) =>
       row == null ? null : _toGeneration(row);
 
-  static Generation _toGeneration(GenerationRow row) {
+  Generation _toGeneration(GenerationRow row) {
     final errorKind = row.errorKind;
     return Generation(
       id: row.id,
@@ -279,7 +321,9 @@ class GenerationRepository {
       cardsJson: row.cardsJson,
       courseId: row.courseId,
       cardsForCourseId: row.cardsForCourseId,
-      error: errorKind == null ? null : AiException(errorKind, row.errorDetail),
+      error: errorKind == null
+          ? _unsavedErrors[row.id]
+          : AiException(errorKind, row.errorDetail),
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
       calls: row.calls,

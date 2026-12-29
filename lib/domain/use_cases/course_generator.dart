@@ -277,14 +277,14 @@ class CourseGenerator {
   }
 
   /// Saves an answer that could not be saved the first time. What it used was
-  /// counted then, with the error.
+  /// given to the repository then, with the error.
   Future<void> _saveAgain(
     Generation generation,
     AiTask task,
     String text,
   ) async {
     try {
-      await _generations.saveCountedAnswer(generation.id, task, text);
+      await _generations.saveLateAnswer(generation, task, text);
       _unsaved.remove(generation.id);
     } catch (error) {
       await _generations.saveError(generation, _notSaved(error));
