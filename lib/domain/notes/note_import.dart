@@ -1,5 +1,7 @@
 import '../models/course_summary.dart';
+import '../models/subject.dart';
 import '../models/subject_tree.dart';
+import '../text/name_key.dart';
 import 'obsidian_converter.dart';
 
 /// A converted note, with the folders that contained it: ["Semestre 1",
@@ -12,10 +14,18 @@ class ImportedNote {
     this.missingImages = const [],
   });
 
-  ImportedNote.fromConverted(ConvertedNote note, {required this.folders})
-    : title = note.title,
-      content = note.content,
-      missingImages = note.missingImages;
+  /// The names of the [folders] are cleaned. trim also removes invisible
+  /// characters that Android keeps, and the database does not.
+  ImportedNote.fromConverted(
+    ConvertedNote note, {
+    required List<String> folders,
+  }) : folders = [
+         for (final name in folders)
+           if (name.trim().isNotEmpty) name.trim(),
+       ],
+       title = note.title,
+       content = note.content,
+       missingImages = note.missingImages;
 
   final List<String> folders;
   final String title;
@@ -67,7 +77,7 @@ class ImportPlan {
 
   /// Puts [notes] in the folder [destinationId] (null: the root).
   ///
-  /// Folders of the same name are merged, capitals ignored. Throws an
+  /// Folders of the same name are merged (see [nameKey]). Throws an
   /// ArgumentError if a note would be at the root: a course needs a folder.
   factory ImportPlan.of(
     List<ImportedNote> notes, {
@@ -84,18 +94,18 @@ class ImportPlan {
     }
 
     final folders = <PlannedFolder>[];
-    // By parent, then by name in small letters.
+    // By parent, then by the key of the name.
     final children = <PlannedFolder?, Map<String, PlannedFolder>>{};
     PlannedFolder folderIn(PlannedFolder? parent, String name) {
-      final key = name.toLowerCase();
+      final key = nameKey(name);
       return children.putIfAbsent(parent, () => {}).putIfAbsent(key, () {
         final canExist = parent == null || parent.id != null;
-        final existing = canExist
-            ? tree
-                  .childrenOf(parent?.id)
-                  .where((s) => s.name.toLowerCase() == key)
-                  .firstOrNull
-            : null;
+        final same = canExist
+            ? tree.childrenOf(parent?.id).where((s) => nameKey(s.name) == key)
+            : const <Subject>[];
+        // Older versions of the app could create two of them.
+        final existing =
+            same.where((s) => s.name == name).firstOrNull ?? same.firstOrNull;
         final folder = PlannedFolder(
           name: existing?.name ?? name,
           id: existing?.id,
@@ -121,7 +131,7 @@ class ImportPlan {
       existing
           .putIfAbsent(course.subjectId, () => {})
           // The oldest one, if several have this title.
-          .putIfAbsent(course.title.toLowerCase(), () => course);
+          .putIfAbsent(nameKey(course.title), () => course);
     }
     return ImportPlan(
       folders: folders,
@@ -132,7 +142,7 @@ class ImportPlan {
               note: note,
               folder: folder,
               title: title,
-              existing: existing[folder.id]?[title.toLowerCase()],
+              existing: existing[folder.id]?[nameKey(title)],
             ),
       ],
     );
@@ -159,13 +169,13 @@ class ImportPlan {
   static List<({ImportedNote note, String title})> _withDifferentTitles(
     List<ImportedNote> notes,
   ) {
-    final taken = {for (final note in notes) note.title.toLowerCase()};
+    final taken = {for (final note in notes) nameKey(note.title)};
     final seen = <String>{};
     return [
       for (final note in notes)
         (
           note: note,
-          title: seen.add(note.title.toLowerCase())
+          title: seen.add(nameKey(note.title))
               ? note.title
               : freeTitle(note.title, taken),
         ),
@@ -173,11 +183,11 @@ class ImportPlan {
   }
 }
 
-/// "Title (2)", or the first number that is not in [taken] (titles in small
-/// letters). Adds it there.
+/// "Title (2)", or the first number that is not in [taken] (the [nameKey] of
+/// the titles). Adds it there.
 String freeTitle(String title, Set<String> taken) {
   for (var number = 2; ; number++) {
     final candidate = '$title ($number)';
-    if (taken.add(candidate.toLowerCase())) return candidate;
+    if (taken.add(nameKey(candidate))) return candidate;
   }
 }

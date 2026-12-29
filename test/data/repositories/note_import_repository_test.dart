@@ -148,6 +148,17 @@ void main() {
     );
   });
 
+  test(
+    'invisible characters around the name of a folder are removed',
+    () async {
+      // SQLite loses the first one: two folders would have the same name.
+      await import({'\uFEFFS1/ \u0085/A.md': 'a', 'S1/B.md': 'b'});
+      final folders = await db.select(db.subjects).get();
+      expect(folders.map((folder) => folder.name), ['S1']);
+      expect(await content(), hasLength(2));
+    },
+  );
+
   group('a course that already exists', () {
     const notes = {'suites.md': 'nouveau', 'Limites.md': 'b'};
 
@@ -198,6 +209,23 @@ void main() {
         'Analyse/Suites (2): # Suites (2)\n\nn0',
         'Analyse/Suites (3): # Suites (3)\n\nn1',
       ]);
+    });
+
+    test('kept with the new one: a copy whose accents are stored in another '
+        'way counts too', () async {
+      final (subject, _) = await addExisting();
+      for (final title in ['Th\u00E9 (2)', 'Th\u00E9']) {
+        await import({'$title.md': 'a'}, to: subject);
+      }
+      await import(
+        {'The\u0301.md': 'b'},
+        to: subject,
+        choice: ConflictChoice.keepBoth,
+      );
+      expect(
+        (await content()).last,
+        'Analyse/The\u0301 (3): # The\u0301 (3)\n\nb',
+      );
     });
 
     test('importing the same notes again finds them all', () async {

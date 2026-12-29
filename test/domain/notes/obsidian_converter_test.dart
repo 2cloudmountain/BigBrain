@@ -49,6 +49,14 @@ void main() {
       );
     });
 
+    test('nor if its accents are stored in another way', () {
+      expect(
+        convert('---\ntitle: \u00C9t\u00E9\n---\n# E\u0301te\u0301\nTexte')
+            .content,
+        '# \u00C9t\u00E9\nTexte',
+      );
+    });
+
     test('is always the first line of the content', () {
       for (final text in [
         'Texte',
@@ -76,6 +84,11 @@ void main() {
   group('properties', () {
     test('two lines around a text are not properties', () {
       expect(body('---\nUn texte.\n---\nSuite'), '---\nUn texte.\n---\nSuite');
+    });
+
+    test('can have a : in their name', () {
+      final note = convert('---\ndg:publish: true\ntitle: A\n---\nTexte');
+      expect(note.content, '# A\n\nTexte');
     });
 
     test('never closed: kept', () {
@@ -156,6 +169,29 @@ void main() {
       expect(note.missingImages, ['a b.png', 'c d.jpg']);
     });
 
+    test('have a readable name, whatever the way it is encoded', () {
+      // Obsidian only encodes the spaces: the accents stay as they are.
+      expect(convert('![](img/schéma%201.png)').missingImages, [
+        'schéma 1.png',
+      ]);
+      expect(convert('![](sch%C3%A9ma.png)').missingImages, ['schéma.png']);
+      // An old encoding, and a % that is not a code.
+      expect(convert('![](caf%E9%20a.png)').missingImages, ['caf%E9 a.png']);
+      expect(convert('![](100%.png)').missingImages, ['100%.png']);
+    });
+
+    test('inside a link are found too', () {
+      final note = convert('[![x](a.png)](https://a.fr) [![](b.png)](c.md)');
+      expect(
+        note.content,
+        endsWith(
+          '[Image non importée : a.png (x)](https://a.fr) '
+          'Image non importée : b.png',
+        ),
+      );
+      expect(note.missingImages, ['a.png', 'b.png']);
+    });
+
     test('of a website are left to the reader', () {
       final note = convert('![x](https://a.fr/b.png)');
       expect(note.content, endsWith('![x](https://a.fr/b.png)'));
@@ -208,6 +244,25 @@ void main() {
       expect(body('> [!info] A\nb\nc\n\nd'), '> [!info] A\n> b\n> c\n\nd');
     });
 
+    test('without a type stay a quote', () {
+      expect(body('> [! ] A\n> a'), '> [! ] A\n> a');
+    });
+
+    test('one in each element of a list', () {
+      expect(
+        body('- > [!faq] A\n- > [!bug] B\n  > b'),
+        '- > [!question] A\n- > [!warning] B\n  > b',
+      );
+    });
+
+    test('get back a forgotten > at each line of a formula or a code', () {
+      expect(
+        body('> [!info] A\n> a\n\$\$\nx\n\$\$\nb'),
+        '> [!info] A\n> a\n> \$\$\n> x\n> \$\$\n> b',
+      );
+      expect(body('> a\nb `c\nd` e'), '> a\n> b `c\n> d` e');
+    });
+
     test('end before a heading, a list or a code', () {
       for (final next in ['# B', '- b', '1. b', '---', '```\nb\n```']) {
         expect(body('> [!info] A\n> a\n$next'), '> [!info] A\n> a\n$next');
@@ -232,6 +287,26 @@ void main() {
     );
   });
 
+  test('footnotes in a callout or after a few spaces become text too', () {
+    expect(
+      body('> [!info] A\n> Un mot[^1].\n>\n> [^1]: Suite'),
+      '> [!info] A\n> Un mot (note 1).\n>\n> Note 1 : Suite',
+    );
+    // The reader of the app cannot open this one.
+    expect(body('a[^1]\n\n [^1]: - b'), 'a (note 1)\n\n Note 1 : - b');
+    expect(
+      body('- a[^1]\n\n  [^1]: b\n\n  c'),
+      '- a (note 1)\n\n  Note 1 : b\n\n  c',
+    );
+  });
+
+  test('a footnote in the text can contain links', () {
+    expect(
+      body('Un mot^[voir [[Suites]] et [ce site](https://a.fr/b)].'),
+      'Un mot (voir Suites et [ce site](https://a.fr/b)).',
+    );
+  });
+
   group('formulas', () {
     test('are not changed', () {
       const text = r'$a==b==c$, $[[x]]$, $$\text{%%}$$ et $x^{**}$ ^2';
@@ -251,6 +326,14 @@ void main() {
       expect(body(text), text.replaceAll('==', '**'));
     });
 
+    test(r'the $$ of a code are not counted', () {
+      const code = '```bash\necho \$\$ > pid\n```';
+      expect(
+        body('\$\$\na==b\n\nc\n\$\$\n\n[[d]]\n\n$code'),
+        '\$\$\na==b\nc\n\$\$\n\nd\n\n$code',
+      );
+    });
+
     test('keep their | in a table', () {
       expect(
         body('| a | b |\n|---|---|\n| \$|x|\$ | \$\\|y\\|\$ |\n\n\$|z|\$'),
@@ -268,6 +351,8 @@ void main() {
     test('is not changed', () {
       for (final text in [
         '```\n[[a]] ==b== \$c\$\n\n%%d%%\n```',
+        '```\n> ```\n[[a]] ==b==\n```',
+        '> ```\n> > ```\n> [[a]]\n> ```',
         '~~~dart\n```\n[[a]]\n~~~',
         '`[[a]]` et ``b ` ==c==``',
         '> ```\n> [[a]]\n> ```',
@@ -285,6 +370,12 @@ void main() {
       expect(body('> ```\n> a\n[[b]]'), '> ```\n> a\nb');
       expect(body('- a\n\n    - [[b]]'), '- a\n\n    - b');
       expect(body('un ` seul [[b]]'), 'un ` seul b');
+      // Lists whose text is not indented, or that start with a code.
+      expect(body('- a\nb\n\n    - [[c]]'), '- a\nb\n\n    - c');
+      expect(
+        body('- ```\n  a\n  ```\n\n    - [[b]]'),
+        '- ```\n  a\n  ```\n\n    - b',
+      );
     });
   });
 
@@ -316,11 +407,20 @@ void main() {
   });
 
   test('a very long note is fast', () {
-    final text =
-        r'Un `code`, $x$, ==b== et [[c]].'
-        '\n\n';
-    final watch = Stopwatch()..start();
-    convert(text * 20000);
-    expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+    for (final text in [
+      'Un `code`, \$x\$, ==b== et [[c]].\n\n',
+      // One long list: no blank line at all.
+      '- Un `code`, \$x\$, \$\$y\$\$, ==b== et [[c]].\n',
+      // A blank line in each formula.
+      '\$\$\na\n\nb\n\$\$\n\n',
+    ]) {
+      final watch = Stopwatch()..start();
+      convert(text * (700000 ~/ text.length));
+      expect(
+        watch.elapsed,
+        lessThan(const Duration(seconds: 10)),
+        reason: text,
+      );
+    }
   });
 }
