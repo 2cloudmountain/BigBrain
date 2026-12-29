@@ -6,6 +6,14 @@ import 'package:material_ui/material_ui.dart';
 abstract final class AppText {
   static const String fontFamily = 'Outfit';
 
+  /// For a big text that can end with "…": it is then clipped to its own box,
+  /// and the lines of the big styles are lower than their letters. The first
+  /// line keeps room for its accents ("É"), the last one for its descenders.
+  static const TextHeightBehavior wholeLetters = TextHeightBehavior(
+    applyHeightToFirstAscent: false,
+    applyHeightToLastDescent: false,
+  );
+
   /// Giant word of tab headers on phones and tablets (62 / 1.0, w500, -2.5).
   static const TextStyle giant = TextStyle(
     fontFamily: fontFamily,

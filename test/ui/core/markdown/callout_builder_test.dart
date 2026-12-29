@@ -288,6 +288,15 @@ void main() {
       expect(findText('Corps B.'), findsNothing);
     });
 
+    for (final data in ['> [!tip]- Titre\n>\n>', '> [!tip]- Titre\n>   ']) {
+      testWidgets('nothing to open when the body is blank: '
+          '${data.replaceAll('\n', r'\n')}', (tester) async {
+        await showMarkdown(tester, data);
+        expect(findText('Titre'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_more), findsNothing);
+      });
+    }
+
     testWidgets('fits a small screen with a text twice as big', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

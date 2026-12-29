@@ -172,6 +172,8 @@ class _CardSide extends StatelessWidget {
           // so tapping it never leaks through to the card's InkWell.
           GestureDetector(
             behavior: HitTestBehavior.opaque,
+            // Nothing to do here for a screen reader.
+            excludeFromSemantics: true,
             onTap: () {},
             child: menu!,
           ),
