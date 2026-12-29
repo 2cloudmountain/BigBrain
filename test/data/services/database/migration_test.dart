@@ -327,4 +327,267 @@ void main() {
     expect(schema.rawDatabase.userVersion, 7);
     await db.close();
   });
+
+  // Each test above looks at one change. Here: every table filled, every
+  // column of the old version compared.
+  for (var version = 1; version <= 6; version++) {
+    group('from version $version, every table filled:', () {
+      late InitializedSchema schema;
+      late Map<String, List<Map<String, Object?>>> before;
+
+      Map<String, List<Map<String, Object?>>> content() => {
+        for (final table in _oldRows.keys)
+          if (schema.rawDatabase.select('PRAGMA table_info($table)').isNotEmpty)
+            table: [
+              for (final row in schema.rawDatabase.select(
+                'SELECT * FROM $table ORDER BY id',
+              ))
+                {...row},
+            ],
+      };
+
+      setUp(() async {
+        schema = await verifier.schemaAt(version);
+        final raw = schema.rawDatabase;
+        for (final MapEntry(key: table, value: rows) in _oldRows.entries) {
+          final columns = {
+            for (final row in raw.select('PRAGMA table_info($table)'))
+              row['name'] as String,
+          };
+          if (columns.isEmpty) continue; // Not in this version.
+          for (final row in rows) {
+            final kept = {
+              for (final MapEntry(:key, :value) in row.entries)
+                if (columns.contains(key)) key: value,
+            };
+            raw.execute(
+              'INSERT INTO $table (${kept.keys.join(', ')}) '
+              'VALUES (${kept.keys.map((_) => '?').join(', ')})',
+              kept.values.toList(),
+            );
+          }
+        }
+        before = content();
+      });
+
+      test('nothing is lost, the new columns have their default', () async {
+        final db = AppDatabase(schema.newConnection());
+        await verifier.migrateAndValidate(db, 7);
+
+        final after = content();
+        for (final MapEntry(key: table, value: rows) in before.entries) {
+          expect(after[table], [
+            for (final row in rows) {...?_defaults[table], ...row},
+          ], reason: table);
+        }
+        // Before version 4, the expenses come from the calls of version 3.
+        if (version < 4) {
+          expect(after['settings'], isEmpty);
+          expect(
+            [
+              for (final e in after['ai_expenses']!)
+                (e['model'], e['spent_at']),
+            ],
+            [if (version == 3) ('fake', '2026-12-25T09:30:00.000Z')],
+          );
+        }
+        final raw = schema.rawDatabase;
+        expect(raw.select('PRAGMA foreign_key_check'), isEmpty);
+        expect(raw.select('PRAGMA foreign_keys').single.values, [1]);
+        expect(raw.select('PRAGMA integrity_check').single.values, ['ok']);
+        // The generated code reads every row.
+        expect((await db.select(db.cards).get()).last.suspended, isTrue);
+        expect(
+          (await db.select(db.courses).get()).first.createdAt,
+          DateTime.utc(2026, 11, 28, 9, 30, 0, 1, 2),
+        );
+        await db.select(db.generations).get();
+        // A new folder never takes the id, so the color, of an existing one.
+        final id = await db
+            .into(db.subjects)
+            .insert(SubjectsCompanion.insert(name: 'Nouveau'));
+        expect(id, 10);
+        await db.close();
+      });
+
+      test('a failure at the very end changes nothing', () async {
+        final raw = schema.rawDatabase;
+        // This name is taken: the last command of the migration fails.
+        raw.execute(
+          'CREATE INDEX generations_cards_for_course_id ON reviews (grade)',
+        );
+        List<Object?> structure() => [
+          for (final row in raw.select(
+            'SELECT name, sql FROM sqlite_master ORDER BY name',
+          ))
+            row.values,
+        ];
+        final structureBefore = structure();
+
+        final broken = AppDatabase(schema.newConnection());
+        await expectLater(
+          broken.select(broken.subjects).get(),
+          throwsA(anything),
+        );
+        await broken.close();
+        expect(raw.userVersion, version);
+        expect(structure(), structureBefore);
+        expect(content(), before);
+
+        raw.execute('DROP INDEX generations_cards_for_course_id');
+        final db = AppDatabase(schema.newConnection());
+        await verifier.migrateAndValidate(db, 7);
+        expect(await db.select(db.reviews).get(), hasLength(2));
+        await db.close();
+      });
+    });
+  }
 }
+
+/// Rows with every column of version 6. An older version only receives the
+/// columns it has.
+const _oldRows = <String, List<Map<String, Object?>>>{
+  'subjects': [
+    {'id': 3, 'name': 'Analyse'},
+    {'id': 9, 'name': 'E\u0301lectronique « 🔥 »'},
+  ],
+  'courses': [
+    {
+      'id': 2,
+      'subject_id': 3,
+      'title': '',
+      'content': '# Suites\n\$x\$ 🔥',
+      'created_at': '2026-11-28T09:30:00.001002Z',
+    },
+    {
+      'id': 5,
+      'subject_id': 9,
+      'title': 'Diodes',
+      'content': '',
+      'created_at': '2026-11-29T09:30:00.000Z',
+    },
+  ],
+  'cards': [
+    {
+      'id': 3,
+      'course_id': 2,
+      'type': 'memorize',
+      'context': '',
+      'front': 'f',
+      'back': 'b',
+      'flag': 'uncertain',
+      'suspended': 0,
+      'repetitions': 2,
+      'interval_days': 6,
+      'ease_factor': 2.3600000000000003,
+      'due_at': '2027-01-04T00:00:00.000Z',
+      'phase': 'review',
+      'step': 0,
+      'scheduled_days': 8,
+      'stability': 8.25,
+      'difficulty': 5.5,
+      'last_reviewed_at': '2026-12-27T09:00:00.000Z',
+    },
+    {
+      'id': 4,
+      'course_id': 5,
+      'type': 'understand',
+      'context': 'c',
+      'front': 'g',
+      'back': 'b',
+      'flag': 'none',
+      'suspended': 1,
+      'repetitions': 0,
+      'interval_days': 0,
+      'ease_factor': 2.5,
+      'due_at': '2026-12-27T09:10:00.000Z',
+      'phase': 'learning',
+      'step': 1,
+      'scheduled_days': 0,
+      'stability': 0.4,
+      'difficulty': 7.1,
+      'last_reviewed_at': '2026-12-27T09:00:00.000Z',
+    },
+  ],
+  'reviews': [
+    {
+      'id': 6,
+      'card_id': 3,
+      'reviewed_at': '2026-12-19T09:00:00.000Z',
+      'grade': 4,
+      'interval_before_days': 0,
+      'interval_after_days': 1,
+      'phase_before': null,
+    },
+    {
+      'id': 7,
+      'card_id': 3,
+      'reviewed_at': '2026-12-27T09:00:00.000Z',
+      'grade': 5,
+      'interval_before_days': 1,
+      'interval_after_days': 8,
+      'phase_before': 'newCard',
+    },
+  ],
+  'generations': [
+    {
+      'id': 5,
+      'subject_id': 3,
+      'files': '["a.jpg"]',
+      'created_at': '2026-12-25T09:30:00.000Z',
+      'draft': '# S',
+      'review_json': '[]',
+      'cards_json': '{}',
+      'course_id': 2,
+      'error_kind': null,
+      'error_detail': null,
+      'input_tokens': 7,
+      'output_tokens': 8,
+      'calls':
+          '[{"task":"course","model":"fake","inputTokens":7,'
+          '"outputTokens":8,"durationMs":9}]',
+    },
+    {
+      'id': 6,
+      'subject_id': 9,
+      'files': '["b.jpg"]',
+      'created_at': '2026-12-26T09:30:00.000Z',
+      'draft': null,
+      'review_json': null,
+      'cards_json': null,
+      'course_id': null,
+      'error_kind': 'network',
+      'error_detail': 'x',
+      'input_tokens': 0,
+      'output_tokens': 0,
+      'calls': '[]',
+    },
+  ],
+  'ai_expenses': [
+    {
+      'id': 1,
+      'spent_at': '2026-12-25T09:30:00.000Z',
+      'model': 'fake',
+      'input_tokens': 7,
+      'output_tokens': 8,
+    },
+  ],
+  'settings': [
+    {'id': 1, 'new_cards_per_day': 12},
+  ],
+};
+
+/// What the migrations give to the columns that did not exist yet.
+const _defaults = <String, Map<String, Object?>>{
+  'subjects': {'parent_id': null},
+  'cards': {
+    'phase': 'newCard',
+    'step': 0,
+    'scheduled_days': 0,
+    'stability': null,
+    'difficulty': null,
+    'last_reviewed_at': null,
+  },
+  'reviews': {'phase_before': null},
+  'generations': {'calls': '[]', 'cards_for_course_id': null},
+};
