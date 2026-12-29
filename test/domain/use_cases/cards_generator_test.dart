@@ -7,6 +7,7 @@ import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
 import 'package:big_brain/data/services/ai/claude_api_service.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -17,6 +18,9 @@ import '../../helpers/test_files.dart';
 
 /// The cards of a course that already exists.
 void main() {
+  // One test opens a second app, on another database in memory.
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
   late TestApp app;
   late int subject;
   late int course;
