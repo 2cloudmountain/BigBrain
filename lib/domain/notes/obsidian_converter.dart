@@ -262,7 +262,9 @@ String _convertLines(String note, NoteMasker masker) {
           line.trim().isNotEmpty &&
           !_blockStart.hasMatch(line) &&
           masker.kindOfLine(line) != MaskKind.codeBlock) {
-        line = '$indent${'> ' * depth}${line.trimLeft()}';
+        final signs = '$indent${'> ' * depth}';
+        line = '$signs${line.trimLeft()}';
+        masker.quoteHiddenLines(line, signs);
       } else {
         isQuotedText = false;
         depth = 0;

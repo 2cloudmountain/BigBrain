@@ -34,6 +34,9 @@ class NoteMasker {
   static final _indentedCode = RegExp(r'(?: {4}|\t)[^\n]*\S[^\n]*');
   static final _listItem = RegExp(r'[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]');
 
+  /// A line that ends a list even without a blank line before it.
+  static final _endsList = RegExp(r'#{1,6}(?:[ \t]|$)|>|(?:[-*_][ \t]*){3,}$');
+
   static final _blankLine = RegExp('\\n$_quotes[ \\t]*(?=\\n)');
   static final _escape = RegExp(r'\\[!-/:-@\[-`{-~]');
   static final _backticks = RegExp('`+');
@@ -73,6 +76,9 @@ class NoteMasker {
           out.write(fence[1]);
           i += fence[1]!.length;
           isAfterBlank = false;
+          isInList =
+              _listItem.matchAsPrefix(fence[1]!) != null ||
+              isInList && fence[1]!.startsWith(RegExp(r'[ \t]'));
           hide(_endOfFence(text, i, fence), MaskKind.codeBlock);
           continue;
         }
@@ -87,10 +93,14 @@ class NoteMasker {
           }
         }
         final line = _lineAt(text, i);
+        final wasAfterBlank = isAfterBlank;
         isAfterBlank = line.trim().isEmpty;
         if (_listItem.matchAsPrefix(line) != null) {
           isInList = true;
-        } else if (!isAfterBlank && !line.startsWith(RegExp(r'[ \t]'))) {
+        } else if (!isAfterBlank &&
+            !line.startsWith(RegExp(r'[ \t]')) &&
+            // Without a blank line, it goes on with the text of the element.
+            (wasAfterBlank || _endsList.matchAsPrefix(line) != null)) {
           isInList = false;
         }
       }
@@ -164,6 +174,18 @@ class NoteMasker {
     return out.toString();
   }
 
+  /// Writes [signs] ("> ") at the start of the lines hidden in [line], except
+  /// the first one.
+  void quoteHiddenLines(String line, String signs) {
+    for (final match in mark.allMatches(line)) {
+      final (:text, :kind) = _maskOf(match);
+      _masks[int.parse(match[1]!)] = (
+        text: text.replaceAll(RegExp(r'\n(?:(?:[ \t]*>)+ ?)?'), '\n$signs'),
+        kind: kind,
+      );
+    }
+  }
+
   /// Puts the code and the formulas back.
   String unmask(String text) =>
       text.replaceAllMapped(mark, (match) => _maskOf(match).text);
@@ -205,14 +227,16 @@ class NoteMasker {
   /// on to the end of its quote, or of the note.
   static int _endOfFence(String text, int start, Match fence) {
     final sign = fence[2]!;
+    // Other ">" are a part of the code.
+    final depth = '>'.allMatches(fence[1]!).length;
+    final quoted = RegExp('^(?:[ \\t]*>){$depth}');
     final closing = RegExp(
-      '^$_quotes[ \\t]*${sign[0]}{${sign.length},}[ \\t]*\$',
+      '${quoted.pattern}[ \\t]*${sign[0]}{${sign.length},}[ \\t]*\$',
     );
-    final isQuoted = fence[1]!.contains('>');
     var end = text.indexOf('\n', start);
     while (end != -1) {
       final line = _lineAt(text, end + 1);
-      if (isQuoted && !line.trimLeft().startsWith('>')) return end;
+      if (!quoted.hasMatch(line)) return end;
       final next = end + 1 + line.length;
       if (closing.hasMatch(line)) return next;
       if (next >= text.length) break;

@@ -255,6 +255,14 @@ void main() {
       );
     });
 
+    test('get back a forgotten > at each line of a formula or a code', () {
+      expect(
+        body('> [!info] A\n> a\n\$\$\nx\n\$\$\nb'),
+        '> [!info] A\n> a\n> \$\$\n> x\n> \$\$\n> b',
+      );
+      expect(body('> a\nb `c\nd` e'), '> a\n> b `c\n> d` e');
+    });
+
     test('end before a heading, a list or a code', () {
       for (final next in ['# B', '- b', '1. b', '---', '```\nb\n```']) {
         expect(body('> [!info] A\n> a\n$next'), '> [!info] A\n> a\n$next');
@@ -322,6 +330,8 @@ void main() {
     test('is not changed', () {
       for (final text in [
         '```\n[[a]] ==b== \$c\$\n\n%%d%%\n```',
+        '```\n> ```\n[[a]] ==b==\n```',
+        '> ```\n> > ```\n> [[a]]\n> ```',
         '~~~dart\n```\n[[a]]\n~~~',
         '`[[a]]` et ``b ` ==c==``',
         '> ```\n> [[a]]\n> ```',
@@ -339,6 +349,12 @@ void main() {
       expect(body('> ```\n> a\n[[b]]'), '> ```\n> a\nb');
       expect(body('- a\n\n    - [[b]]'), '- a\n\n    - b');
       expect(body('un ` seul [[b]]'), 'un ` seul b');
+      // Lists whose text is not indented, or that start with a code.
+      expect(body('- a\nb\n\n    - [[c]]'), '- a\nb\n\n    - c');
+      expect(
+        body('- ```\n  a\n  ```\n\n    - [[b]]'),
+        '- ```\n  a\n  ```\n\n    - b',
+      );
     });
   });
 
