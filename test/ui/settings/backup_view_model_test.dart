@@ -27,4 +27,27 @@ void main() {
     viewModel.dispose();
     await app.db.close();
   });
+
+  test('double tap: a single import; closed meanwhile: no error', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final app = TestApp();
+    await app.subjects.addSubject('Algèbre');
+    final viewModel = BackupViewModel(
+      BackupRepository(app.db, app.backupFiles, lock: app.importLock),
+    );
+    await viewModel.export(BackupDestination.otherApp);
+    app.backupFiles.toChoose = app.backupFiles.shared;
+
+    final choices = [viewModel.chooseFile(), viewModel.chooseFile()];
+    expect(viewModel.task, BackupTask.importing);
+    expect(await Future.wait(choices), [null, null]);
+    expect(viewModel.chosen, isNotNull);
+
+    final restored = viewModel.restore();
+    viewModel.dispose();
+    expect(await restored, isNull);
+    // The lock is free again.
+    app.importLock.take(app);
+    await app.db.close();
+  });
 }

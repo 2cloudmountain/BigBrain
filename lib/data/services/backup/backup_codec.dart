@@ -63,10 +63,14 @@ const backupFormat = 3;
 
 const _appName = 'big_brain';
 
+/// The first bytes of every file made by [encodeBackup], in all formats.
+final backupStart = utf8.encode('{"app":"$_appName",');
+
 /// Writes [backup] as JSON. The keys are written by hand, not generated from
 /// the tables: renaming a column must not make the old files unreadable.
 List<int> encodeBackup(Backup backup) => utf8.encode(
   jsonEncode({
+    // First: see backupStart.
     'app': _appName,
     'format': backupFormat,
     'exportedAt': backup.exportedAt.toUtc().toIso8601String(),

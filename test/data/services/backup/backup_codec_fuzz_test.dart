@@ -728,8 +728,9 @@ void _changeSomething(Random rng, Json json) {
     case 5 || 6:
       // The value of another row: same id, folders in a circle...
       final other = _oneOf(rng, rows);
-      if (other is Json && other.isNotEmpty)
+      if (other is Json && other.isNotEmpty) {
         row[key] = other[_oneOf(rng, other.keys.toList())];
+      }
     default:
       row[key] = _randomValue(rng);
   }
