@@ -38,6 +38,9 @@ class NoteMasker {
   static final _escape = RegExp(r'\\[!-/:-@\[-`{-~]');
   static final _backticks = RegExp('`+');
 
+  /// A $$, or an escaped character, which is not the start of one.
+  static final _displaySign = RegExp(r'\\[^]|\$\$');
+
   /// A formula as Obsidian reads it: no space just inside the $, no digit just
   /// after. So "5 $ et 10 $" is a text.
   static final _inlineMath = RegExp(
@@ -51,6 +54,8 @@ class NoteMasker {
   /// comments.
   String mask(String text) {
     text = text.replaceAll(RegExp('[$_open$_close]'), '\uFFFD');
+    _paragraph = (start: 0, end: -1);
+    _signsLeft = const {};
     final out = StringBuffer();
     var i = 0;
     var isInList = false;
@@ -218,7 +223,7 @@ class NoteMasker {
 
   /// End of an inline code opened by [count] backticks, or null if it is not
   /// closed in its paragraph.
-  static int? _endOfCode(String text, int start, int count) {
+  int? _endOfCode(String text, int start, int count) {
     final limit = _endOfParagraph(text, start);
     for (final ticks in _backticks.allMatches(text, start)) {
       if (ticks.start >= limit) return null;
@@ -227,27 +232,44 @@ class NoteMasker {
     return null;
   }
 
-  static int _endOfParagraph(String text, int start) {
-    // allMatches is lazy: it stops at the first one.
-    return _blankLine.allMatches(text, start).firstOrNull?.start ?? text.length;
+  /// The last answer of [_endOfParagraph]. A note can be one long paragraph,
+  /// for example a list: reading it again for each code would take minutes.
+  var _paragraph = (start: 0, end: -1);
+
+  int _endOfParagraph(String text, int start) {
+    if (start < _paragraph.start || start > _paragraph.end) {
+      // allMatches is lazy: it stops at the first one.
+      final blank = _blankLine.allMatches(text, start).firstOrNull;
+      _paragraph = (start: start, end: blank?.start ?? text.length);
+    }
+    return _paragraph.end;
   }
 
+  /// How many $$ there are from each $$ to the end of the text, itself
+  /// included. Counted once, for the same reason.
+  var _signsLeft = const <int, int>{};
+
+  int _countSignsFrom(String text, int start) {
+    if (_signsLeft[start] == null) {
+      final signs = _displaySigns(text, start).toList();
+      _signsLeft = {
+        for (final (index, sign) in signs.indexed)
+          sign.start: signs.length - index,
+      };
+    }
+    return _signsLeft[start]!;
+  }
+
+  static Iterable<Match> _displaySigns(String text, int start) =>
+      _displaySign.allMatches(text, start).where((match) => match[0] == r'$$');
+
   /// End of the $$ formula opened at [start], or null if it is not closed.
-  static int? _endOfDisplayMath(String text, int start) {
-    final signs = RegExp(r'\\[^]|\$\$')
-        .allMatches(text, start + 2)
-        .where((match) => match[0] == r'$$')
-        .iterator;
-    if (!signs.moveNext()) return null;
-    final closing = signs.current;
-    if (closing.start == start + 2) return null;
+  int? _endOfDisplayMath(String text, int start) {
+    final closing = _displaySigns(text, start + 2).firstOrNull;
+    if (closing == null || closing.start == start + 2) return null;
     if (closing.start <= _endOfParagraph(text, start)) return closing.end;
     // There is a blank line before the closing $$. With an odd number of $$,
     // one of them was forgotten: this could be the start of another formula.
-    var count = 1;
-    while (signs.moveNext()) {
-      count++;
-    }
-    return count.isOdd ? closing.end : null;
+    return _countSignsFrom(text, closing.start).isOdd ? closing.end : null;
   }
 }

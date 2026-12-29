@@ -324,11 +324,20 @@ void main() {
   });
 
   test('a very long note is fast', () {
-    final text =
-        r'Un `code`, $x$, ==b== et [[c]].'
-        '\n\n';
-    final watch = Stopwatch()..start();
-    convert(text * 20000);
-    expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+    for (final text in [
+      'Un `code`, \$x\$, ==b== et [[c]].\n\n',
+      // One long list: no blank line at all.
+      '- Un `code`, \$x\$, \$\$y\$\$, ==b== et [[c]].\n',
+      // A blank line in each formula.
+      '\$\$\na\n\nb\n\$\$\n\n',
+    ]) {
+      final watch = Stopwatch()..start();
+      convert(text * (700000 ~/ text.length));
+      expect(
+        watch.elapsed,
+        lessThan(const Duration(seconds: 10)),
+        reason: text,
+      );
+    }
   });
 }
