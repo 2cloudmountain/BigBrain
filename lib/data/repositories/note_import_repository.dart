@@ -76,8 +76,7 @@ class NoteImportRepository {
     required bool Function() isCancelled,
     void Function(int done)? onProgress,
   }) async {
-    final sorted = [...files]
-      ..sort((a, b) => compareFrench(_pathOf(a), _pathOf(b)));
+    final sorted = sortedFrench(files, _sortKey);
     final notes = <ImportedNote>[];
     final skipped = <SkippedFile>[];
     var totalBytes = 0;
@@ -106,7 +105,13 @@ class NoteImportRepository {
         if (note == null) {
           skipped.add((path: _pathOf(file), problem: problem!));
         } else {
-          notes.add(ImportedNote.fromConverted(note, folders: file.folders));
+          notes.add(
+            ImportedNote.fromConverted(
+              note,
+              folders: file.folders,
+              fileName: file.name,
+            ),
+          );
         }
       }
       onProgress?.call((start + _batchSize).clamp(0, sorted.length));
@@ -135,6 +140,10 @@ class NoteImportRepository {
       return (bytes: null, problem: NoteProblem.unreadable);
     }
   }
+
+  /// Without ".md": otherwise "Suites (2).md" would come before "Suites.md".
+  static String _sortKey(NoteFile file) =>
+      _pathOf(file).replaceFirst(RegExp(r'\.md$', caseSensitive: false), '');
 
   static String _pathOf(NoteFile file) =>
       [...file.folders, file.name].join(' / ');

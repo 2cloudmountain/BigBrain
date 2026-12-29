@@ -1,5 +1,6 @@
 import '../models/course_summary.dart';
 import '../models/subject_tree.dart';
+import 'note_export.dart';
 import 'obsidian_converter.dart';
 
 /// A converted note, with the folders that contained it: ["Semestre 1",
@@ -10,17 +11,24 @@ class ImportedNote {
     required this.title,
     required this.content,
     this.missingImages = const [],
+    this.fileName,
   });
 
-  ImportedNote.fromConverted(ConvertedNote note, {required this.folders})
-    : title = note.title,
-      content = note.content,
-      missingImages = note.missingImages;
+  ImportedNote.fromConverted(
+    ConvertedNote note, {
+    required this.folders,
+    this.fileName,
+  }) : title = note.title,
+       content = note.content,
+       missingImages = note.missingImages;
 
   final List<String> folders;
   final String title;
   final String content;
   final List<String> missingImages;
+
+  /// "Suites (2).md": tells apart the notes of the same title.
+  final String? fileName;
 }
 
 /// Why a file could not become a course.
@@ -116,24 +124,19 @@ class ImportPlan {
       notesByFolder.putIfAbsent(folder, () => []).add(note);
     }
 
-    final existing = <int, Map<String, CourseSummary>>{};
-    for (final course in courses.toList()..sort((a, b) => a.id - b.id)) {
+    // By folder, then by title in small letters.
+    final existing = <int, Map<String, List<CourseSummary>>>{};
+    for (final course in courses) {
       existing
           .putIfAbsent(course.subjectId, () => {})
-          // The oldest one, if several have this title.
-          .putIfAbsent(course.title.toLowerCase(), () => course);
+          .putIfAbsent(course.title.toLowerCase(), () => [])
+          .add(course);
     }
     return ImportPlan(
       folders: folders,
       courses: [
         for (final MapEntry(key: folder, value: notes) in notesByFolder.entries)
-          for (final (:note, :title) in _withDifferentTitles(notes))
-            (
-              note: note,
-              folder: folder,
-              title: title,
-              existing: existing[folder.id]?[title.toLowerCase()],
-            ),
+          ..._plannedIn(folder, notes, existing[folder.id] ?? const {}, tree),
       ],
     );
   }
@@ -156,20 +159,81 @@ class ImportPlan {
   /// Two notes of one folder can have the same title: the second one becomes
   /// "Title (2)". Always the same way, so that importing the same notes again
   /// finds the same courses.
-  static List<({ImportedNote note, String title})> _withDifferentTitles(
+  static List<PlannedCourse> _plannedIn(
+    PlannedFolder folder,
     List<ImportedNote> notes,
+    Map<String, List<CourseSummary>> existing,
+    SubjectTree tree,
   ) {
+    final found = _coursesOf(notes, existing, folder, tree);
     final taken = {for (final note in notes) note.title.toLowerCase()};
     final seen = <String>{};
-    return [
-      for (final note in notes)
-        (
-          note: note,
-          title: seen.add(note.title.toLowerCase())
-              ? note.title
-              : freeTitle(note.title, taken),
-        ),
-    ];
+    final planned = <PlannedCourse>[];
+    for (final (index, note) in notes.indexed) {
+      final key = note.title.toLowerCase();
+      final sameTitle = existing[key]?.length ?? 0;
+      var title = note.title;
+      var course = found[index];
+      final isFirst = seen.add(key);
+      if (course == null && sameTitle > 1) {
+        // Which one is it? Replacing the text of a wrong course would be worse
+        // than adding one.
+        do {
+          title = freeTitle(note.title, taken);
+        } while (existing.containsKey(title.toLowerCase()));
+      } else if (course == null && (!isFirst || sameTitle == 1)) {
+        title = freeTitle(title, taken);
+        course = existing[title.toLowerCase()]?.first;
+      }
+      planned.add((note: note, folder: folder, title: title, existing: course));
+    }
+    return planned;
+  }
+
+  /// The course of the same title for each of [notes], or null: there is none,
+  /// or nothing says which one it is.
+  static List<CourseSummary?> _coursesOf(
+    List<ImportedNote> notes,
+    Map<String, List<CourseSummary>> existing,
+    PlannedFolder folder,
+    SubjectTree tree,
+  ) {
+    final found = List<CourseSummary?>.filled(notes.length, null);
+    final used = <int>{};
+    void match(Iterable<CourseSummary> Function(ImportedNote note) find) {
+      for (final (index, note) in notes.indexed) {
+        if (found[index] != null) continue;
+        final candidates = find(note).take(2).toList();
+        if (candidates.length == 1 && used.add(candidates.single.id)) {
+          found[index] = candidates.single;
+        }
+      }
+    }
+
+    List<CourseSummary> sameTitle(ImportedNote note) =>
+        existing[note.title.toLowerCase()] ?? const [];
+
+    // The name of each file, if this folder was exported now.
+    late final fileNames = {
+      for (final note in ExportPlan.of(
+        tree: tree,
+        courses: existing.values.expand((courses) => courses),
+        rootId: folder.id,
+      ).notes)
+        note.courseId: note.fileName.toLowerCase(),
+    };
+    match((note) {
+      final courses = sameTitle(note);
+      final fileName = note.fileName?.toLowerCase();
+      return courses.length < 2 || fileName == null
+          ? const []
+          : courses.where((course) => fileNames[course.id] == fileName);
+    });
+    match(
+      (note) => sameTitle(note).where((course) => course.title == note.title),
+    );
+    match(sameTitle);
+    return found;
   }
 }
 

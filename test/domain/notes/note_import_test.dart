@@ -4,10 +4,17 @@ import 'package:big_brain/domain/models/subject_tree.dart';
 import 'package:big_brain/domain/notes/note_import.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// "Folder/Title", or "Folder/Title < File.md".
 ImportedNote note(String path) {
-  final parts = path.split('/');
+  final [name, ...file] = path.split(' < ');
+  final parts = name.split('/');
   final title = parts.removeLast();
-  return ImportedNote(folders: parts, title: title, content: '# $title');
+  return ImportedNote(
+    folders: parts,
+    title: title,
+    content: '# $title',
+    fileName: file.firstOrNull,
+  );
 }
 
 void main() {
@@ -58,17 +65,53 @@ void main() {
     expect(() => plan(['A'], to: 9), throwsA(isA<DestinationGoneException>()));
   });
 
-  test('conflicts: same folder, same title, the oldest course', () {
+  test('conflicts: same folder, same title', () {
     final result = plan(
       ['SUITES', 'Limites'],
       to: 2,
       courses: const [
         CourseSummary(id: 8, subjectId: 2, title: 'Suites'),
-        CourseSummary(id: 7, subjectId: 2, title: 'suites'),
         CourseSummary(id: 6, subjectId: 3, title: 'Limites'),
       ],
     );
-    expect(result.conflicts.single.existing!.id, 7);
+    expect(result.conflicts.single.existing!.id, 8);
+  });
+
+  group('several courses of the same title', () {
+    const courses = [
+      CourseSummary(id: 12, subjectId: 2, title: 'X (2)'),
+      CourseSummary(id: 11, subjectId: 2, title: 'X'),
+      CourseSummary(id: 10, subjectId: 2, title: 'X'),
+      CourseSummary(id: 5, subjectId: 2, title: 'suites'),
+      CourseSummary(id: 20, subjectId: 2, title: 'Suites'),
+    ];
+
+    List<(String, int?)> planned(List<String> notes) => [
+      for (final course in plan(notes, to: 2, courses: courses).courses)
+        (course.title, course.existing?.id),
+    ];
+
+    test('the name of the file says which one it is', () {
+      expect(planned(['X < X.md', 'X < X (3).md', 'X (2) < X (2).md']), [
+        ('X', 10),
+        ('X', 11),
+        ('X (2)', 12),
+      ]);
+      expect(planned(['X < X (3).md']), [('X', 11)]);
+    });
+
+    test('capitals tell them apart', () {
+      expect(planned(['Suites', 'suites']), [('Suites', 20), ('suites', 5)]);
+      expect(planned(['suites < autre.md']), [('suites', 5)]);
+    });
+
+    test('in doubt, no course is replaced', () {
+      expect(planned(['X', 'X < X perso.md', 'SUITES']), [
+        ('X (3)', null),
+        ('X (4)', null),
+        ('SUITES (2)', null),
+      ]);
+    });
   });
 
   test('two notes with the same title get different ones, always the same', () {

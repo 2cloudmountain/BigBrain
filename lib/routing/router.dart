@@ -10,6 +10,7 @@ import '../ui/course_reader/course_reader_screen.dart';
 import '../ui/courses/courses_screen.dart';
 import '../ui/generation/generation_screen.dart';
 import '../ui/new_course/new_course_screen.dart';
+import '../ui/note_export/note_export_screen.dart';
 import '../ui/note_import/note_import_screen.dart';
 import '../ui/review/course_selection_screen.dart';
 import '../ui/review/review_session_screen.dart';
@@ -24,6 +25,7 @@ abstract final class Routes {
   static const newCourse = '/new-course';
   static const review = '/review';
   static const importNotes = '/import-notes';
+  static const exportNotes = '/export-notes';
 
   /// New course with a folder already chosen, e.g. /new-course?subject=3.
   static String newCourseIn(int subjectId) => '$newCourse?subject=$subjectId';
@@ -31,6 +33,10 @@ abstract final class Routes {
   /// Import of notes into a folder, e.g. /import-notes?subject=3.
   static String importNotesIn(int subjectId) =>
       '$importNotes?subject=$subjectId';
+
+  /// Export of one folder with all it contains, e.g. /export-notes?subject=3.
+  static String exportNotesOf(int subjectId) =>
+      '$exportNotes?subject=$subjectId';
 
   /// Progress of one generation, e.g. /generations/3.
   static String generation(int id) => '/generations/$id';
@@ -204,6 +210,16 @@ final GoRouter router = GoRouter(
       builder: (context, state) => NoteImportScreen(
         subjectId: int.tryParse(state.uri.queryParameters['subject'] ?? ''),
       ),
+    ),
+    GoRoute(
+      path: Routes.exportNotes,
+      builder: (context, state) {
+        final subject = state.uri.queryParameters['subject'];
+        final id = int.tryParse(subject ?? '');
+        // Never everything in place of a folder that cannot be read.
+        if (subject != null && id == null) return const NotFoundScreen();
+        return NoteExportScreen(key: ValueKey(id), subjectId: id);
+      },
     ),
     GoRoute(
       path: '/generations/:generationId',

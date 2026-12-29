@@ -33,7 +33,8 @@ String? _titleIn(List<String> properties) {
           .skip(index + 1)
           .takeWhile((line) => line.startsWith(RegExp(r'\s')))
           .map((line) => line.trim())
-          .join(' ');
+          .join(' ')
+          .replaceAll(RegExp(r'\s+'), ' ');
     } else if (value.startsWith('"')) {
       value = RegExp(r'^"((?:\\.|[^"\\])*)"').firstMatch(value)?[1] ?? value;
       value = value.replaceAllMapped(RegExp(r'\\(["\\/])'), (m) => m[1]!);
@@ -42,9 +43,11 @@ String? _titleIn(List<String> properties) {
       value = value.replaceAll("''", "'");
     } else {
       // A comment, after a space.
-      value = value.replaceFirst(RegExp(r'(?:^|\s+)#.*$'), '');
+      value = value
+          .replaceFirst(RegExp(r'(?:^|\s+)#.*$'), '')
+          .replaceAll(RegExp(r'\s+'), ' ');
     }
-    final title = value.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final title = value.trim();
     return title.isEmpty || title == 'null' || title == '~' ? null : title;
   }
   return null;

@@ -55,6 +55,9 @@ ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
   );
 }
 
+/// The \ of "\#".
+final _escapeSign = RegExp(r'\\(?=[!-/:-@\[-`{-~])');
+
 /// Finds the title: the one of the properties, else the heading at the top of
 /// the note, else the name of the file.
 ConvertedNote _withTitle(
@@ -79,7 +82,10 @@ ConvertedNote _withTitle(
   // The heading is replaced only if it says the same thing: another one is a
   // part of the text.
   final isSame =
-      hasHeading && headingTitle.toLowerCase() == chosen.toLowerCase();
+      hasHeading &&
+      (headingTitle.toLowerCase() == chosen.toLowerCase() ||
+          // A title with signs: "# C \#".
+          headingTitle.replaceAll(_escapeSign, '') == chosen);
   return ConvertedNote(
     title: chosen,
     content: isSame ? withTitle(note, chosen) : '# $chosen\n\n$note',
@@ -93,7 +99,9 @@ ConvertedNote _withTitle(
 
 /// "[[target|label]]", with an optional "!" before. In a table, the | is
 /// written "\|".
-final _wikiLink = RegExp(r'(!?)\[\[([^\[\]\n|]*?)(?:\\?\|([^\[\]\n]*))?\]\]');
+final wikiLinkPattern = RegExp(
+  r'(!?)\[\[([^\[\]\n|]*?)(?:\\?\|([^\[\]\n]*))?\]\]',
+);
 
 /// "[text](address)", with an optional "!" before. The address can be between
 /// < >, contain (one level of) parentheses, and be followed by a "title".
@@ -125,7 +133,7 @@ String _convertLinks(String note, {required void Function(String) onImage}) {
     return 'Image non importée : $name${isUseful ? ' ($text)' : ''}';
   }
 
-  note = note.replaceAllMapped(_wikiLink, (match) {
+  note = note.replaceAllMapped(wikiLinkPattern, (match) {
     final target = match[2]!.trim();
     final label = match[3]?.trim() ?? '';
     if (target.isEmpty && label.isEmpty) return match[0]!;
@@ -179,6 +187,9 @@ String _decode(String address) {
 // Footnotes
 // ---------------------------------------------------------------------------
 
+/// "^[text]": a footnote written in the middle of the text.
+final _inlineFootnote = RegExp(r' ?\^\[([^\[\]\n]+)\]');
+
 final _footnoteStart = RegExp(r'^\[\^([^\]\s]+)\]:[ \t]*');
 
 /// Writes the footnotes as normal text: the reader does not show them well.
@@ -202,11 +213,7 @@ String _convertFootnotes(String note) {
   }
   return lines
       .join('\n')
-      // "^[text]": a footnote written in the middle of the text.
-      .replaceAllMapped(
-        RegExp(r' ?\^\[([^\[\]\n]+)\]'),
-        (match) => ' (${match[1]})',
-      )
+      .replaceAllMapped(_inlineFootnote, (match) => ' (${match[1]})')
       .replaceAllMapped(
         RegExp(r' ?\[\^([^\]\s]+)\]'),
         (match) => names.contains(match[1]) ? ' (note ${match[1]})' : match[0]!,
@@ -219,7 +226,7 @@ String _convertFootnotes(String note) {
 
 /// Start of a quoted line. Group 1: what comes before (spaces, or the sign of
 /// a list); group 2: the ">".
-final _quoteStart = RegExp(
+final quoteStartPattern = RegExp(
   r'^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)((?:>[ \t]*(?=>)|>[ \t]?)+)',
 );
 
@@ -231,9 +238,17 @@ final _blockStart = RegExp(
 
 /// "^4f2a" at the end of a line: the number that Obsidian gives to a block. At
 /// least one letter: "x ^2" is a text.
-final _blockNumber = RegExp(
-  r'(?:^|[ \t]+)\^(?=[a-zA-Z0-9-]*[a-zA-Z])[a-zA-Z0-9-]+[ \t]*$',
+final blockNumberPattern = RegExp(
+  r'(?:^|(?<![ \t])[ \t]+)\^(?=[a-zA-Z0-9-]*[a-zA-Z])[a-zA-Z0-9-]+[ \t]*$',
 );
+
+/// True if [line], where [masker] has hidden the code, goes on with the
+/// paragraph above it.
+bool continuesParagraph(String line, NoteMasker masker) =>
+    line.trim().isNotEmpty &&
+    !_blockStart.hasMatch(line) &&
+    masker.kindOfLine(line) != MaskKind.codeBlock &&
+    masker.kindOfLine(line) != MaskKind.mathBlock;
 
 String _convertLines(String note, NoteMasker masker) {
   final lines = note.split('\n');
@@ -242,15 +257,12 @@ String _convertLines(String note, NoteMasker masker) {
   // True if the line above is a quoted text, that this one can continue.
   var isQuotedText = false;
   for (var i = 0; i < lines.length; i++) {
-    var line = lines[i].replaceFirst(_blockNumber, '');
-    final quote = _quoteStart.firstMatch(line);
+    var line = lines[i].replaceFirst(blockNumberPattern, '');
+    final quote = quoteStartPattern.firstMatch(line);
     if (quote == null) {
       // Obsidian accepts to forget the ">" in the middle of a paragraph. The
       // reader of the app would end the callout there.
-      if (isQuotedText &&
-          line.trim().isNotEmpty &&
-          !_blockStart.hasMatch(line) &&
-          masker.kindOfLine(line) != MaskKind.codeBlock) {
+      if (isQuotedText && continuesParagraph(line, masker)) {
         line = '$indent${'> ' * depth}${line.trimLeft()}';
       } else {
         isQuotedText = false;
@@ -289,9 +301,11 @@ String _convertLines(String note, NoteMasker masker) {
 // Highlights
 // ---------------------------------------------------------------------------
 
-/// "==text==", in one paragraph. More than two "=" are something else.
-final _highlight = RegExp(
-  r'(?<!=)==(?![=\s])((?:(?!==)[^\n]|\n(?![ \t>]*(?:\n|$|[-*+#|]|\d+[.)])))+?)'
+/// Group 1: the text of "==text==", in one paragraph. More than two "=" are
+/// something else. Without a group 1, it is an address, to leave as it is:
+/// "https://a.fr/?b==c==".
+final highlightPattern = RegExp(
+  r'://[^\s)>,]*|(?<!=)==(?![=\s])((?:(?!==)[^\n]|\n(?![ \t>]*(?:\n|$|[-*+#|]|\d+[.)])))+?)'
   r'(?<![\s=])==(?!=)',
 );
 
@@ -306,10 +320,11 @@ String _convertHighlights(String note) =>
         out.write(text);
       }
 
-      for (final match in _highlight.allMatches(paragraph)) {
+      for (final match in highlightPattern.allMatches(paragraph)) {
+        final text = match[1];
+        if (text == null) continue;
         copy(paragraph.substring(last, match.start));
         last = match.end;
-        final text = match[1]!;
         final hasBold = '**'.allMatches(text).length;
         if (isBold || hasBold.isOdd) {
           // Already in a bold text, or crossing one: ** would close it.

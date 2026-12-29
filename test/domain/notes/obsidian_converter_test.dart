@@ -16,6 +16,17 @@ String body(String text) {
 }
 
 void main() {
+  test('a formula right after a quote does not enter it', () {
+    expect(body('> a\n\$\$\nx\n\$\$'), '> a\n\$\$\nx\n\$\$');
+  });
+
+  test('a highlight after an address', () {
+    expect(
+      body('[x](https://a.fr)==mot== et https://a.fr/?b==c==d'),
+      '[x](https://a.fr)**mot** et https://a.fr/?b==c==d',
+    );
+  });
+
   group('title', () {
     test('comes from the properties first', () {
       final note = convert('---\ntitle: Suites\ntags: [a]\n---\nTexte');

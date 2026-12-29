@@ -54,6 +54,9 @@ void main() {
 
   Future<void> choose(WidgetTester tester, Finder menu, String choice) async {
     await tap(tester, menu);
+    // With a large text, the menu scrolls.
+    await tester.ensureVisible(inMenu(choice));
+    await tester.pumpAndSettle();
     await tap(tester, inMenu(choice));
   }
 
