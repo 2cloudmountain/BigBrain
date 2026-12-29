@@ -261,6 +261,8 @@ String _convertLines(String note, NoteMasker masker) {
     }
 
     final signs = quote[2]!;
+    // "- > text": a new element of a list, so a new quote.
+    if (quote[1]!.trim().isNotEmpty) depth = 0;
     var content = line.substring(quote.end);
     final newDepth = '>'.allMatches(signs).length;
     // Only the first line of a quote can be the one of a callout.

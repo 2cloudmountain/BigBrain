@@ -221,6 +221,17 @@ void main() {
       expect(body('> [!info] A\nb\nc\n\nd'), '> [!info] A\n> b\n> c\n\nd');
     });
 
+    test('without a type stay a quote', () {
+      expect(body('> [! ] A\n> a'), '> [! ] A\n> a');
+    });
+
+    test('one in each element of a list', () {
+      expect(
+        body('- > [!faq] A\n- > [!bug] B\n  > b'),
+        '- > [!question] A\n- > [!warning] B\n  > b',
+      );
+    });
+
     test('end before a heading, a list or a code', () {
       for (final next in ['# B', '- b', '1. b', '---', '```\nb\n```']) {
         expect(body('> [!info] A\n> a\n$next'), '> [!info] A\n> a\n$next');
