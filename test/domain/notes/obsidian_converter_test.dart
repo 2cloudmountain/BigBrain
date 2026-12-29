@@ -86,6 +86,11 @@ void main() {
       expect(body('---\nUn texte.\n---\nSuite'), '---\nUn texte.\n---\nSuite');
     });
 
+    test('can have a : in their name', () {
+      final note = convert('---\ndg:publish: true\ntitle: A\n---\nTexte');
+      expect(note.content, '# A\n\nTexte');
+    });
+
     test('never closed: kept', () {
       expect(body('---\ntitle: A\n\nTexte'), '---\ntitle: A\n\nTexte');
     });
