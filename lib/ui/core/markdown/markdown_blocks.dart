@@ -5,6 +5,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'callout_syntax.dart';
 import 'html_as_text_syntax.dart';
 import 'math_syntax.dart';
+import 'parser_fixes.dart';
 
 /// The block rules of the app, tried before the usual Markdown rules.
 ///
@@ -15,6 +16,8 @@ final appBlockSyntaxes = List<md.BlockSyntax>.unmodifiable([
   MathBlockSyntax(),
   CalloutSyntax(),
   HtmlAsTextSyntax(),
+  const BracketTextSyntax(),
+  const FootnoteSyntax(),
 ]);
 
 /// Cuts a Markdown text into its top-level blocks (a paragraph, a heading, a
