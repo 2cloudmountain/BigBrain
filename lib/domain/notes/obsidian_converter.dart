@@ -97,11 +97,13 @@ final _wikiLink = RegExp(r'(!?)\[\[([^\[\]\n|]*?)(?:\\?\|([^\[\]\n]*))?\]\]');
 
 /// "[text](address)", with an optional "!" before. The address can be between
 /// < >, contain (one level of) parentheses, and be followed by a "title".
-final _link = RegExp(
-  r'(!?)\[((?:\[[^\[\]\n]*\]|[^\[\]\n])*)\]'
-  r'\(\s*(?:<([^<>\n]*)>|((?:\([^()\s]*\)|[^()\s])*))'
-  r'''(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)''',
-);
+final _link = RegExp('(!?)$_linkText');
+final _image = RegExp('(!)$_linkText');
+
+const _linkText =
+    r'\[((?:\[[^\[\]\n]*\]|[^\[\]\n])*)\]'
+    r'\(\s*(?:<([^<>\n]*)>|((?:\([^()\s]*\)|[^()\s])*))'
+    r'''(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)''';
 
 final _imageName = RegExp(
   r'\.(?:png|jpe?g|gif|svg|webp|bmp|avif|heic|tiff?)$',
@@ -141,14 +143,19 @@ String _convertLinks(String note, {required void Function(String) onImage}) {
         : 'Voir la note : ${_targetText(target)}';
   });
 
-  return note.replaceAllMapped(_link, (match) {
+  String convert(Match match) {
     final text = match[2]!;
     final address = (match[3] ?? match[4]!).trim();
     if (address.isEmpty || _outside.hasMatch(address)) return match[0]!;
     if (match[1]!.isNotEmpty) return image(_decode(address), text);
     // A link to another note: only its text means something in the app.
     return text.trim().isEmpty ? _targetText(_decode(address)) : text;
-  });
+  }
+
+  // The images first: one can be the text of a link.
+  return note
+      .replaceAllMapped(_image, convert)
+      .replaceAllMapped(_link, convert);
 }
 
 /// "folder/Note#Heading" -> "Note > Heading", as Obsidian shows it.
@@ -167,13 +174,17 @@ String _targetText(String target) {
 
 String _lastPart(String path) => path.trim().split('/').last.trim();
 
-String _decode(String address) {
-  try {
-    return Uri.decodeComponent(address);
-  } on ArgumentError {
-    return address; // A "%" that is not a code.
-  }
-}
+/// Only the codes are read: Uri.decodeComponent refuses an address that also
+/// has accents, and Obsidian writes "schéma%201.png".
+String _decode(String address) =>
+    address.replaceAllMapped(RegExp('(?:%[0-9a-fA-F]{2})+'), (match) {
+      try {
+        return Uri.decodeComponent(match[0]!);
+      } on FormatException {
+        // Not UTF-8. The spaces at least can be read.
+        return match[0]!.replaceAll('%20', ' ');
+      }
+    });
 
 // ---------------------------------------------------------------------------
 // Footnotes
@@ -204,7 +215,7 @@ String _convertFootnotes(String note) {
       .join('\n')
       // "^[text]": a footnote written in the middle of the text.
       .replaceAllMapped(
-        RegExp(r' ?\^\[([^\[\]\n]+)\]'),
+        RegExp(r' ?\^\[((?:\[\[[^\[\]\n]*\]\]|\[[^\[\]\n]*\]|[^\[\]\n])+)\]'),
         (match) => ' (${match[1]})',
       )
       .replaceAllMapped(

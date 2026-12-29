@@ -169,6 +169,29 @@ void main() {
       expect(note.missingImages, ['a b.png', 'c d.jpg']);
     });
 
+    test('have a readable name, whatever the way it is encoded', () {
+      // Obsidian only encodes the spaces: the accents stay as they are.
+      expect(convert('![](img/schéma%201.png)').missingImages, [
+        'schéma 1.png',
+      ]);
+      expect(convert('![](sch%C3%A9ma.png)').missingImages, ['schéma.png']);
+      // An old encoding, and a % that is not a code.
+      expect(convert('![](caf%E9%20a.png)').missingImages, ['caf%E9 a.png']);
+      expect(convert('![](100%.png)').missingImages, ['100%.png']);
+    });
+
+    test('inside a link are found too', () {
+      final note = convert('[![x](a.png)](https://a.fr) [![](b.png)](c.md)');
+      expect(
+        note.content,
+        endsWith(
+          '[Image non importée : a.png (x)](https://a.fr) '
+          'Image non importée : b.png',
+        ),
+      );
+      expect(note.missingImages, ['a.png', 'b.png']);
+    });
+
     test('of a website are left to the reader', () {
       final note = convert('![x](https://a.fr/b.png)');
       expect(note.content, endsWith('![x](https://a.fr/b.png)'));
@@ -253,6 +276,13 @@ void main() {
         'Un mot[^1], un autre^[ici] et [^x].\n\n[^1]: Suite\n    de la note',
       ),
       'Un mot (note 1), un autre (ici) et [^x].\n\nNote 1 : Suite\nde la note',
+    );
+  });
+
+  test('a footnote in the text can contain links', () {
+    expect(
+      body('Un mot^[voir [[Suites]] et [ce site](https://a.fr/b)].'),
+      'Un mot (voir Suites et [ce site](https://a.fr/b)).',
     );
   });
 
