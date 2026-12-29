@@ -287,6 +287,19 @@ void main() {
     );
   });
 
+  test('footnotes in a callout or after a few spaces become text too', () {
+    expect(
+      body('> [!info] A\n> Un mot[^1].\n>\n> [^1]: Suite'),
+      '> [!info] A\n> Un mot (note 1).\n>\n> Note 1 : Suite',
+    );
+    // The reader of the app cannot open this one.
+    expect(body('a[^1]\n\n [^1]: - b'), 'a (note 1)\n\n Note 1 : - b');
+    expect(
+      body('- a[^1]\n\n  [^1]: b\n\n  c'),
+      '- a (note 1)\n\n  Note 1 : b\n\n  c',
+    );
+  });
+
   test('a footnote in the text can contain links', () {
     expect(
       body('Un mot^[voir [[Suites]] et [ce site](https://a.fr/b)].'),

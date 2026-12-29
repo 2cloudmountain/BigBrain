@@ -190,7 +190,8 @@ String _decode(String address) =>
 // Footnotes
 // ---------------------------------------------------------------------------
 
-final _footnoteStart = RegExp(r'^\[\^([^\]\s]+)\]:[ \t]*');
+/// Group 1: what comes before (the ">" of a quote, spaces); group 2: the name.
+final _footnoteStart = RegExp(r'^((?:[ \t]*>)*[ \t]*)\[\^([^\]\s]+)\]:[ \t]*');
 
 /// Writes the footnotes as normal text: the reader does not show them well.
 String _convertFootnotes(String note) {
@@ -199,9 +200,12 @@ String _convertFootnotes(String note) {
   for (var i = 0; i < lines.length; i++) {
     final match = _footnoteStart.firstMatch(lines[i]);
     if (match == null) continue;
-    names.add(match[1]!);
-    lines[i] = 'Note ${match[1]} : ${lines[i].substring(match.end)}'
+    final before = match[1]!;
+    names.add(match[2]!);
+    lines[i] = '${before}Note ${match[2]} : ${lines[i].substring(match.end)}'
         .trimRight();
+    // The next lines may belong to the same quote or list.
+    if (before.isNotEmpty) continue;
     // The rest of the footnote is indented: at the start of the line, it would
     // otherwise become a code.
     for (var next = i + 1; next < lines.length; next++) {
