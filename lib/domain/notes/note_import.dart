@@ -14,10 +14,18 @@ class ImportedNote {
     this.missingImages = const [],
   });
 
-  ImportedNote.fromConverted(ConvertedNote note, {required this.folders})
-    : title = note.title,
-      content = note.content,
-      missingImages = note.missingImages;
+  /// The names of the [folders] are cleaned. trim also removes invisible
+  /// characters that Android keeps, and the database does not.
+  ImportedNote.fromConverted(
+    ConvertedNote note, {
+    required List<String> folders,
+  }) : folders = [
+         for (final name in folders)
+           if (name.trim().isNotEmpty) name.trim(),
+       ],
+       title = note.title,
+       content = note.content,
+       missingImages = note.missingImages;
 
   final List<String> folders;
   final String title;

@@ -148,6 +148,17 @@ void main() {
     );
   });
 
+  test(
+    'invisible characters around the name of a folder are removed',
+    () async {
+      // SQLite loses the first one: two folders would have the same name.
+      await import({'\uFEFFS1/ \u0085/A.md': 'a', 'S1/B.md': 'b'});
+      final folders = await db.select(db.subjects).get();
+      expect(folders.map((folder) => folder.name), ['S1']);
+      expect(await content(), hasLength(2));
+    },
+  );
+
   group('a course that already exists', () {
     const notes = {'suites.md': 'nouveau', 'Limites.md': 'b'};
 
