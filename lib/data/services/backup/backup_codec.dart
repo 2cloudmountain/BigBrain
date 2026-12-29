@@ -309,7 +309,13 @@ class _Fields {
 
   String text(String key) => value<String>(key);
 
-  int id(String key) => _atLeast(1, key);
+  /// SQLite numbers each new row after the largest id ever used. Without room
+  /// after it, nothing could be added any more, even after another import.
+  int id(String key) {
+    final number = _atLeast(1, key);
+    if (number > 1 << 53) throw _damaged('$_where.$key');
+    return number;
+  }
 
   int count(String key) => _atLeast(0, key);
 
@@ -336,6 +342,8 @@ class _Fields {
   DateTime date(String key) {
     final date = DateTime.tryParse(text(key));
     if (date == null || !date.isUtc) throw _damaged('$_where.$key');
+    // SQLite cannot compare the other years: the card would never be due.
+    if (date.year < 0 || date.year > 9999) throw _damaged('$_where.$key');
     return date;
   }
 

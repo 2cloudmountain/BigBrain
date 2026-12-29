@@ -159,6 +159,24 @@ void main() {
     );
   });
 
+  test('names that differ only by the way their accents are stored', () async {
+    // Two folders in the database, for example after an import of notes: the
+    // backup must stay usable, even if the screens no longer allow it.
+    await db.batch(
+      (batch) => batch.insertAll(db.subjects, const [
+        SubjectRow(id: 1, name: 'Électronique'),
+        SubjectRow(id: 2, name: 'E\u0301lectronique'),
+        SubjectRow(id: 3, name: 'é', parentId: 1),
+        SubjectRow(id: 4, name: 'e\u0301', parentId: 1),
+      ]),
+    );
+    final before = await contentOf(db);
+    await backups.export(BackupDestination.otherApp);
+    files.toChoose = files.shared;
+    await backups.restore((await backups.choose())!);
+    expect(await contentOf(db), before);
+  });
+
   test('saved in a folder: the same file as the shared one', () async {
     await fill();
     expect(await backups.export(BackupDestination.otherApp), isFalse);
@@ -412,6 +430,14 @@ void main() {
         second['parentId'] = first['id'];
       },
       'same id': (j) => j['cards'][1]['id'] = 7,
+      // SQLite would refuse every new course, even after another import.
+      'largest possible id': (j) =>
+          j['courses'].add({...j['courses'][0], 'id': 0x7fffffffffffffff}),
+      // SQLite cannot compare these dates: the card would never be due.
+      'date after year 9999': (j) =>
+          j['cards'][0]['dueAt'] = '+275760-09-13T00:00:00.000Z',
+      'date before year 0': (j) =>
+          j['cards'][0]['dueAt'] = '-000001-01-01T00:00:00.000Z',
       'course without subject': (j) => j['courses'][0]['subjectId'] = 4,
       'card without course': (j) => j['cards'][0]['courseId'] = 6,
       'review without card': (j) => j['reviews'][0]['cardId'] = 6,
