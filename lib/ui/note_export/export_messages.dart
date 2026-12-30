@@ -15,7 +15,10 @@ String exportErrorMessage(Object error) => switch (error) {
   NoteWriteException(problem: NoteWriteProblem.refused) =>
     'Android refuse d’écrire dans ce dossier. Rien n’a été exporté\u00A0: '
         'choisissez-en un autre.',
-  _ => 'L’export a échoué. Réessayez ou choisissez un autre dossier.',
+  // Android does not always say that the storage is full.
+  _ =>
+    'L’export a échoué. Vérifiez qu’il reste de la place, puis réessayez ou '
+        'choisissez un autre dossier.',
 };
 
 /// Same as [exportErrorMessage], for the file of one course.

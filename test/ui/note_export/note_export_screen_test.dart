@@ -510,12 +510,14 @@ void main() {
     (
       'other problem',
       const NoteWriteException(NoteWriteProblem.other),
-      'L’export a échoué. Réessayez ou choisissez un autre dossier.',
+      'L’export a échoué. Vérifiez qu’il reste de la place, puis réessayez ou '
+          'choisissez un autre dossier.',
     ),
     (
       'unknown error',
       StateError('test'),
-      'L’export a échoué. Réessayez ou choisissez un autre dossier.',
+      'L’export a échoué. Vérifiez qu’il reste de la place, puis réessayez ou '
+          'choisissez un autre dossier.',
     ),
   ]) {
     testWidgets('$name: a message, then it can start again', (tester) async {
