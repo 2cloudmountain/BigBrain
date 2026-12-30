@@ -42,6 +42,10 @@ class BackupRepository {
   /// file, which could fill the memory of the phone.
   static const maxMegabytes = 100;
 
+  /// Even a backup of the app is refused beyond: it is read whole, and the
+  /// system would close the app in the middle.
+  static const maxBackupMegabytes = 500;
+
   /// Makes a backup of all the data, and lets the user save it in a folder of
   /// the phone or share it with another app.
   ///
@@ -81,11 +85,16 @@ class BackupRepository {
     await _checkNothingInPreparation();
     final file = await _files.choose();
     if (file == null) return null;
-    // Checked before reading, to not fill the memory. But the app never refuses
-    // its own backup: several imports of notes can make a very large one.
-    if (await file.length() > maxMegabytes * 1024 * 1024 &&
-        !await _startsLikeBackup(file)) {
-      throw const BackupException(BackupProblem.unreadable, 'too large');
+    // Checked before reading, to not fill the memory. A backup of the app can be
+    // much larger than another file: several imports of notes are enough.
+    final megabytes = await file.length() / (1024 * 1024);
+    if (megabytes > maxMegabytes) {
+      if (!await _startsLikeBackup(file)) {
+        throw const BackupException(BackupProblem.unreadable, 'too large');
+      }
+      if (megabytes > maxBackupMegabytes) {
+        throw const BackupException(BackupProblem.tooLarge);
+      }
     }
     return decodeBackup(await file.readAsBytes());
   }

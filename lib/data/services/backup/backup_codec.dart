@@ -35,6 +35,9 @@ enum BackupProblem {
   /// Made by a more recent version of the app.
   tooRecent,
 
+  /// A backup, but it would fill the memory of the phone.
+  tooLarge,
+
   /// A backup, but with missing or contradictory data.
   damaged,
 }

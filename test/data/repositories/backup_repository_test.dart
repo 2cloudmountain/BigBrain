@@ -367,6 +367,13 @@ void main() {
       );
       expect(video.wasRead, isFalse);
     }
+
+    final tooLarge = _LargeFile(files.shared!, 501 * 1024 * 1024);
+    await expectLater(
+      BackupRepository(db, tooLarge).choose(),
+      throwsProblem(BackupProblem.tooLarge),
+    );
+    expect(tooLarge.wasRead, isFalse);
   });
 
   group('unreadable:', () {
