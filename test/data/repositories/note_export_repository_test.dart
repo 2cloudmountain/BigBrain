@@ -607,5 +607,41 @@ void main() {
       );
       expect(plan.conflicts, hasLength(2));
     });
+
+    test('three courses of the same title, the first one deleted since: no '
+        'course receives the text of another one', () async {
+      final folder = await addFolder('Analyse');
+      final ids = [
+        for (var i = 1; i <= 3; i++)
+          await addCourse(folder, 'Suites', content: '# Suites\n\nTexte $i'),
+      ];
+      final import = importInto(db);
+      final notes = await exportAndRead(import);
+      await deleteCourse(ids.first);
+
+      Future<Map<int, (String, String)>> courses() async => {
+        for (final course in await db.select(db.courses).get())
+          course.id: (course.title, course.content),
+      };
+      Future<ImportResult> replace(List<ImportedNote> notes) => import.save(
+        notes,
+        destinationId: null,
+        choice: ConflictChoice.replaceText,
+      );
+      final kept = await courses();
+
+      // One file alone, then all of them, twice.
+      expect((await replace([notes[1]])).replaced, 1);
+      expect(await courses(), kept);
+      for (var number = 2; number <= 3; number++) {
+        final result = await replace(notes);
+        expect((result.added, result.replaced), (1, 2));
+        kept[(await courses()).keys.last] = (
+          'Suites ($number)',
+          '# Suites ($number)\n\nTexte 1',
+        );
+        expect(await courses(), kept);
+      }
+    });
   });
 }

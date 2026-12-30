@@ -1,4 +1,5 @@
 import '../generation/ai_answers.dart';
+import 'front_matter.dart';
 import 'note_masker.dart';
 import 'obsidian_converter.dart';
 
@@ -11,7 +12,13 @@ import 'obsidian_converter.dart';
 ///
 /// Except for what the import rewrites in any note: footnotes, links to other
 /// notes, images of the phone and unknown callouts.
-String exportObsidianNote({required String title, required String content}) {
+///
+/// [courseKey] is written in the properties of the note: see [courseKeyLine].
+String exportObsidianNote({
+  required String title,
+  required String content,
+  String? courseKey,
+}) {
   final text = content.replaceAll('\r\n', '\n').trimRight();
   final firstLine = text.trimLeft().split('\n').first.trimRight();
   final hasTitle =
@@ -20,7 +27,9 @@ String exportObsidianNote({required String title, required String content}) {
   final note = _adapt(hasTitle ? withTitle(text, title) : '# $title\n\n$text')
       .trimRight();
   if (convertObsidianNote(note, fileName: '')?.title == title) {
-    return '$note\n';
+    return courseKey == null
+        ? '$note\n'
+        : '---\n${courseKeyLine(courseKey)}\n---\n\n$note\n';
   }
 
   // Rare: a title that a heading cannot hold, like "Langage C #". Obsidian and
@@ -35,7 +44,8 @@ String exportObsidianNote({required String title, required String content}) {
   // A note without any text would not be imported. "\" before each sign: the
   // import must find the same title in the heading.
   final heading = title.replaceAllMapped(_sign, (sign) => '\\${sign[0]}');
-  return '---\ntitle: "$quoted"\n---\n\n'
+  final keyLine = courseKey == null ? '' : '${courseKeyLine(courseKey)}\n';
+  return '---\ntitle: "$quoted"\n$keyLine---\n\n'
       '${body.isEmpty ? '# $heading' : body}\n';
 }
 

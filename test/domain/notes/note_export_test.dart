@@ -86,6 +86,7 @@ void main() {
       expect(notesOf(plan), ['Projets/Suites.md']);
       expect(plan.notes.single, (
         courseId: 14,
+        courseKey: null,
         title: 'Suites',
         fileName: 'Suites.md',
         folder: plan.folders.single,
@@ -179,6 +180,23 @@ void main() {
         'Suites (2).md',
         'Suites (3).md',
       ]);
+    });
+
+    test('only the courses of the same title get a key', () {
+      CourseSummary course(int id, String title) => CourseSummary(
+        id: id,
+        subjectId: 1,
+        title: title,
+        createdAt: DateTime.utc(1970, 1, 1, 0, 0, id),
+      );
+      final plan = ExportPlan.of(
+        tree: SubjectTree(const [Subject(id: 1, name: 'A')]),
+        courses: [course(1, 'X'), course(2, 'x'), course(3, 'Y')],
+      );
+      expect(
+        {for (final note in plan.notes) note.courseId: note.courseKey},
+        {1: '1-1000', 2: '2-2000', 3: null},
+      );
     });
 
     test('titles that differ only by their capitals', () {

@@ -1,7 +1,8 @@
 import '../models/course_summary.dart';
+import '../models/subject.dart';
 import '../models/subject_tree.dart';
-import 'note_export.dart';
 import 'obsidian_converter.dart';
+import 'safe_file_name.dart';
 
 /// A converted note, with the folders that contained it: ["Semestre 1",
 /// "Analyse"]. The folder chosen by the user is not one of them.
@@ -11,24 +12,23 @@ class ImportedNote {
     required this.title,
     required this.content,
     this.missingImages = const [],
-    this.fileName,
+    this.courseKey,
   });
 
-  ImportedNote.fromConverted(
-    ConvertedNote note, {
-    required this.folders,
-    this.fileName,
-  }) : title = note.title,
-       content = note.content,
-       missingImages = note.missingImages;
+  ImportedNote.fromConverted(ConvertedNote note, {required this.folders})
+    : title = note.title,
+      content = note.content,
+      missingImages = note.missingImages,
+      courseKey = note.courseKey;
 
   final List<String> folders;
   final String title;
   final String content;
   final List<String> missingImages;
 
-  /// "Suites (2).md": tells apart the notes of the same title.
-  final String? fileName;
+  /// The course that this note was exported from: see CourseSummary.exportKey.
+  /// null for most notes, whose title is enough.
+  final String? courseKey;
 }
 
 /// Why a file could not become a course.
@@ -75,7 +75,8 @@ class ImportPlan {
 
   /// Puts [notes] in the folder [destinationId] (null: the root).
   ///
-  /// Folders of the same name are merged, capitals ignored. Throws an
+  /// Folders of the same name are merged, capitals ignored. So is a folder with
+  /// the name that an export gave it: "Maths - Info" for "Maths / Info". Throws an
   /// ArgumentError if a note would be at the root: a course needs a folder.
   factory ImportPlan.of(
     List<ImportedNote> notes, {
@@ -98,12 +99,17 @@ class ImportPlan {
       final key = name.toLowerCase();
       return children.putIfAbsent(parent, () => {}).putIfAbsent(key, () {
         final canExist = parent == null || parent.id != null;
-        final existing = canExist
-            ? tree
-                  .childrenOf(parent?.id)
-                  .where((s) => s.name.toLowerCase() == key)
-                  .firstOrNull
-            : null;
+        final siblings = canExist
+            ? tree.childrenOf(parent?.id)
+            : const <Subject>[];
+        final adapted = siblings
+            .where((s) => safeFolderName(s.name).toLowerCase() == key)
+            .take(2)
+            .toList();
+        final existing =
+            siblings.where((s) => s.name.toLowerCase() == key).firstOrNull ??
+            // With two of them, nothing says which one it is.
+            (adapted.length == 1 ? adapted.single : null);
         final folder = PlannedFolder(
           name: existing?.name ?? name,
           id: existing?.id,
@@ -136,7 +142,7 @@ class ImportPlan {
       folders: folders,
       courses: [
         for (final MapEntry(key: folder, value: notes) in notesByFolder.entries)
-          ..._plannedIn(folder, notes, existing[folder.id] ?? const {}, tree),
+          ..._plannedIn(folder, notes, existing[folder.id] ?? const {}),
       ],
     );
   }
@@ -163,9 +169,8 @@ class ImportPlan {
     PlannedFolder folder,
     List<ImportedNote> notes,
     Map<String, List<CourseSummary>> existing,
-    SubjectTree tree,
   ) {
-    final found = _coursesOf(notes, existing, folder, tree);
+    final found = _coursesOf(notes, existing);
     final taken = {for (final note in notes) note.title.toLowerCase()};
     final seen = <String>{};
     final planned = <PlannedCourse>[];
@@ -175,15 +180,15 @@ class ImportPlan {
       var title = note.title;
       var course = found[index];
       final isFirst = seen.add(key);
-      if (course == null && sameTitle > 1) {
-        // Which one is it? Replacing the text of a wrong course would be worse
-        // than adding one.
+      if (course == null && (!isFirst || sameTitle > 0)) {
+        // Which course is it? Replacing the text of a wrong one would be worse
+        // than adding one: the title must then be a new one.
+        final isInDoubt = note.courseKey != null || sameTitle > 1;
         do {
           title = freeTitle(note.title, taken);
-        } while (existing.containsKey(title.toLowerCase()));
-      } else if (course == null && (!isFirst || sameTitle == 1)) {
-        title = freeTitle(title, taken);
-        course = existing[title.toLowerCase()]?.first;
+        } while ((existing[title.toLowerCase()]?.length ?? 0) >
+            (isInDoubt ? 0 : 1));
+        course = existing[title.toLowerCase()]?.single;
       }
       planned.add((note: note, folder: folder, title: title, existing: course));
     }
@@ -195,8 +200,6 @@ class ImportPlan {
   static List<CourseSummary?> _coursesOf(
     List<ImportedNote> notes,
     Map<String, List<CourseSummary>> existing,
-    PlannedFolder folder,
-    SubjectTree tree,
   ) {
     final found = List<CourseSummary?>.filled(notes.length, null);
     final used = <int>{};
@@ -213,26 +216,24 @@ class ImportPlan {
     List<CourseSummary> sameTitle(ImportedNote note) =>
         existing[note.title.toLowerCase()] ?? const [];
 
-    // The name of each file, if this folder was exported now.
-    late final fileNames = {
-      for (final note in ExportPlan.of(
-        tree: tree,
-        courses: existing.values.expand((courses) => courses),
-        rootId: folder.id,
-      ).notes)
-        note.courseId: note.fileName.toLowerCase(),
-    };
-    match((note) {
-      final courses = sameTitle(note);
-      final fileName = note.fileName?.toLowerCase();
-      return courses.length < 2 || fileName == null
-          ? const []
-          : courses.where((course) => fileNames[course.id] == fileName);
-    });
+    // A note copied in Obsidian has the key of the first one: neither is sure.
+    final keys = <String, int>{};
+    for (final key in notes.map((note) => note.courseKey).nonNulls) {
+      keys.update(key, (count) => count + 1, ifAbsent: () => 1);
+    }
+    // A note with a key is only for its course. If this one was deleted, those
+    // of the same title are other courses.
     match(
-      (note) => sameTitle(note).where((course) => course.title == note.title),
+      (note) => keys[note.courseKey] == 1
+          ? sameTitle(note).where((c) => c.exportKey == note.courseKey)
+          : const [],
     );
-    match(sameTitle);
+    match(
+      (note) => note.courseKey == null
+          ? sameTitle(note).where((course) => course.title == note.title)
+          : const [],
+    );
+    match((note) => note.courseKey == null ? sameTitle(note) : const []);
     return found;
   }
 }

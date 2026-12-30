@@ -1,21 +1,37 @@
 /// Separates the properties that Obsidian writes at the top of a note (YAML,
 /// between two lines "---") from its text. [title] is the property "title",
-/// null if there is none.
+/// and [courseKey] the one of [courseKeyLine]; null if there is none.
 ///
 /// Two "---" can also be lines drawn around a text: this one is kept, unless
 /// it looks like properties.
-({String? title, String body}) splitFrontMatter(String note) {
+({String? title, String? courseKey, String body}) splitFrontMatter(
+  String note,
+) {
   final lines = note.split('\n');
-  if (lines.first.trimRight() != '---') return (title: null, body: note);
+  final noProperties = (title: null, courseKey: null, body: note);
+  if (lines.first.trimRight() != '---') return noProperties;
   final end = lines.indexWhere(
     (line) => line.trimRight() == '---' || line.trimRight() == '...',
     1,
   );
-  if (end == -1) return (title: null, body: note);
+  if (end == -1) return noProperties;
   final properties = lines.sublist(1, end);
-  if (!properties.every(_property.hasMatch)) return (title: null, body: note);
-  return (title: _titleIn(properties), body: lines.sublist(end + 1).join('\n'));
+  if (!properties.every(_property.hasMatch)) return noProperties;
+  return (
+    title: _titleIn(properties),
+    courseKey: properties
+        .map((line) => _courseKey.firstMatch(line)?[1])
+        .nonNulls
+        .firstOrNull,
+    body: lines.sublist(end + 1).join('\n'),
+  );
 }
+
+/// The property that says which course a note comes from. Only written when
+/// its title is not enough: see ExportedNote.
+String courseKeyLine(String key) => 'bigbrain-course: "$key"';
+
+final _courseKey = RegExp(r'''^bigbrain-course:\s*["']?(\d+-\d+)["']?\s*$''');
 
 /// A line of YAML: empty, a comment, "key: value", the element of a list, or
 /// the rest of the value above (indented).

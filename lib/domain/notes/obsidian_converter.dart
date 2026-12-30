@@ -9,6 +9,7 @@ class ConvertedNote {
     required this.title,
     required this.content,
     required this.missingImages,
+    this.courseKey,
   });
 
   final String title;
@@ -19,6 +20,9 @@ class ConvertedNote {
 
   /// The names of the images of the note, which are not imported.
   final List<String> missingImages;
+
+  /// The course that this note was exported from, if the note says it.
+  final String? courseKey;
 }
 
 /// Converts the text of an Obsidian note. [fileName] gives the title if the
@@ -32,7 +36,7 @@ ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
   if (text.startsWith('\uFEFF')) text = text.substring(1);
   text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
-  final (:title, :body) = splitFrontMatter(text);
+  final (:title, :courseKey, :body) = splitFrontMatter(text);
   final masker = NoteMasker();
   final images = <String>[];
   var note = masker.mask(body);
@@ -52,6 +56,7 @@ ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
     title: title,
     fileName: fileName,
     images: [for (final image in images) masker.unmask(image)],
+    courseKey: courseKey,
   );
 }
 
@@ -65,6 +70,7 @@ ConvertedNote _withTitle(
   required String? title,
   required String fileName,
   required List<String> images,
+  required String? courseKey,
 }) {
   // "# Title #" is another way to write "# Title".
   final heading = RegExp(r'^# +(.*?)(?: +#+)? *(?=\n|$)').firstMatch(note);
@@ -90,6 +96,7 @@ ConvertedNote _withTitle(
     title: chosen,
     content: isSame ? withTitle(note, chosen) : '# $chosen\n\n$note',
     missingImages: images,
+    courseKey: courseKey,
   );
 }
 

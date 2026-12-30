@@ -28,9 +28,11 @@ class ExportedFolder {
   String get label => parent == null ? title : '${parent!.label} / $title';
 }
 
-/// A .md file to write.
+/// A .md file to write. [courseKey]: null, unless another course of the folder
+/// has the same title. Only then does the import need it to find the course.
 typedef ExportedNote = ({
   int courseId,
+  String? courseKey,
   String title,
   String fileName,
   ExportedFolder folder,
@@ -52,7 +54,7 @@ class ExportPlan {
   /// null. Throws an [ExportSourceGoneException].
   ///
   /// The same folder always gives the same file names, whatever the order of
-  /// [courses]: the import uses them to find the courses again.
+  /// [courses].
   factory ExportPlan.of({
     required SubjectTree tree,
     required Iterable<CourseSummary> courses,
@@ -107,9 +109,20 @@ class ExportPlan {
         taken,
         extension: '.md',
       );
+      final titles = <String, int>{};
+      for (final course in inside) {
+        titles.update(
+          course.title.toLowerCase(),
+          (count) => count + 1,
+          ifAbsent: () => 1,
+        );
+      }
       for (final (index, course) in inside.indexed) {
         notes.add((
           courseId: course.id,
+          courseKey: titles[course.title.toLowerCase()]! > 1
+              ? course.exportKey
+              : null,
           title: course.title,
           fileName: fileNames[index],
           folder: parent,

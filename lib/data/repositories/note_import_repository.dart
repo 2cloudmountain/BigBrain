@@ -105,13 +105,7 @@ class NoteImportRepository {
         if (note == null) {
           skipped.add((path: _pathOf(file), problem: problem!));
         } else {
-          notes.add(
-            ImportedNote.fromConverted(
-              note,
-              folders: file.folders,
-              fileName: file.name,
-            ),
-          );
+          notes.add(ImportedNote.fromConverted(note, folders: file.folders));
         }
       }
       onProgress?.call((start + _batchSize).clamp(0, sorted.length));
@@ -156,9 +150,14 @@ class NoteImportRepository {
   }) => _db.transaction(() async {
     final courses = _db.courses;
     // Without the text of the courses.
-    final titles = await (_db.selectOnly(
-      courses,
-    )..addColumns([courses.id, courses.subjectId, courses.title])).get();
+    final titles =
+        await (_db.selectOnly(courses)..addColumns([
+              courses.id,
+              courses.subjectId,
+              courses.title,
+              courses.createdAt,
+            ]))
+            .get();
     return ImportPlan.of(
       notes,
       destinationId: destinationId,
@@ -169,6 +168,7 @@ class NoteImportRepository {
             id: row.read(courses.id)!,
             subjectId: row.read(courses.subjectId)!,
             title: row.read(courses.title)!,
+            createdAt: row.read(courses.createdAt)!,
           ),
       ],
     );

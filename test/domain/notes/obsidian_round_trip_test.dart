@@ -470,6 +470,29 @@ void main() {
     expect(watch.elapsed, lessThan(const Duration(seconds: 20)));
   });
 
+  test('the key of a course comes back, and changes nothing else', () {
+    for (final (title, content) in [
+      ('Suites', '# Suites\n\n---\na: b\n---\n\nTexte'),
+      ('Langage C #', '# Langage C #\n\nTexte'),
+      ('Vide', ''),
+    ]) {
+      final note = exportObsidianNote(
+        title: title,
+        content: content,
+        courseKey: '12-1000',
+      );
+      final back = convertObsidianNote(note, fileName: 'x.md')!;
+      final without = convertObsidianNote(
+        exportObsidianNote(title: title, content: content),
+        fileName: 'x.md',
+      )!;
+      expect(back.courseKey, '12-1000');
+      expect(without.courseKey, isNull);
+      expect(back.title, title);
+      expect(back.content, without.content);
+    }
+  });
+
   test('Windows line breaks and spaces at the end', () {
     expect(export('# T\r\n\r\na\r\nb\r\n \r\n'), '# T\n\na\nb\n');
   });

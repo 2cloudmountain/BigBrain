@@ -4,16 +4,16 @@ import 'package:big_brain/domain/models/subject_tree.dart';
 import 'package:big_brain/domain/notes/note_import.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// "Folder/Title", or "Folder/Title < File.md".
+/// "Folder/Title", or "Folder/Title < key".
 ImportedNote note(String path) {
-  final [name, ...file] = path.split(' < ');
+  final [name, ...key] = path.split(' < ');
   final parts = name.split('/');
   final title = parts.removeLast();
   return ImportedNote(
     folders: parts,
     title: title,
     content: '# $title',
-    fileName: file.firstOrNull,
+    courseKey: key.firstOrNull,
   );
 }
 
@@ -77,39 +77,110 @@ void main() {
     expect(result.conflicts.single.existing!.id, 8);
   });
 
+  group('a folder whose name was adapted by an export', () {
+    ImportPlan into(List<String> names, String note) => ImportPlan.of(
+      [
+        ImportedNote(folders: [note], title: 'A', content: '# A'),
+      ],
+      destinationId: null,
+      tree: SubjectTree([
+        for (final (index, name) in names.indexed)
+          Subject(id: index + 1, name: name),
+      ]),
+      courses: const [],
+    );
+
+    test('is found again', () {
+      final folder = into([
+        'Maths / Info',
+        'Autre',
+      ], 'maths - info').mergedFolders.single;
+      expect((folder.id, folder.name), (1, 'Maths / Info'));
+    });
+
+    test('a folder that really has this name comes first', () {
+      final result = into(['Maths / Info', 'Maths - Info'], 'Maths - Info');
+      expect(result.mergedFolders.single.id, 2);
+    });
+
+    test('in doubt, a folder is added', () {
+      final result = into(['Maths / Info', 'Maths : Info'], 'Maths - Info');
+      expect(result.newFolders.single.name, 'Maths - Info');
+      // The number depends on the other folders: it proves nothing.
+      expect(
+        into(['Maths / Info'], 'Maths - Info (2)').newFolders,
+        hasLength(1),
+      );
+    });
+  });
+
   group('several courses of the same title', () {
-    const courses = [
-      CourseSummary(id: 12, subjectId: 2, title: 'X (2)'),
-      CourseSummary(id: 11, subjectId: 2, title: 'X'),
-      CourseSummary(id: 10, subjectId: 2, title: 'X'),
-      CourseSummary(id: 5, subjectId: 2, title: 'suites'),
-      CourseSummary(id: 20, subjectId: 2, title: 'Suites'),
+    CourseSummary course(int id, String title) => CourseSummary(
+      id: id,
+      subjectId: 2,
+      title: title,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(id * 1000, isUtc: true),
+    );
+    final courses = [
+      course(12, 'X (2)'),
+      course(11, 'X'),
+      course(10, 'X'),
+      course(5, 'suites'),
+      course(20, 'Suites'),
     ];
 
-    List<(String, int?)> planned(List<String> notes) => [
-      for (final course in plan(notes, to: 2, courses: courses).courses)
+    List<(String, int?)> planned(
+      List<String> notes, {
+      List<CourseSummary>? among,
+    }) => [
+      for (final course in plan(
+        notes,
+        to: 2,
+        courses: among ?? courses,
+      ).courses)
         (course.title, course.existing?.id),
     ];
 
-    test('the name of the file says which one it is', () {
-      expect(planned(['X < X.md', 'X < X (3).md', 'X (2) < X (2).md']), [
+    test('the key of the note says which one it is', () {
+      expect(planned(['X < 10-10000', 'X < 11-11000', 'X (2)']), [
         ('X', 10),
         ('X', 11),
         ('X (2)', 12),
       ]);
-      expect(planned(['X < X (3).md']), [('X', 11)]);
+      expect(planned(['X < 11-11000']), [('X', 11)]);
     });
 
     test('capitals tell them apart', () {
       expect(planned(['Suites', 'suites']), [('Suites', 20), ('suites', 5)]);
-      expect(planned(['suites < autre.md']), [('suites', 5)]);
+      expect(planned(['suites']), [('suites', 5)]);
     });
 
     test('in doubt, no course is replaced', () {
-      expect(planned(['X', 'X < X perso.md', 'SUITES']), [
+      expect(planned(['X', 'X', 'SUITES']), [
         ('X (3)', null),
         ('X (4)', null),
         ('SUITES (2)', null),
+      ]);
+    });
+
+    test('the key of a deleted course, even with one course left', () {
+      expect(
+        planned(['X < 9-9000', 'X < 11-11000'], among: [course(11, 'X')]),
+        [('X (2)', null), ('X', 11)],
+      );
+      expect(planned(['X < 9-9000'], among: [course(11, 'X')]), [
+        ('X (2)', null),
+      ]);
+    });
+
+    test('the key of another phone, with the same id', () {
+      expect(planned(['X < 10-777']), [('X (3)', null)]);
+    });
+
+    test('a note copied in Obsidian, with its key', () {
+      expect(planned(['X < 10-10000', 'X < 10-10000']), [
+        ('X (3)', null),
+        ('X (4)', null),
       ]);
     });
   });

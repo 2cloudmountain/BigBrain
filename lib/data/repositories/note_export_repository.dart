@@ -63,15 +63,21 @@ class NoteExportRepository {
   Future<ExportPlan> plan({int? subjectId}) => _db.transaction(() async {
     final courses = _db.courses;
     // Without the text of the courses.
-    final rows = await (_db.selectOnly(
-      courses,
-    )..addColumns([courses.id, courses.subjectId, courses.title])).get();
+    final rows =
+        await (_db.selectOnly(courses)..addColumns([
+              courses.id,
+              courses.subjectId,
+              courses.title,
+              courses.createdAt,
+            ]))
+            .get();
     final summaries = [
       for (final row in rows)
         CourseSummary(
           id: row.read(courses.id)!,
           subjectId: row.read(courses.subjectId)!,
           title: row.read(courses.title)!,
+          createdAt: row.read(courses.createdAt)!,
         ),
     ];
     return ExportPlan.of(
@@ -154,7 +160,12 @@ class NoteExportRepository {
           if (texts.containsKey(note.courseId)) note,
       ];
       final files = await _convertAll([
-        for (final note in found) texts[note.courseId]!,
+        for (final note in found)
+          (
+            title: texts[note.courseId]!.title,
+            content: texts[note.courseId]!.content,
+            courseKey: note.courseKey,
+          ),
       ]);
       for (final (index, note) in found.indexed) {
         checkNotCancelled();
@@ -167,7 +178,9 @@ class NoteExportRepository {
     return done;
   }
 
-  Future<Map<int, CourseText>> _readTexts(List<int> ids) async {
+  Future<Map<int, ({String title, String content})>> _readTexts(
+    List<int> ids,
+  ) async {
     final rows = await (_db.select(
       _db.courses,
     )..where((c) => c.id.isIn(ids))).get();
@@ -195,21 +208,22 @@ class NoteExportRepository {
       _db.courses,
     )..where((c) => c.id.equals(id))).getSingleOrNull();
     if (row == null) throw const ExportSourceGoneException();
-    // The same name as in the export of its folder: "Title (2).md" for the
-    // second course of this title. The import then finds the right one.
+    // The same name and key as in the export of its folder: "Title (2).md" for
+    // the second course of this title. The import then finds the right one.
     final folder = await plan(subjectId: row.subjectId);
     final note = folder.notes.where((note) => note.courseId == id).firstOrNull;
     if (note == null) throw const ExportSourceGoneException();
     return (
       fileName: note.fileName,
-      bytes: (await _convertAll([(title: row.title, content: row.content)]))
-          .single,
+      bytes: (await _convertAll([
+        (title: row.title, content: row.content, courseKey: note.courseKey),
+      ])).single,
     );
   }
 }
 
 /// A course to convert.
-typedef CourseText = ({String title, String content});
+typedef CourseText = ({String title, String content, String? courseKey});
 
 Future<List<Uint8List>> _convertInBackground(List<CourseText> courses) =>
     // An isolate is a thread with its own memory: the screens stay smooth.
@@ -217,6 +231,8 @@ Future<List<Uint8List>> _convertInBackground(List<CourseText> courses) =>
 
 /// The .md file of each course, in UTF-8.
 List<Uint8List> convertCourses(List<CourseText> courses) => [
-  for (final (:title, :content) in courses)
-    utf8.encode(exportObsidianNote(title: title, content: content)),
+  for (final (:title, :content, :courseKey) in courses)
+    utf8.encode(
+      exportObsidianNote(title: title, content: content, courseKey: courseKey),
+    ),
 ];
