@@ -334,15 +334,7 @@ void _checkAnyText(String text, String fileName, String reason) {
   try {
     _Shown(note.content);
     splitMarkdownBlocks(note.content);
-  } catch (error, stack) {
-    // Three bugs of the Markdown package itself, whatever the rules of the
-    // app: "[a\" at the end of a text, "[a] | b" above "|---|---|---|", and a
-    // footnote that contains a list.
-    if ('$stack'.contains('link_reference_definition_syntax.dart') ||
-        '$error'.contains('BlockParser.parseLines is not advancing') ||
-        '$error'.contains("'List<Node>' is not a subtype")) {
-      return;
-    }
+  } catch (error) {
     fail('$reason\n  the reader refuses it (${error.runtimeType}): $error');
   }
 }

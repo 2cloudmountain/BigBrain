@@ -16,6 +16,7 @@ final appBlockSyntaxes = List<md.BlockSyntax>.unmodifiable([
   MathBlockSyntax(),
   CalloutSyntax(),
   HtmlAsTextSyntax(),
+  const DefinitionLineSyntax(),
   const BracketTextSyntax(),
   const FootnoteSyntax(),
 ]);

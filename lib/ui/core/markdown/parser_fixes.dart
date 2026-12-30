@@ -20,9 +20,14 @@ class BracketTextSyntax extends md.ParagraphSyntax {
   @override
   RegExp get pattern => _never;
 
+  /// The rules are also tried on each next line of a paragraph, to know if it
+  /// ends there. This one never ends a paragraph, so it only reads the first
+  /// line of a block. Otherwise each line would read all the next ones, which
+  /// would do the same: twice as long for each line more.
   @override
   bool canParse(md.BlockParser parser) =>
       _start.hasMatch(parser.current.content) &&
+      parser.linesToConsume.length == 1 &&
       (_isBrokenTable(parser) || _isBrokenDefinition(parser));
 
   static bool _isBrokenTable(md.BlockParser parser) {
@@ -44,6 +49,46 @@ class BracketTextSyntax extends md.ParagraphSyntax {
       return false;
     } on RangeError {
       return true;
+    }
+  }
+}
+
+/// Reads a link definition ("[a]: address") followed by another line in
+/// brackets, without looking further.
+///
+/// The Markdown package reads all the lines up to the end of the paragraph for
+/// each definition: a list of a thousand links took seconds. The result is the
+/// same: a line starting with "[" cannot go on with a complete definition.
+class DefinitionLineSyntax extends md.LinkReferenceDefinitionSyntax {
+  const DefinitionLineSyntax();
+
+  /// Not "[^": it is a footnote.
+  static final _start = RegExp(r'^ {0,3}\[(?!\^)');
+  static final _next = RegExp(r'^ {0,3}\[');
+
+  @override
+  bool canParse(md.BlockParser parser) =>
+      _start.hasMatch(parser.current.content) &&
+      parser.matchesNext(_next) &&
+      parser.linesToConsume.length == 1 &&
+      // Another document: the link is added to the real one by parse.
+      _isComplete(parser.current, md.Document());
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    _isComplete(parser.current, parser.document);
+    parser.advance();
+    return null;
+  }
+
+  /// True if [line] alone is a definition, which is then added to [document].
+  static bool _isComplete(md.Line line, md.Document document) {
+    final alone = md.BlockParser([line], document);
+    try {
+      const md.LinkReferenceDefinitionSyntax().parse(alone);
+      return alone.isDone;
+    } on RangeError {
+      return false; // See BracketTextSyntax.
     }
   }
 }

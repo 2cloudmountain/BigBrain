@@ -74,6 +74,50 @@ void main() {
     ]);
   });
 
+  // Once, the time doubled with each line: 10 seconds for 18 lines.
+  for (final line in [
+    '[1] Auteur, Titre, 2020.',
+    '[0, 1] est un intervalle',
+    '[Cours](https://exemple.fr/a)',
+    '[a]: https://exemple.fr/a',
+    r'[a\',
+    '[a]: <',
+  ]) {
+    test('1000 lines "$line" are read fast', () {
+      final text = List.filled(1000, line).join('\n');
+      final watch = Stopwatch()..start();
+      expect(splitMarkdownBlocks(text), [text]);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+  }
+
+  test('link definitions one under the other are all found', () {
+    final document = md.Document(
+      blockSyntaxes: appBlockSyntaxes,
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+    );
+    final nodes = document.parseLines(
+      const LineSplitter().convert(
+        '[a]: https://a.fr\n'
+        '[b]: <https://b.fr> "B"\n'
+        '[c]: https://c.fr\n'
+        '[d]:\nhttps://d.fr\n'
+        '\n'
+        '[a] [b]',
+      ),
+    );
+    expect(
+      document.linkReferences.map((key, l) => MapEntry(key, l.destination)),
+      {
+        'a': 'https://a.fr',
+        'b': 'https://b.fr',
+        'c': 'https://c.fr',
+        'd': 'https://d.fr',
+      },
+    );
+    expect(md.renderToHtml(nodes), contains('<a href="https://b.fr"'));
+  });
+
   test('random brackets, tables and footnotes never stop the parser', () {
     const pieces = [
       '[a]',
