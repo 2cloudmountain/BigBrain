@@ -34,9 +34,15 @@ class NoteMasker {
   static final _indentedCode = RegExp(r'(?: {4}|\t)[^\n]*\S[^\n]*');
   static final _listItem = RegExp(r'[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]');
 
+  /// A line that ends a list even without a blank line before it.
+  static final _endsList = RegExp(r'#{1,6}(?:[ \t]|$)|>|(?:[-*_][ \t]*){3,}$');
+
   static final _blankLine = RegExp('\\n$_quotes[ \\t]*(?=\\n)');
   static final _escape = RegExp(r'\\[!-/:-@\[-`{-~]');
   static final _backticks = RegExp('`+');
+
+  /// A $$, or an escaped character, which is not the start of one.
+  static final _displaySign = RegExp(r'\\[^]|\$\$');
 
   /// A formula as Obsidian reads it: no space just inside the $, no digit just
   /// after. So "5 $ et 10 $" is a text.
@@ -51,6 +57,9 @@ class NoteMasker {
   /// comments.
   String mask(String text) {
     text = text.replaceAll(RegExp('[$_open$_close]'), '\uFFFD');
+    _paragraph = (start: 0, end: -1);
+    _signs = const [];
+    _signIndex = const {};
     final out = StringBuffer();
     var i = 0;
     var isInList = false;
@@ -68,6 +77,9 @@ class NoteMasker {
           out.write(fence[1]);
           i += fence[1]!.length;
           isAfterBlank = false;
+          isInList =
+              _listItem.matchAsPrefix(fence[1]!) != null ||
+              isInList && fence[1]!.startsWith(RegExp(r'[ \t]'));
           hide(_endOfFence(text, i, fence), MaskKind.codeBlock);
           continue;
         }
@@ -82,10 +94,14 @@ class NoteMasker {
           }
         }
         final line = _lineAt(text, i);
+        final wasAfterBlank = isAfterBlank;
         isAfterBlank = line.trim().isEmpty;
         if (_listItem.matchAsPrefix(line) != null) {
           isInList = true;
-        } else if (!isAfterBlank && !line.startsWith(RegExp(r'[ \t]'))) {
+        } else if (!isAfterBlank &&
+            !line.startsWith(RegExp(r'[ \t]')) &&
+            // Without a blank line, it goes on with the text of the element.
+            (wasAfterBlank || _endsList.matchAsPrefix(line) != null)) {
           isInList = false;
         }
       }
@@ -159,6 +175,18 @@ class NoteMasker {
     return out.toString();
   }
 
+  /// Writes [signs] ("> ") at the start of the lines hidden in [line], except
+  /// the first one.
+  void quoteHiddenLines(String line, String signs) {
+    for (final match in mark.allMatches(line)) {
+      final (:text, :kind) = _maskOf(match);
+      _masks[int.parse(match[1]!)] = (
+        text: text.replaceAll(RegExp(r'\n(?:(?:[ \t]*>)+ ?)?'), '\n$signs'),
+        kind: kind,
+      );
+    }
+  }
+
   /// Puts the code and the formulas back.
   String unmask(String text) =>
       text.replaceAllMapped(mark, (match) => _maskOf(match).text);
@@ -200,14 +228,16 @@ class NoteMasker {
   /// on to the end of its quote, or of the note.
   static int _endOfFence(String text, int start, Match fence) {
     final sign = fence[2]!;
+    // Other ">" are a part of the code.
+    final depth = '>'.allMatches(fence[1]!).length;
+    final quoted = RegExp('^(?:[ \\t]*>){$depth}');
     final closing = RegExp(
-      '^$_quotes[ \\t]*${sign[0]}{${sign.length},}[ \\t]*\$',
+      '${quoted.pattern}[ \\t]*${sign[0]}{${sign.length},}[ \\t]*\$',
     );
-    final isQuoted = fence[1]!.contains('>');
     var end = text.indexOf('\n', start);
     while (end != -1) {
       final line = _lineAt(text, end + 1);
-      if (isQuoted && !line.trimLeft().startsWith('>')) return end;
+      if (!quoted.hasMatch(line)) return end;
       final next = end + 1 + line.length;
       if (closing.hasMatch(line)) return next;
       if (next >= text.length) break;
@@ -218,7 +248,7 @@ class NoteMasker {
 
   /// End of an inline code opened by [count] backticks, or null if it is not
   /// closed in its paragraph.
-  static int? _endOfCode(String text, int start, int count) {
+  int? _endOfCode(String text, int start, int count) {
     final limit = _endOfParagraph(text, start);
     for (final ticks in _backticks.allMatches(text, start)) {
       if (ticks.start >= limit) return null;
@@ -227,27 +257,71 @@ class NoteMasker {
     return null;
   }
 
-  static int _endOfParagraph(String text, int start) {
-    // allMatches is lazy: it stops at the first one.
-    return _blankLine.allMatches(text, start).firstOrNull?.start ?? text.length;
+  /// The last answer of [_endOfParagraph]. A note can be one long paragraph,
+  /// for example a list: reading it again for each code would take minutes.
+  var _paragraph = (start: 0, end: -1);
+
+  int _endOfParagraph(String text, int start) {
+    if (start < _paragraph.start || start > _paragraph.end) {
+      // allMatches is lazy: it stops at the first one.
+      final blank = _blankLine.allMatches(text, start).firstOrNull;
+      _paragraph = (start: start, end: blank?.start ?? text.length);
+    }
+    return _paragraph.end;
+  }
+
+  /// The place of each $$ from one of them to the end of the text, except
+  /// those of a code. Searched once, for the same reason.
+  var _signs = const <int>[];
+
+  /// The index in [_signs] of each place.
+  var _signIndex = const <int, int>{};
+
+  int _indexOfSign(String text, int start) {
+    if (_signIndex[start] == null) {
+      _signs = _displaySigns(text, start);
+      _signIndex = {for (final (index, sign) in _signs.indexed) sign: index};
+    }
+    return _signIndex[start]!;
+  }
+
+  List<int> _displaySigns(String text, int start) {
+    final signs = <int>[];
+    var i = start;
+    while (i < text.length) {
+      if (i == 0 || text[i - 1] == '\n') {
+        final fence = _fence.matchAsPrefix(text, i);
+        if (fence != null) {
+          i = _endOfFence(text, i + fence[1]!.length, fence);
+          continue;
+        }
+      }
+      if (text[i] == r'\') {
+        i += 2;
+      } else if (text[i] == '`') {
+        final ticks = _backticks.matchAsPrefix(text, i)!;
+        i = _endOfCode(text, ticks.end, ticks.end - i) ?? ticks.end;
+      } else if (text.startsWith(r'$$', i)) {
+        signs.add(i);
+        i += 2;
+      } else {
+        i++;
+      }
+    }
+    return signs;
   }
 
   /// End of the $$ formula opened at [start], or null if it is not closed.
-  static int? _endOfDisplayMath(String text, int start) {
-    final signs = RegExp(r'\\[^]|\$\$')
+  int? _endOfDisplayMath(String text, int start) {
+    final closing = _displaySign
         .allMatches(text, start + 2)
         .where((match) => match[0] == r'$$')
-        .iterator;
-    if (!signs.moveNext()) return null;
-    final closing = signs.current;
-    if (closing.start == start + 2) return null;
+        .firstOrNull;
+    if (closing == null || closing.start == start + 2) return null;
     if (closing.start <= _endOfParagraph(text, start)) return closing.end;
     // There is a blank line before the closing $$. With an odd number of $$,
     // one of them was forgotten: this could be the start of another formula.
-    var count = 1;
-    while (signs.moveNext()) {
-      count++;
-    }
-    return count.isOdd ? closing.end : null;
+    final index = _indexOfSign(text, start);
+    return (_signs.length - index).isEven ? _signs[index + 1] + 2 : null;
   }
 }

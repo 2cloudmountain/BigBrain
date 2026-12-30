@@ -39,6 +39,7 @@ class MessageTopBar extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  textHeightBehavior: AppText.wholeLetters,
                   textScaler: titleScaler,
                   style: AppText.bar.copyWith(color: AppColors.of(context).ink),
                 ),

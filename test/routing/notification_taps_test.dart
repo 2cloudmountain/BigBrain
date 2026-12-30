@@ -365,5 +365,53 @@ void main() {
       expect(find.text('Quitter sans envoyer ?'), findsOneWidget);
       await app.close(tester);
     });
+
+    for (final (action, isPicker) in [
+      ('Déplacer', true),
+      ('Renommer', false),
+    ]) {
+      testWidgets('"$action" under the progress screen: not left above the '
+          'course', (tester) async {
+        app = TestApp();
+        await addFolders();
+        final id = await addGeneration(analysis);
+        unawaited(app.generator.run(id));
+        await work(tester);
+        final courseId = (await app.generations.getGeneration(id))!.courseId!;
+
+        /// The progress screen, above the folder picker or the dialog.
+        Future<void> openProgress() async {
+          await app.open(tester, Routes.subjectCourses(year));
+          await tester.tap(find.byTooltip('Options du dossier'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(action).last);
+          await tester.pumpAndSettle();
+          await tap(tester, app, GenerationTapTarget.progress, id);
+          expect(find.byType(GenerationScreen), findsOneWidget);
+        }
+
+        void expectOnlyTheCourse() {
+          expect(
+            router.state.uri.path,
+            Routes.courseReader(analysis, courseId),
+          );
+          expect(find.byType(CourseReaderScreen), findsOneWidget);
+          expect(find.byType(GenerationScreen), findsNothing);
+          expect(
+            find.byType(isPicker ? SubjectPickerScreen : AlertDialog),
+            findsNothing,
+          );
+        }
+
+        await openProgress();
+        await openCourse(tester);
+        expectOnlyTheCourse();
+
+        await openProgress();
+        await tap(tester, app, GenerationTapTarget.course, id);
+        expectOnlyTheCourse();
+        await app.close(tester);
+      });
+    }
   });
 }

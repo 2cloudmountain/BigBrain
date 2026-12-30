@@ -63,6 +63,9 @@ class ShellViewModel extends ChangeNotifier {
 
   void _onCount(int count) {
     if (_isDisposed) return;
+    // Each answer gives a count: a session may have gone past 4 in the morning.
+    // This one is then for the day before.
+    if (ReviewDay.of(clock()) != _currentDay) return refreshIfDayChanged();
     final safeCount = count < 0 ? 0 : count;
     if (_reviewCount == safeCount) return;
     _reviewCount = safeCount;

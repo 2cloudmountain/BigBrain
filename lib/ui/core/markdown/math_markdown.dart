@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +41,7 @@ class MathMarkdown extends StatelessWidget {
       blockSyntaxes: appBlockSyntaxes,
       inlineSyntaxes: _inlineSyntaxes,
       builders: _builders,
+      bulletBuilder: (bullet) => _ListMarker(bullet, style: baseStyle),
       // A line break in the text is a line break on the screen, as in
       // Obsidian. By default, Markdown replaces it with a space, and a card
       // with one idea per line became a single block of text.
@@ -60,6 +62,35 @@ final _builders = <String, MarkdownElementBuilder>{
   mathTag: MathBuilder(),
   calloutTag: CalloutBuilder(),
 };
+
+/// The dot or the number in front of a list item.
+///
+/// A number wider than the indent ("10.") goes over the left margin, on one
+/// line. By default, it was cut: "10", then the dot on a second line.
+class _ListMarker extends StatelessWidget {
+  const _ListMarker(this.bullet, {this.style});
+
+  final MarkdownBulletParameters bullet;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final isNumber = bullet.style == BulletStyle.orderedList;
+    return OverflowBox(
+      minWidth: 0,
+      maxWidth: double.infinity,
+      alignment: isNumber ? Alignment.centerRight : Alignment.center,
+      fit: OverflowBoxFit.deferToChild,
+      child: Text(
+        isNumber ? '${bullet.index + 1}.' : '•',
+        softWrap: false,
+        style: (style ?? AppText.body).copyWith(
+          color: AppColors.of(context).ink,
+        ),
+      ),
+    );
+  }
+}
 
 /// What is shown instead of an image: its text, between brackets.
 Widget imagePlaceholder(Uri uri, String? title, String? alt) {
@@ -144,7 +175,8 @@ MarkdownStyleSheet markdownStyleSheet(
     img: body,
     checkbox: body.copyWith(color: colors.ink),
     blockSpacing: AppSizes.spaceM,
-    listIndent: AppSizes.spaceL,
+    // As big as the text: the markers grow with it.
+    listIndent: textScaler.scale(AppSizes.spaceL),
     listBullet: body,
     listBulletPadding: const EdgeInsets.only(right: AppSizes.spaceS),
     blockquote: body,

@@ -53,8 +53,8 @@ class _NewCardsDialogState extends State<NewCardsDialog> {
     }
     setState(() => _isSaving = true);
     final error = await widget.onConfirm(value);
-    // mounted is false if the dialog was closed during the await.
-    if (!mounted) return;
+    // Closed during the await: see SubjectNameDialog.
+    if (!mounted || !ModalRoute.of(context)!.isActive) return;
     if (error == null) {
       Navigator.pop(context);
       return;

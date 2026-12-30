@@ -1,6 +1,8 @@
+import 'package:big_brain/ui/core/design/app_text.dart';
 import 'package:big_brain/ui/core/markdown/callout_builder.dart';
 import 'package:big_brain/ui/core/markdown/math_builder.dart';
 import 'package:big_brain/ui/core/markdown/math_markdown.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,13 @@ import '../../../helpers/test_app.dart';
 /// What the reader sees. The fuzz tests check that nothing crashes; here, that
 /// nothing disappears, overlaps or has the wrong size.
 void main() {
+  // The real font: the one of the tests is much wider.
+  setUpAll(() async {
+    final loader = FontLoader(AppText.fontFamily)
+      ..addFont(rootBundle.load('assets/fonts/Outfit-400.ttf'));
+    await loader.load();
+  });
+
   Future<void> show(
     WidgetTester tester,
     String data, {
@@ -43,6 +52,32 @@ void main() {
     expect(formula.top, greaterThanOrEqualTo(paragraph.top - 1));
     expect(formula.bottom, lessThanOrEqualTo(paragraph.bottom + 1));
   });
+
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets('the number of a list item stays on one line, left of its text '
+        '(text x $scale)', (tester) async {
+      await show(
+        tester,
+        [for (var i = 1; i <= 12; i++) '$i. Point $i'].join('\n'),
+        textScale: scale,
+      );
+      final Rect(height: lineHeight, :right) = tester.getRect(find.text('1.'));
+      for (var i = 1; i <= 12; i++) {
+        final number = tester.getRect(find.text('$i.'));
+        expect(number.height, lineHeight, reason: '$i.');
+        // Aligned on the dot, as wide as the number only.
+        expect(number.right, closeTo(right, 0.1), reason: '$i.');
+        expect(number.width, i < 10 ? lessThan(20 * scale) : anything);
+        expect(
+          number.right,
+          lessThanOrEqualTo(
+            tester.getRect(findMarkdown('Point $i').first).left,
+          ),
+          reason: '$i.',
+        );
+      }
+    });
+  }
 
   testWidgets('a larger font enlarges inline and display formulas alike', (
     tester,

@@ -113,6 +113,54 @@ void main() {
     );
   });
 
+  test('an accent stored apart from its letter is the same accent', () async {
+    // "è" in two characters, as in a text copied from a PDF.
+    const pasted = 'alge\u0300bre';
+    final taken = throwsA(isA<SubjectNameTakenException>());
+    final id = await repository.addSubject('Algèbre');
+    await expectLater(repository.addSubject(pasted), taken);
+    expect(await repository.findOrAddSubject(pasted), id);
+
+    final folder = await repository.addSubject('Semestre 1');
+    final inside = await repository.addSubject(pasted, parentId: folder);
+    await expectLater(repository.moveSubject(inside, parentId: null), taken);
+    // Without the accent, it is another name.
+    await repository.renameSubject(inside, 'Algebre');
+    await repository.moveSubject(inside, parentId: null);
+  });
+
+  test('two folders already called the same still work', () async {
+    // Made by an older version, which did not see that they look the same.
+    const apart = 'Alge\u0300bre';
+    const together = 'Algèbre';
+    Future<int> insert(String name, int? parentId) => db
+        .into(db.subjects)
+        .insert(
+          SubjectsCompanion.insert(name: name, parentId: Value(parentId)),
+        );
+    final typed = await insert(together, null);
+    final imported = await insert(apart, null);
+    final other = await insert('Semestre 1', null);
+
+    expect(await allSubjects(), hasLength(3));
+    expect(await repository.findOrAddSubject(together), typed);
+    expect(await repository.findOrAddSubject(apart), imported);
+    final first = await repository.findOrAddSubject('ALGÈBRE');
+    expect(await repository.findOrAddSubject('ALGÈBRE'), first);
+
+    // Keeping its name or its place is not refused.
+    for (final id in [typed, imported]) {
+      await repository.renameSubject(id, id == typed ? together : apart);
+      await repository.moveSubject(id, parentId: null);
+    }
+    // The way out: move one of them, rename it, or delete it.
+    await repository.moveSubject(imported, parentId: other);
+    await repository.renameSubject(imported, 'Algèbre 2');
+    await repository.moveSubject(imported, parentId: null);
+    await repository.deleteSubject(typed);
+    expect((await allSubjects()).map((s) => s.id), [imported, other]);
+  });
+
   test('a subject can change only the capitals of its own name', () async {
     final id = await repository.addSubject('analyse');
     await repository.renameSubject(id, 'Analyse');

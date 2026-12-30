@@ -100,9 +100,11 @@ class _CalloutState extends State<Callout> with AutomaticKeepAliveClientMixin {
 
   bool _isFocused = false;
 
+  /// False too for a body made of empty ">" lines.
+  bool get _hasBody => widget.body.trim().isNotEmpty;
+
   /// A callout with only its first line has nothing to open.
-  bool get _isFoldable =>
-      widget.fold != CalloutFold.none && widget.body.isNotEmpty;
+  bool get _isFoldable => widget.fold != CalloutFold.none && _hasBody;
 
   bool get _expandedAtFirst => widget.fold != CalloutFold.closed;
 
@@ -172,7 +174,7 @@ class _CalloutState extends State<Callout> with AutomaticKeepAliveClientMixin {
                 _buildFoldableBody(context),
               ] else ...[
                 _buildTitle(colors),
-                if (widget.body.isNotEmpty) _buildBody(),
+                if (_hasBody) _buildBody(),
               ],
             ],
           ),

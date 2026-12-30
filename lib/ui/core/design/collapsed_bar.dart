@@ -65,6 +65,7 @@ class CollapsedBar extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textHeightBehavior: AppText.wholeLetters,
                       style: AppText.bar.copyWith(
                         color: flat != null ? AppColors.onFlat : colors.ink,
                       ),
