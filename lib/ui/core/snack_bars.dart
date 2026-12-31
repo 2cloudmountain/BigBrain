@@ -20,22 +20,36 @@ void showUndoMessage(
   String message, {
   required Future<String?> Function() onUndo,
 }) {
+  showActionMessage(
+    messenger,
+    message,
+    label: 'Annuler',
+    onPressed: () async {
+      final error = await onUndo();
+      if (error != null) showMessage(messenger, error);
+    },
+  );
+}
+
+/// Same as [showMessage], with a button. Returns a Future that ends when the
+/// message has left the screen.
+Future<void> showActionMessage(
+  ScaffoldMessengerState messenger,
+  String message, {
+  required String label,
+  required VoidCallback onPressed,
+}) async {
   if (!messenger.mounted) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        // Recent Flutter keeps SnackBars with an action on screen forever
-        // unless persist is set to false.
-        persist: false,
-        action: SnackBarAction(
-          label: 'Annuler',
-          onPressed: () async {
-            final error = await onUndo();
-            if (error != null) showMessage(messenger, error);
-          },
+  messenger.hideCurrentSnackBar();
+  await messenger
+      .showSnackBar(
+        SnackBar(
+          content: Text(message),
+          // Recent Flutter keeps SnackBars with an action on screen forever
+          // unless persist is set to false.
+          persist: false,
+          action: SnackBarAction(label: label, onPressed: onPressed),
         ),
-      ),
-    );
+      )
+      .closed;
 }

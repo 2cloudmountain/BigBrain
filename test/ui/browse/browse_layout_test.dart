@@ -3,9 +3,25 @@ import 'package:big_brain/ui/core/design/colored_header.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../helpers/lapses.dart';
 import '../../helpers/test_app.dart';
 
 void main() {
+  testWidgets('a card that is always forgotten is marked', (tester) async {
+    final app = TestApp();
+    final subject = await app.subjects.addSubject('A');
+    await app.addCourse(subject, 'C', count: 1);
+    final card = (await app.db.select(app.db.cards).get()).single;
+    await addReviews(app.db, card.id, 7);
+    await app.open(tester, Routes.browseSubject(subject));
+    expect(find.text('Souvent oubliée'), findsNothing);
+
+    await addReviews(app.db, card.id, 1);
+    await tester.pumpAndSettle();
+    expect(find.text('Souvent oubliée'), findsOneWidget);
+    await app.close(tester);
+  });
+
   testWidgets('turning the phone keeps the card and its side', (tester) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;

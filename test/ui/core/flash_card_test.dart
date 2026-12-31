@@ -19,6 +19,7 @@ model.Card _makeCard({
   String back = 'Ensemble des éléments envoyés sur le neutre.',
   CardFlag flag = CardFlag.none,
   bool suspended = false,
+  int lapses = 0,
 }) {
   return model.Card(
     id: id,
@@ -30,6 +31,7 @@ model.Card _makeCard({
     flag: flag,
     suspended: suspended,
     reviewState: ReviewState(dueAt: DateTime.utc(2026, 12, 21)),
+    lapses: lapses,
   );
 }
 
@@ -268,6 +270,19 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('shows Souvent oubliée from 8 lapses, on both sides and with '
+        'Suspendue', (WidgetTester tester) async {
+      await _pumpCard(tester, _makeCard(lapses: 7));
+      expect(find.text('Souvent oubliée'), findsNothing);
+
+      await _pumpCard(tester, _makeCard(lapses: 8, suspended: true));
+      expect(find.text('Souvent oubliée'), findsOneWidget);
+      expect(find.text('Suspendue'), findsOneWidget);
+      await tester.tap(find.byType(FlashCard));
+      await tester.pumpAndSettle();
+      expect(find.text('Souvent oubliée'), findsOneWidget);
+    });
 
     testWidgets(
       'hides Suspendue and menu when not suspended and menu is null',

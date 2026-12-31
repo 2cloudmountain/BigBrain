@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/models/card.dart' as model;
 import '../../domain/models/card_flag.dart';
 import '../../domain/models/card_type.dart';
+import '../../domain/scheduling/leech.dart';
 import 'design/app_colors.dart';
 import 'design/app_sizes.dart';
 import 'design/app_text.dart';
@@ -163,7 +164,10 @@ class _CardSide extends StatelessWidget {
                   style: AppText.tag.copyWith(color: colors.ink),
                 ),
               ),
-              if (card.suspended) const _SuspendedMark(),
+              if (card.suspended)
+                const _CardMark(Icons.pause_circle_outline, 'Suspendue'),
+              if (isLeech(card.lapses))
+                const _CardMark(Icons.flag_outlined, 'Souvent oubliée'),
             ],
           ),
         ),
@@ -292,9 +296,13 @@ class _CardSide extends StatelessWidget {
   }
 }
 
-/// Mark of a suspended card: an icon and a word, next to the type of the card.
-class _SuspendedMark extends StatelessWidget {
-  const _SuspendedMark();
+/// Mark of a card (suspended, always forgotten): an icon and a few words, next
+/// to the type of the card.
+class _CardMark extends StatelessWidget {
+  const _CardMark(this.icon, this.label);
+
+  final IconData icon;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -302,15 +310,11 @@ class _SuspendedMark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          Icons.pause_circle_outline,
-          size: AppSizes.iconSize,
-          color: colors.ink,
-        ),
+        Icon(icon, size: AppSizes.iconSize, color: colors.ink),
         const SizedBox(width: AppSizes.spaceXs),
         Flexible(
           child: Text(
-            'Suspendue',
+            label,
             style: AppText.labelActive.copyWith(color: colors.ink),
           ),
         ),

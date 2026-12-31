@@ -6,6 +6,7 @@ import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../domain/models/card.dart' as model;
 import '../../domain/models/review_grade.dart';
+import '../../domain/scheduling/leech.dart';
 import '../../domain/scheduling/review_day.dart';
 import '../../domain/scheduling/review_queue.dart';
 import '../../domain/scheduling/scheduler.dart';
@@ -190,8 +191,11 @@ class ReviewSessionViewModel extends ChangeNotifier {
   ///
   /// If saving fails, the card stays on screen in [ReviewSessionState.answer]
   /// and [saveError] is set so the UI can show a SnackBar.
-  Future<void> answer(ReviewGrade grade) async {
-    if (_state != ReviewSessionState.answer || _isSaving) return;
+  ///
+  /// Returns the card if the user must be told that it is always forgotten
+  /// (see isLeechAlert), else null.
+  Future<model.Card?> answer(ReviewGrade grade) async {
+    if (_state != ReviewSessionState.answer || _isSaving) return null;
 
     final card = _queue.current!;
     _isSaving = true;
@@ -216,14 +220,14 @@ class ReviewSessionViewModel extends ChangeNotifier {
       );
     } catch (error) {
       debugPrint('ReviewSessionViewModel.answer: $error');
-      if (_isDisposed) return;
+      if (_isDisposed) return null;
       _isSaving = false;
       _saveError = "Impossible d'enregistrer la réponse.";
       notifyListeners();
-      return;
+      return null;
     }
 
-    if (_isDisposed) return;
+    if (_isDisposed) return null;
 
     // Set.add returns true if the card was not in the set yet.
     final isFirstAnswer = _reviewedCardIds.add(card.id);
@@ -236,11 +240,17 @@ class ReviewSessionViewModel extends ChangeNotifier {
     _totalAnswers++;
     _gradeCounts[grade] = _gradeCounts[grade]! + 1;
 
+    final hasLapsed = isLapse(card.reviewState.phase, grade);
+    final answered = card.copyWith(
+      reviewState: newState,
+      lapses: hasLapsed ? card.lapses + 1 : card.lapses,
+    );
+
     _queue.remove(card.id);
     // A step that ends after the review day is for tomorrow's session.
     if (newState.phase.hasSteps &&
         newState.dueAt.isBefore(ReviewDay.of(now).end)) {
-      _queue.addAnswered(card.copyWith(reviewState: newState), now);
+      _queue.addAnswered(answered, now);
     }
     _queue.showNext(clock());
 
@@ -249,6 +259,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
         ? ReviewSessionState.finished
         : ReviewSessionState.question;
     notifyListeners();
+    return hasLapsed && isLeechAlert(answered.lapses) ? answered : null;
   }
 
   /// Cancels the last answer: the card gets back the review state it had
@@ -360,22 +371,63 @@ class ReviewSessionViewModel extends ChangeNotifier {
     return (card: card, error: null);
   }
 
+  /// Suspends a card given back by [answer]. It is usually no longer on screen:
+  /// the current card then stays there, on the same side.
+  ///
+  /// Returns how to cancel it, or a French error message. Both are null if it
+  /// was ignored because of a save already running. Also works after [dispose]:
+  /// the message can outlive the screen.
+  Future<({Future<String?> Function()? undo, String? error})>
+  suspendAnsweredCard(int cardId) async {
+    if (!_isDisposed) {
+      if (_isSaving) return (undo: null, error: null);
+      _isSaving = true;
+      notifyListeners();
+    }
+
+    try {
+      await _cardRepository.setSuspended(cardId, true);
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel.suspendAnsweredCard: $error');
+      if (!_isDisposed) {
+        _isSaving = false;
+        notifyListeners();
+      }
+      return (undo: null, error: 'Impossible de suspendre la fiche.');
+    }
+
+    // Null if the card had already left the session: it must not come back.
+    final queued = _queue.find(cardId);
+    if (!_isDisposed) {
+      final isCurrent = _queue.current?.id == cardId;
+      _forgetLastAnswerOf(cardId);
+      _queue.remove(cardId);
+      _isSaving = false;
+      if (isCurrent) _state = _nextStateAfterRemoval();
+      notifyListeners();
+    }
+    return (undo: () => _undoSuspend(cardId, queued), error: null);
+  }
+
   /// Reactivates a card suspended during this session and puts it back at the
   /// end of the queue with its current review state.
   ///
   /// Safe to call while another save is in flight or after [dispose] (for
   /// instance when the user taps "Annuler" after closing the review screen).
-  Future<String?> undoSuspend(model.Card card) async {
+  Future<String?> undoSuspend(model.Card card) => _undoSuspend(card.id, card);
+
+  /// [queued]: the card to put back in the queue, or null for none.
+  Future<String?> _undoSuspend(int cardId, model.Card? queued) async {
     try {
-      await _cardRepository.setSuspended(card.id, false);
+      await _cardRepository.setSuspended(cardId, false);
     } catch (error) {
       debugPrint('ReviewSessionViewModel.undoSuspend: $error');
       return 'Impossible de réactiver la fiche.';
     }
 
-    if (_isDisposed) return null;
+    if (_isDisposed || queued == null) return null;
 
-    _requeueCard(card.copyWith(suspended: false));
+    _requeueCard(queued.copyWith(suspended: false));
     return null;
   }
 

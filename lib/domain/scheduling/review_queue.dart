@@ -53,7 +53,7 @@ class ReviewQueue {
 
   /// Puts [card] in the queue, unless it is already there.
   void add(Card card) {
-    if (_contains(card.id)) return;
+    if (find(card.id) != null) return;
     if (card.reviewState.phase.hasSteps) {
       _addInSteps(card, card.reviewState.dueAt);
     } else {
@@ -122,9 +122,11 @@ class ReviewQueue {
     }
   }
 
-  bool _contains(int cardId) =>
-      _main.any((card) => card.id == cardId) ||
-      _inSteps.any((entry) => entry.card.id == cardId);
+  /// The card with this id, or null if it is not in the queue.
+  Card? find(int cardId) => _main
+      .followedBy(_inSteps.map((entry) => entry.card))
+      .where((card) => card.id == cardId)
+      .firstOrNull;
 
   /// After the cards to show at the same time.
   void _addInSteps(Card card, DateTime showAt) {

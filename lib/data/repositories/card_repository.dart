@@ -36,7 +36,10 @@ class CardRepository {
     final query = _db.select(_db.cards)
       ..where((c) => c.courseId.equals(courseId))
       ..orderBy([(c) => OrderingTerm.asc(c.id)]);
-    return query.watch().map((rows) => rows.map(_toCard).toList());
+    return query
+        .addColumns([_lapses])
+        .watch()
+        .map((rows) => rows.map(_readCard).toList());
   }
 
   /// Cards of all courses of one subject and of the folders inside it. The
@@ -45,7 +48,7 @@ class CardRepository {
   /// included (used by Browse mode).
   Stream<List<Card>> watchCardsOfSubject(int subjectId) {
     final query = _db.select(_db.cards).join([_courseOfCard()])
-      ..addColumns([_db.courses.title, _db.courses.subjectId])
+      ..addColumns([_db.courses.title, _db.courses.subjectId, _lapses])
       ..where(isInSubtree(_db, _db.courses.subjectId, subjectId));
     return query.watch().asyncMap((rows) async {
       final entries = [
@@ -53,7 +56,7 @@ class CardRepository {
           (
             title: row.read(_db.courses.title)!,
             subjectId: row.read(_db.courses.subjectId)!,
-            card: _toCard(row.readTable(_db.cards)),
+            card: _readCard(row),
           ),
       ];
       final tree = subjectTreeOf(await _db.select(_db.subjects).get());
@@ -140,11 +143,12 @@ class CardRepository {
           (c) => OrderingTerm.asc(c.dueAt),
           (c) => OrderingTerm.asc(c.id),
         ]);
-      final rows = await query.get();
-      return rows.map(_toCard).toList();
+      final rows = await query.addColumns([_lapses]).get();
+      return rows.map(_readCard).toList();
     }
 
     final query = _db.select(_db.cards).join([_courseOfCard()])
+      ..addColumns([_lapses])
       ..where(
         _isDueCard(_db.cards, beforeUtc) & _isInReview(subjectId, courseIds),
       )
@@ -153,7 +157,7 @@ class CardRepository {
         OrderingTerm.asc(_db.cards.id),
       ]);
     final rows = await query.get();
-    return rows.map((row) => _toCard(row.readTable(_db.cards))).toList();
+    return rows.map(_readCard).toList();
   }
 
   /// New (never reviewed), non-suspended cards, in the order they were added
@@ -173,11 +177,12 @@ class CardRepository {
     if (limit <= 0) return const [];
 
     final query = _db.select(_db.cards).join([_courseOfCard()])
+      ..addColumns([_lapses])
       ..where(_isNewCard(_db.cards) & _isInReview(subjectId, courseIds))
       ..orderBy([OrderingTerm.asc(_db.cards.id)])
       ..limit(limit);
     final rows = await query.get();
-    return rows.map((row) => _toCard(row.readTable(_db.cards))).toList();
+    return rows.map(_readCard).toList();
   }
 
   /// Number of new cards reviewed for the first time from [start] (included)
@@ -283,9 +288,10 @@ class CardRepository {
   }
 
   /// One card. Throws a [StateError] if it does not exist.
-  Future<Card> getCard(int id) => (_db.select(
-    _db.cards,
-  )..where((c) => c.id.equals(id))).getSingle().then(_toCard);
+  Future<Card> getCard(int id) {
+    final query = _db.select(_db.cards)..where((c) => c.id.equals(id));
+    return query.addColumns([_lapses]).getSingle().then(_readCard);
+  }
 
   /// Changes the text, type and flag of one card. Its review state and its
   /// history stay the same.
@@ -434,7 +440,25 @@ class CardRepository {
         r.reviewedAt.isSmallerThanValue(endUtc);
   }
 
-  static Card _toCard(CardRow row) {
+  /// Number of lapses of each card of a query (see isLapse), in the same query:
+  /// SQLite finds the reviews of a card with their index, and the Streams also
+  /// follow the reviews.
+  ///
+  /// The reviews made with SM-2 (`phaseBefore` null) do not count: the progress
+  /// started again from zero with FSRS.
+  late final Expression<int> _lapses = subqueryExpression<int>(
+    _db.selectOnly(_db.reviews)
+      ..addColumns([_db.reviews.id.count()])
+      ..where(
+        _db.reviews.cardId.equalsExp(_db.cards.id) &
+            _db.reviews.phaseBefore.equalsValue(CardPhase.review) &
+            _db.reviews.grade.equals(ReviewGrade.again.quality),
+      ),
+  );
+
+  /// The card of one row. The query must have the [_lapses] column.
+  Card _readCard(TypedResult result) {
+    final row = result.readTable(_db.cards);
     final stability = row.stability;
     final difficulty = row.difficulty;
     return Card(
@@ -456,6 +480,7 @@ class CardRepository {
         lastReviewedAt: row.lastReviewedAt,
         dueAt: row.dueAt,
       ),
+      lapses: result.read(_lapses) ?? 0,
     );
   }
 }

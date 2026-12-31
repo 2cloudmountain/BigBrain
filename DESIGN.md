@@ -201,13 +201,15 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Boîte de liste** : boîte de dialogue qui montre une longue liste de noms, ouverte par une ligne de lecture qui en donne le nombre. Titre, noms en `small`, puis Fermer en texte seul en bas à droite. Tout défile ensemble (`NameListDialog`, ouverte par `NameListRow`).
 
-**Message temporaire** : rectangle `action` pleine largeur, texte `onAction` 16, action en `strong` et en `coral` (en mode sombre : `onAction`, graisse 600), au-dessus des blocs du bas.
+**Message temporaire** : rectangle `action` pleine largeur, texte `onAction` 16, action en `strong` et en `coral` (en mode sombre : `onAction`, graisse 600), au-dessus des blocs du bas. En révision, une fiche souvent oubliée est signalée ainsi, sans arrêter la session : « Fiche précédente souvent oubliée (8 fois) », action « Suspendre » (`showActionMessage`).
 
 **Interrupteur** : piste `ink` et bouton `paper` quand il est actif ; piste `ink` à 25 % sinon.
 
 **Étiquette** : `tag`, sans fond, en `ink`. Elle se distingue par ses majuscules.
 
 **Fiche** : pas de carte. Étiquette et menu, contexte `small`, 20 d'espace, texte `reading`, consigne centrée en bas.
+
+**Marque d'une fiche** : une icône de 24 et un ou deux mots en `label` 600, en `ink`, sans fond, à droite de l'étiquette ; elle passe dessous si la place manque. « Suspendue » (`pause_circle_outline`) ; « Souvent oubliée » (`flag_outlined`), à partir de 8 oublis. Les deux peuvent être là ensemble (`FlashCard`).
 
 **Boutons de note** : quatre blocs égaux collés entre eux et aux bords, hauteur minimale 100, couleurs de la section 2. Nom 17 en 600, délai 16 dessous : « 10 min », « 6 j », « 1,5 mois », « 1,1 an » (`formatDelay`). Avec une grande police, deux rangées de deux (`GradeBlocks`).
 

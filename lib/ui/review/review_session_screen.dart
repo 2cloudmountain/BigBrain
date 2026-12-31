@@ -62,6 +62,10 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
 
   late final ReviewSessionViewModel _viewModel;
 
+  /// Number of leech notices on screen: two for a moment, when one replaces
+  /// another.
+  int _leechNotices = 0;
+
   @override
   void initState() {
     super.initState();
@@ -94,15 +98,44 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
 
   Future<void> _answer(ReviewGrade grade) async {
     final messenger = ScaffoldMessenger.of(context);
-    await _viewModel.answer(grade);
+    final leech = await _viewModel.answer(grade);
+    if (leech != null) return _showLeechNotice(messenger, leech);
     final error = _viewModel.saveError;
     if (error == null || !mounted) return;
     showMessage(messenger, error);
     _viewModel.clearSaveError();
   }
 
+  /// Tells that the card just graded is always forgotten. It is no longer on
+  /// screen, so its menu is not there to suspend it.
+  Future<void> _showLeechNotice(
+    ScaffoldMessengerState messenger,
+    model.Card card,
+  ) async {
+    _leechNotices++;
+    await showActionMessage(
+      messenger,
+      leechNoticeText(card.lapses),
+      label: 'Suspendre',
+      onPressed: () => _suspendLeech(messenger, card.id),
+    );
+    _leechNotices--;
+  }
+
+  Future<void> _suspendLeech(
+    ScaffoldMessengerState messenger,
+    int cardId,
+  ) async {
+    final (:undo, :error) = await _viewModel.suspendAnsweredCard(cardId);
+    if (error != null) return showMessage(messenger, error);
+    if (undo == null) return; // Ignored: a save was already running.
+    showUndoMessage(messenger, 'Fiche suspendue', onUndo: undo);
+  }
+
   Future<void> _undoLastAnswer() async {
     final messenger = ScaffoldMessenger.of(context);
+    // The notice may be about the grade being cancelled.
+    if (_leechNotices > 0) messenger.clearSnackBars();
     final error = await _viewModel.undoLastAnswer();
     if (error != null) showMessage(messenger, error);
   }

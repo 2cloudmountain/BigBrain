@@ -19,6 +19,7 @@ class Card {
     required this.flag,
     required this.suspended,
     required this.reviewState,
+    this.lapses = 0,
   });
 
   final int id;
@@ -44,6 +45,10 @@ class Card {
 
   final ReviewState reviewState;
 
+  /// How many times the card was forgotten once known (see isLapse). Counted
+  /// from the review history, not saved with the card.
+  final int lapses;
+
   /// The same card with the text, type and flag of [content]. Its review state
   /// does not change.
   Card withContent(CardDraft content) => copyWith(
@@ -67,6 +72,7 @@ class Card {
     CardFlag? flag,
     bool? suspended,
     ReviewState? reviewState,
+    int? lapses,
   }) {
     return Card(
       id: id ?? this.id,
@@ -78,6 +84,7 @@ class Card {
       flag: flag ?? this.flag,
       suspended: suspended ?? this.suspended,
       reviewState: reviewState ?? this.reviewState,
+      lapses: lapses ?? this.lapses,
     );
   }
 }
