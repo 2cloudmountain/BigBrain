@@ -128,19 +128,21 @@ class WideActionBlock extends StatelessWidget {
   }
 }
 
-/// Square 64 x 64 primary action block used in the collapsed scroll bar
-/// (DESIGN.md section 6 A).
+/// Square primary action block: 64 x 64 in the collapsed scroll bar (DESIGN.md
+/// section 6 A), 66 x 66 in the message bar of a conversation.
 class CompactActionSquare extends StatelessWidget {
   const CompactActionSquare({
     super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.dimension = AppSizes.collapsedBarHeight,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
+  final double dimension;
 
   @override
   Widget build(BuildContext context) {
@@ -151,12 +153,12 @@ class CompactActionSquare extends StatelessWidget {
       child: Tooltip(
         message: tooltip,
         child: SizedBox.square(
-          dimension: AppSizes.collapsedBarHeight,
+          dimension: dimension,
           child: FilledButton(
             onPressed: onPressed,
             style: _actionButtonStyle(
               colors: colors,
-              minimumSize: const Size.square(AppSizes.collapsedBarHeight),
+              minimumSize: Size.square(dimension),
               alignment: Alignment.center,
               padding: EdgeInsets.zero,
             ),

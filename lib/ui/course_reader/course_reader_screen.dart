@@ -33,10 +33,18 @@ import 'course_reader_view_model.dart';
 /// course full of formulas would otherwise be slow to open. Scrolling never
 /// rebuilds the text, only the bar and the action of the header.
 class CourseReaderScreen extends StatefulWidget {
-  const CourseReaderScreen({super.key, required this.courseId});
+  const CourseReaderScreen({
+    super.key,
+    required this.courseId,
+    this.isAboveTabs = false,
+  });
 
   /// Id of the course shown (taken from the path by the router).
   final int courseId;
+
+  /// True if another screen opened it above the tabs (Routes.document): its
+  /// cards then open above it too, so that "back" returns to that screen.
+  final bool isAboveTabs;
 
   @override
   State<CourseReaderScreen> createState() => _CourseReaderScreenState();
@@ -353,6 +361,8 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
         tooltip: 'Fiches de ce cours',
         onPressed: course == null
             ? null
+            : widget.isAboveTabs
+            ? () => context.push(Routes.documentCards(course.id))
             : () => context.go(Routes.courseCards(course.subjectId, course.id)),
         onFlat: onFlat,
       ),

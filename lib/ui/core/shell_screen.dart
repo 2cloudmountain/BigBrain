@@ -9,9 +9,12 @@ import '../../data/repositories/settings_repository.dart';
 import 'design/app_colors.dart';
 import 'design/app_sizes.dart';
 import 'design/app_text.dart';
+import 'design/word_fit.dart';
 import 'shell_view_model.dart';
 
-/// The "shell" shared by the 3 tabs: the displayed tab in the middle,
+const _tabCount = 4;
+
+/// The "shell" shared by the 4 tabs: the displayed tab in the middle,
 /// the navigation bar at the bottom (or centered pill at the top on wide
 /// windows >= 1000 dp) with a live badge on the Fiches tab.
 class ShellScreen extends StatefulWidget {
@@ -21,7 +24,7 @@ class ShellScreen extends StatefulWidget {
     this.clock = DateTime.now,
   });
 
-  /// Provided by go_router: holds the 3 tabs and knows which one is shown.
+  /// Provided by go_router: holds the 4 tabs and knows which one is shown.
   final StatefulNavigationShell navigationShell;
 
   /// Clock used to compute today's review count (overridden in tests).
@@ -120,6 +123,24 @@ class _MobileNavigationBar extends StatelessWidget {
   final int reviewCount;
   final ValueChanged<int> onSelect;
 
+  /// The names of the tabs stay on one line, inside their quarter of the
+  /// screen: on a small one, the text is enlarged less.
+  TextScaler _labelScaler(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
+    final width = singleLineWidth('Réglages', AppText.labelActive, scaler);
+    final tabWidth =
+        (MediaQuery.sizeOf(context).width -
+            MediaQuery.paddingOf(context).horizontal) /
+        _tabCount;
+    final available = tabWidth - AppSizes.spaceS;
+    if (width <= available) return scaler;
+    final fontSize = AppText.labelActive.fontSize!;
+    return TextScaler.linear(
+      scaler.scale(fontSize) / fontSize * available / width,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -140,27 +161,36 @@ class _MobileNavigationBar extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          NavigationBar(
-            height: barHeight,
-            selectedIndex: selectedIndex,
-            onDestinationSelected: onSelect,
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.menu_book_outlined),
-                selectedIcon: Icon(Icons.menu_book_outlined),
-                label: 'Cours',
-              ),
-              NavigationDestination(
-                icon: _CardsBadgeIcon(count: reviewCount),
-                selectedIcon: _CardsBadgeIcon(count: reviewCount),
-                label: 'Fiches',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings_outlined),
-                label: 'Réglages',
-              ),
-            ],
+          MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: _labelScaler(context)),
+            child: NavigationBar(
+              height: barHeight,
+              selectedIndex: selectedIndex,
+              onDestinationSelected: onSelect,
+              destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.menu_book_outlined),
+                  selectedIcon: Icon(Icons.menu_book_outlined),
+                  label: 'Cours',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.chat_bubble_outline),
+                  selectedIcon: Icon(Icons.chat_bubble_outline),
+                  label: 'Tchat',
+                ),
+                NavigationDestination(
+                  icon: _CardsBadgeIcon(count: reviewCount),
+                  selectedIcon: _CardsBadgeIcon(count: reviewCount),
+                  label: 'Fiches',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings_outlined),
+                  label: 'Réglages',
+                ),
+              ],
+            ),
           ),
           // 5 dp blue indicator bar flush at the top of the active tab
           // (DESIGN.md section 7).
@@ -171,7 +201,7 @@ class _MobileNavigationBar extends StatelessWidget {
             child: IgnorePointer(
               child: Row(
                 children: [
-                  for (var i = 0; i < 3; i++)
+                  for (var i = 0; i < _tabCount; i++)
                     Expanded(
                       child: SizedBox(
                         height: AppSizes.navActiveBarHeight,
@@ -234,15 +264,21 @@ class _WideNavigationPill extends StatelessWidget {
                     ),
                     _PillTab(
                       selected: selectedIndex == 1,
-                      icon: _CardsBadgeIcon(count: reviewCount),
-                      label: 'Fiches',
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: 'Tchat',
                       onTap: () => onSelect(1),
                     ),
                     _PillTab(
                       selected: selectedIndex == 2,
+                      icon: _CardsBadgeIcon(count: reviewCount),
+                      label: 'Fiches',
+                      onTap: () => onSelect(2),
+                    ),
+                    _PillTab(
+                      selected: selectedIndex == 3,
                       icon: const Icon(Icons.settings_outlined),
                       label: 'Réglages',
-                      onTap: () => onSelect(2),
+                      onTap: () => onSelect(3),
                     ),
                   ],
                 ),

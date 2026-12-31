@@ -15,6 +15,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.line,
     required this.error,
     required this.snackBarAction,
+    required this.question,
   });
 
   /// Tab background.
@@ -44,6 +45,10 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Action text color inside a snack bar.
   final Color snackBarAction;
 
+  /// Block of a question in a conversation, with [ink] text: [page] in light
+  /// mode, [line] over [paper] in dark mode.
+  final Color question;
+
   // Flat poster colors: identical in light and dark modes.
   static const Color coral = Color(0xFFF3A89C);
   static const Color blue = Color(0xFF4F8FD0);
@@ -66,6 +71,7 @@ class AppColors extends ThemeExtension<AppColors> {
     line: Color(0x2E111111), // ink at 18 %
     error: Color(0xFFA3281B),
     snackBarAction: coral,
+    question: Color(0xFFE8E1D6),
   );
 
   static const AppColors dark = AppColors(
@@ -78,6 +84,7 @@ class AppColors extends ThemeExtension<AppColors> {
     line: Color(0x33F5EFE4), // ink at 20 %
     error: Color(0xFFFF9E8F),
     snackBarAction: Color(0xFF111111), // onAction in dark mode
+    question: Color(0xFF4E4A44),
   );
 
   /// Derived interaction and state colors from DESIGN.md sections 7 and 8.
@@ -107,6 +114,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? line,
     Color? error,
     Color? snackBarAction,
+    Color? question,
   }) {
     return AppColors(
       page: page ?? this.page,
@@ -118,6 +126,7 @@ class AppColors extends ThemeExtension<AppColors> {
       line: line ?? this.line,
       error: error ?? this.error,
       snackBarAction: snackBarAction ?? this.snackBarAction,
+      question: question ?? this.question,
     );
   }
 
@@ -134,6 +143,7 @@ class AppColors extends ThemeExtension<AppColors> {
       line: Color.lerp(line, other.line, t)!,
       error: Color.lerp(error, other.error, t)!,
       snackBarAction: Color.lerp(snackBarAction, other.snackBarAction, t)!,
+      question: Color.lerp(question, other.question, t)!,
     );
   }
 }

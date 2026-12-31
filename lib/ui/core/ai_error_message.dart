@@ -2,12 +2,23 @@ import '../../domain/models/ai_exception.dart';
 
 /// The text to show to the user when a call to the AI failed. [cardsOnly]: it
 /// was making the cards of an existing course, so no page was sent.
-/// [isCorrection]: it was writing a correction.
+/// [isCorrection]: it was writing a correction. [isChat]: it was answering a
+/// question.
 String aiErrorMessage(
   AiException error, {
   bool cardsOnly = false,
   bool isCorrection = false,
+  bool isChat = false,
 }) => switch (error.kind) {
+  AiErrorKind.tooLarge when isChat =>
+    'Conversation trop longue pour l’IA. Posez votre question dans une '
+        'nouvelle conversation.',
+  AiErrorKind.truncated when isChat =>
+    'Réponse trop longue, donc coupée. Demandez une réponse plus courte, ou '
+        'une partie à la fois.',
+  AiErrorKind.notSaved when isChat =>
+    'La réponse n’a pas pu être enregistrée sur le téléphone. '
+        'Vérifiez l’espace libre, puis réessayez.',
   AiErrorKind.tooLarge when cardsOnly =>
     'Cours trop long pour l’IA. Importez-le en plusieurs parties.',
   AiErrorKind.truncated when cardsOnly =>

@@ -15,6 +15,9 @@ typedef _Price = ({
 /// From platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-31.
 const _prices = <String, _Price>{
   'claude-sonnet-5-6': (input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10),
+  // The API may answer with one of these instead.
+  'claude-sonnet-5-5': (input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10),
+  'claude-sonnet-5': (input: 2, cacheWrite: 2.5, cacheRead: 0.2, output: 10),
   // The examples of the app.
   'fake': (input: 0, cacheWrite: 0, cacheRead: 0, output: 0),
 };

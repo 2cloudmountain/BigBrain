@@ -37,6 +37,12 @@ void main() {
     final id = await app.subjects.addSubject('Algèbre');
     await app.addCourse(id, 'Anneaux', count: 2);
     await app.open(tester, Routes.settings);
+    await tester.scrollUntilVisible(
+      find.text(export),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('et conversations, sans les photos'), findsOne);
     await tapRow(tester, export);
     await tapChoice(tester, 'Partager');
     expect(app.backupFiles.sharedName, startsWith('bigbrain-sauvegarde-'));

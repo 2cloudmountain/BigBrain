@@ -186,6 +186,7 @@ Backup _randomBackup(Random rng, {bool flat = false, bool halfEmojis = true}) {
         outputTokens: _randomCount(rng),
         cacheWriteTokens: _randomCount(rng),
         cacheReadTokens: _randomCount(rng),
+        isEstimated: rng.nextBool(),
       ),
   ];
   final conversations = [

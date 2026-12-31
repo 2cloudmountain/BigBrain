@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../ui/browse/browse_screen.dart';
 import '../ui/card_editor/card_editor_screen.dart';
 import '../ui/cards/cards_screen.dart';
+import '../ui/chat/conversation_screen.dart';
+import '../ui/chat/conversations_screen.dart';
 import '../ui/core/not_found_screen.dart';
 import '../ui/core/shell_screen.dart';
 import '../ui/course_reader/course_reader_screen.dart';
@@ -20,12 +22,24 @@ import '../ui/subjects/subjects_screen.dart';
 /// Screen paths, grouped here to avoid typos.
 abstract final class Routes {
   static const courses = '/courses';
+  static const chat = '/chat';
   static const cards = '/cards';
   static const settings = '/settings';
   static const newCourse = '/new-course';
   static const review = '/review';
   static const importNotes = '/import-notes';
   static const exportNotes = '/export-notes';
+  static const newConversation = '/conversations/new';
+
+  /// One conversation with the AI. [id] is a UUID.
+  static String conversation(String id) => '/conversations/$id';
+
+  /// Reader of one course above the tabs, e.g. /documents/7: "back" returns to
+  /// the screen that opened it with push, not to its folder.
+  static String document(int courseId) => '/documents/$courseId';
+
+  /// Cards of a course opened with [document].
+  static String documentCards(int courseId) => '${document(courseId)}/cards';
 
   /// New course with a folder already chosen, e.g. /new-course?subject=3.
   static String newCourseIn(int subjectId) => '$newCourse?subject=$subjectId';
@@ -88,7 +102,7 @@ final GoRouter router = GoRouter(
   // Address that matches no route: our page in French.
   errorBuilder: (context, state) => const NotFoundScreen(),
   routes: [
-    // The 3 tabs. "indexedStack": the 3 branches stay in memory and only
+    // The 4 tabs. "indexedStack": the 4 branches stay in memory and only
     // one is shown, so each tab keeps its state.
     StatefulShellRoute.indexedStack(
       // builder builds what surrounds the tabs (the bottom bar).
@@ -162,6 +176,14 @@ final GoRouter router = GoRouter(
         StatefulShellBranch(
           routes: [
             GoRoute(
+              path: Routes.chat,
+              builder: (context, state) => const ConversationsScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
               path: Routes.cards,
               builder: (context, state) => const CardsScreen(),
               routes: [
@@ -204,6 +226,38 @@ final GoRouter router = GoRouter(
       builder: (context, state) => NewCourseScreen(
         subjectId: int.tryParse(state.uri.queryParameters['subject'] ?? ''),
       ),
+    ),
+    // Before /conversations/:conversationId, which would take it for an id.
+    GoRoute(
+      path: Routes.newConversation,
+      builder: (context, state) => const ConversationScreen(),
+    ),
+    GoRoute(
+      path: '/conversations/:conversationId',
+      builder: (context, state) {
+        final id = state.pathParameters['conversationId']!;
+        return ConversationScreen(key: ValueKey(id), conversationId: id);
+      },
+    ),
+    GoRoute(
+      path: '/documents/:courseId',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['courseId']!);
+        if (id == null) return const NotFoundScreen();
+        return CourseReaderScreen(
+          key: ValueKey(id),
+          courseId: id,
+          isAboveTabs: true,
+        );
+      },
+    ),
+    GoRoute(
+      path: '/documents/:courseId/cards',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['courseId']!);
+        if (id == null) return const NotFoundScreen();
+        return BrowseScreen.course(key: ValueKey(id), courseId: id);
+      },
     ),
     GoRoute(
       path: Routes.importNotes,

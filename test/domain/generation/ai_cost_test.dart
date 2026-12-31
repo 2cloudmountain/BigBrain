@@ -24,6 +24,12 @@ void main() {
     expect(totalDuration(calls), const Duration(seconds: 80));
   });
 
+  test('the models the API may answer with have a price', () {
+    for (final model in ['claude-sonnet-5-5', 'claude-sonnet-5']) {
+      expect(costInDollars([call(model, 1000000, 100000)]), closeTo(3, 1e-9));
+    }
+  });
+
   test('the fake AI is free, an unknown model has no price', () {
     expect(costInDollars([call('fake', 10, 10)]), 0);
     expect(

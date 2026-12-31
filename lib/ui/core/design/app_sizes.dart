@@ -98,6 +98,13 @@ abstract final class AppSizes {
   static const double choiceIconSize = 28;
   static const double actionIconSize = 32;
 
+  // Conversation with the AI (section 7). Large text: the question needs the
+  // width more than its shift.
+  static const double questionIndent = spaceXxl;
+  static const int questionMaxLines = 6;
+  static const double messageBarHeight = 66;
+  static const double messageBarMaxFraction = 0.4;
+
   // Page thumbnails in the new course list (section 7).
   static const double thumbnailWidth = 72;
   static const double thumbnailHeight = 96;

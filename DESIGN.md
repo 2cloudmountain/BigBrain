@@ -30,6 +30,7 @@ Si un écran paraît trop chargé, on retire du détail dans la zone de lecture.
 | `onAction` | `#FFFFFF` | `#111111` | Texte sur `action` |
 | `line` | `ink` à 18 % | `ink` à 20 % | Filets |
 | `error` | `#A3281B` | `#FF9E8F` | Texte d'erreur sur `page` et `paper` |
+| `question` | `#E8E1D6` (comme `page`) | `#4E4A44` (`line` posé sur `paper`) | Fond des questions dans une conversation, texte `ink`. Aucun autre usage |
 
 **Les quatre aplats**, identiques en clair et en sombre. Le texte posé dessus est **toujours** `#111111` (`onFlat`), sans exception ni version adoucie.
 
@@ -116,14 +117,14 @@ Lecture des tables :
 - Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas. Seule exception : la frise du mot géant, qui a la hauteur des lettres.
 - Il peut être recadré (`BoxFit.cover`), jamais déformé.
 - Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
-- **Sans dossier** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des trois onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de tous les dossiers, 1 ; préparation d'un cours tant que son dossier n'est pas connu, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans dossier connu, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session, de fin d'import, de fin d'export et des écrans vides, 2-3 ; import de notes, 0 ; export de tous les dossiers vers Obsidian, 0.
+- **Sans dossier** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de tous les dossiers, 1 ; préparation d'un cours tant que son dossier n'est pas connu, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans dossier connu, 2 ; conversations avec l'IA, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session, de fin d'import, de fin d'export et des écrans vides, 2-3 ; import de notes, 0 ; export de tous les dossiers vers Obsidian, 0.
 - **Écran ouvert depuis un dossier** : son tableau et son aplat viennent de l'identifiant de dossier que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
 - **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
 
 ## 6. Les gabarits d'écran
 
-### A. Onglet (Dossiers, Fiches, Réglages)
-1. **Mot géant** sur `page` (marge haute 14, basse 16). Le titre de l'onglet, sur toute la largeur, s'ouvre pour laisser passer un tableau ou une frise de la hauteur des lettres (0,72 × la taille). Coupure entre deux syllabes : Dos|siers, Fi|ches, Ré|glages. Les deux morceaux ne se coupent jamais sur deux lignes ; si la place manque, la taille diminue pour garder un tableau au moins aussi large que haut.
+### A. Onglet (Dossiers, Tchat, Fiches, Réglages)
+1. **Mot géant** sur `page` (marge haute 14, basse 16). Le titre de l'onglet, sur toute la largeur, s'ouvre pour laisser passer un tableau ou une frise de la hauteur des lettres (0,72 × la taille). Coupure entre deux syllabes : Dos|siers, Fi|ches, Ré|glages. « Tchat » n'a qu'une syllabe : T|chat. Les deux morceaux ne se coupent jamais sur deux lignes ; si la place manque, la taille diminue pour garder un tableau au moins aussi large que haut.
 2. L'état en cours s'il y en a, sur `page`.
 3. La liste, en bandes ou en lignes.
 4. L'action principale : bloc `action` pleine largeur, collé au-dessus de la navigation, ou juste sous le mot géant si c'est la première chose à faire.
@@ -147,17 +148,19 @@ En-tête de B, réduit à 132 (48 + 84). Dessous, le texte seul sur `paper`, mar
 ### E. Lecture (cours)
 En-tête de B, qui disparaît au défilement au profit de la barre de 64, avec le bouton retour et l'aplat de l'en-tête pour fond (mêmes règles d'apparition que pour un onglet). Une action rare (« Exporter en Markdown ») reste dans l'en-tête et n'est pas reprise dans la barre : le titre a besoin de la place. Texte `body` sur `paper`, marge 20, sans aucune décoration.
 
+**Conversation avec l'IA** : même gabarit, avec les questions dans leur bloc et les réponses en texte `body`, pleine largeur. En bas, la barre de message ; pendant une réponse, le bloc `action` « Arrêter » la remplace. La liste s'ouvre à sa fin et suit le texte qui arrive, jamais contre le doigt : dès qu'on remonte, elle ne bouge plus, et elle suit de nouveau quand on revient en bas.
+
 ### F. Bilan ou message plein écran (session terminée, vide, erreur)
 Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une ou deux lignes, puis le bloc `action` en bas. Pour un message long, `poster` à la place de `verdict`. C'est le composant `PosterMessage`. Si on peut quitter l'écran, une ligne de 48 au-dessus de la frise porte le retour, le nom de l'écran et les actions (`MessageTopBar`). Dans une fenêtre basse, la frise se réduit à 84.
 
 ### Grand écran
 - **600 à 999 de large** : mêmes blocs, pleine largeur ; le texte à lire est limité à 680.
-- **1000 et plus** : mot géant à 194 sur toute la largeur. Les dossiers principaux deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut dans sa propre bande `page`, onglet actif en `action`. Les affiches font 212 de large ; si elles ne tiennent pas toutes, la rangée défile sur le côté. Si la hauteur manque, elles et leurs tableaux raccourcissent : un nom n'est jamais coupé, ni en bas, ni au milieu d'un mot. Pour Fiches et Réglages, le contenu reste une liste sous le mot géant, limitée à 680.
+- **1000 et plus** : mot géant à 194 sur toute la largeur. Les dossiers principaux deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut dans sa propre bande `page`, onglet actif en `action`. Les affiches font 212 de large ; si elles ne tiennent pas toutes, la rangée défile sur le côté. Si la hauteur manque, elles et leurs tableaux raccourcissent : un nom n'est jamais coupé, ni en bas, ni au milieu d'un mot. Pour Tchat, Fiches et Réglages, le contenu reste une liste sous le mot géant, limitée à 680.
 - **Écrans B à E en 1000 et plus** : l'en-tête devient une colonne de 380 à gauche, sur toute la hauteur : retour en haut, tableau de 380, titre `posterWide` dessous. Le texte est à droite. Si la fenêtre est basse, le tableau et le titre défilent.
 
 ## 7. Composants
 
-**Navigation (mobile)** : fond `paper`, hauteur 78, trois onglets, icône 24 et `label`. Onglet actif : `ink`, graisse 600, barre `blue` de 5 en haut. Les autres : `inkSoft`, graisse 400. La hauteur grandit avec la taille du texte. Pas de pilule Material derrière l'icône.
+**Navigation (mobile)** : fond `paper`, hauteur 78, quatre onglets (Cours, Tchat, Fiches, Réglages), icône 24 et `label`. Onglet actif : `ink`, graisse 600, barre `blue` de 5 en haut. Les autres : `inkSoft`, graisse 400. La hauteur grandit avec la taille du texte. Un nom d'onglet ne se coupe jamais : si le plus long ne tient pas dans son quart de largeur, les quatre noms rétrécissent ensemble. Pas de pilule Material derrière l'icône.
 
 **Pastille de nombre** : `coral`, texte `onFlat` 12 en 600, ronde, hauteur 20. C'est le seul texte sous 14.
 
@@ -226,6 +229,12 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 **Onglet qui défile** : `TabScrollScaffold` gère le mot géant, la petite barre et le bloc d'action du bas. Tout nouvel onglet l'utilise.
 
 **En-tête et contenu** : `HeaderLayout` pose l'en-tête coloré au-dessus d'un contenu qui défile seul, comme une fiche (gabarits B et D). Dans une fenêtre basse, l'en-tête défile d'abord ; sur grand écran, il devient la colonne de gauche.
+
+**Bloc de question** : question de l'utilisateur dans une conversation. Bloc `question` collé au bord droit, retrait de 44 à gauche (16 en très grand texte), sans arrondi ni ombre, `body` en 500. Toutes les questions ont la même couleur : les aplats restent réservés aux dossiers et aux notes. Au-delà de 6 lignes, le texte est coupé et « Tout afficher » l'ouvre (`QuestionBlock`).
+
+**Barre de message** : en bas d'une conversation, fond `paper`, trait `ink` de 2 en haut (`blue` de 4 quand on écrit), hauteur 66 au moins. Le champ grandit avec le texte, jusqu'à 40 % de la hauteur de l'écran, puis défile. À droite, « Envoyer » en carré `action` ; vide, il est désactivé (`MessageBar`).
+
+**Fin d'une réponse** : dans l'ordre, « Cours utilisés » (une ligne par document, un document supprimé reste écrit sans être touchable), puis la ligne d'état si la réponse est arrêtée, interrompue ou en échec, avec « Réessayer » sur la dernière réponse seulement, puis le coût en `inkSoft`. Un coût inconnu s'écrit « coût inconnu », jamais 0 ; un coût estimé commence par « environ ».
 
 **Note d'en-tête** : texte court en `strong`, `onFlat`, dans la ligne du haut de l'en-tête (« 3 restantes »). Une seule ligne, qui rétrécit si la place manque (`HeaderNote`).
 

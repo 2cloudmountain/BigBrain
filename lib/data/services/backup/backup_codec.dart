@@ -204,6 +204,7 @@ List<Object> _encodeUsage(List<AiUsage> usage) => [
       'outputTokens': u.outputTokens,
       'cacheWriteTokens': u.cacheWriteTokens,
       'cacheReadTokens': u.cacheReadTokens,
+      if (u.isEstimated) 'isEstimated': true,
     },
 ];
 
@@ -432,6 +433,8 @@ AiUsage _readUsage(_Fields u) => AiUsage(
   outputTokens: u.count('outputTokens'),
   cacheWriteTokens: u.count('cacheWriteTokens'),
   cacheReadTokens: u.count('cacheReadTokens'),
+  // Absent when the count is exact.
+  isEstimated: u.value<bool?>('isEstimated') ?? false,
 );
 
 /// Sorts [subjects] so that each folder comes after its parent: the database

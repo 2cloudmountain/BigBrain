@@ -387,6 +387,7 @@ void main() {
         expect(answer.state, AnswerState.interrupted);
         expect(answer.text, 'a' * 300);
         expect(answer.usage.single.outputTokens, 100);
+        expect(answer.usage.single.isEstimated, isTrue);
         expect(answer.usage.single.cacheReadTokens, 3000);
         expect(server.bodies, hasLength(1));
       },

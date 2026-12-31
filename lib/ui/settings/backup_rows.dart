@@ -98,8 +98,9 @@ class _BackupRowsState extends State<BackupRows> {
                 leading: const Icon(Icons.file_upload_outlined),
                 title: 'Exporter une sauvegarde',
                 subtitle:
-                    'Crée un fichier avec vos dossiers, cours, fiches et '
-                    'révisions, sans la clé API.',
+                    'Crée un fichier avec vos dossiers, cours, fiches, '
+                    'révisions et conversations, sans les photos des '
+                    'conversations ni la clé API.',
                 enabled: task == null,
                 onTap: _export,
                 backgroundColor: colors.paper,

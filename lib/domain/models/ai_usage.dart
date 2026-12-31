@@ -6,6 +6,7 @@ class AiUsage {
     this.outputTokens = 0,
     this.cacheWriteTokens = 0,
     this.cacheReadTokens = 0,
+    this.isEstimated = false,
   });
 
   /// The model that really answered: the price depends on it.
@@ -20,15 +21,21 @@ class AiUsage {
   final int cacheWriteTokens;
   final int cacheReadTokens;
 
+  /// True if [outputTokens] is a guess, because the call was stopped or cut
+  /// before its final count.
+  final bool isEstimated;
+
   /// Everything the model had in front of it at the end of the call.
   int get contextTokens =>
       inputTokens + cacheWriteTokens + cacheReadTokens + outputTokens;
 
-  AiUsage withOutputTokens(int outputTokens) => AiUsage(
+  /// The same call, with a guess of what it wrote.
+  AiUsage withEstimatedOutput(int outputTokens) => AiUsage(
     model: model,
     inputTokens: inputTokens,
     outputTokens: outputTokens,
     cacheWriteTokens: cacheWriteTokens,
     cacheReadTokens: cacheReadTokens,
+    isEstimated: true,
   );
 }

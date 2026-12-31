@@ -219,7 +219,7 @@ void main() {
   });
 
   testWidgets(
-    'wide window shows centered pill navigation and switches all 3 tabs',
+    'wide window shows centered pill navigation and switches all 4 tabs',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1200, 760);
       tester.view.devicePixelRatio = 1;
@@ -242,6 +242,11 @@ void main() {
       await tester.tap(find.text('Fiches'));
       await tester.pumpAndSettle();
       expect(find.text('Réviser tout'), findsOneWidget);
+
+      // Switch to Tchat and verify it displays and works.
+      await tester.tap(find.text('Tchat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle conversation'), findsOneWidget);
 
       // Switch to Réglages and verify it displays and works.
       await tester.tap(find.text('Réglages'));

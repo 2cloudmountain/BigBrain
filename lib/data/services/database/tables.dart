@@ -466,6 +466,8 @@ class AiUsageListConverter extends TypeConverter<List<AiUsage>, String> {
         outputTokens: usage['outputTokens'] as int,
         cacheWriteTokens: usage['cacheWriteTokens'] as int,
         cacheReadTokens: usage['cacheReadTokens'] as int,
+        // Added after the others: absent from the older rows.
+        isEstimated: usage['isEstimated'] == true,
       ),
   ];
 
@@ -478,6 +480,7 @@ class AiUsageListConverter extends TypeConverter<List<AiUsage>, String> {
         'outputTokens': usage.outputTokens,
         'cacheWriteTokens': usage.cacheWriteTokens,
         'cacheReadTokens': usage.cacheReadTokens,
+        if (usage.isEstimated) 'isEstimated': true,
       },
   ]);
 }

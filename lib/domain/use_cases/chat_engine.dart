@@ -420,7 +420,7 @@ class ChatEngine {
         final last = usage.last;
         usage = [
           ...usage.take(usage.length - 1),
-          last.withOutputTokens(max(last.outputTokens, (length / 3).ceil())),
+          last.withEstimatedOutput(max(last.outputTokens, (length / 3).ceil())),
         ];
       }
     }
