@@ -5,6 +5,7 @@ class CourseSummary {
     required this.id,
     required this.subjectId,
     required this.title,
+    this.createdAt,
   });
 
   final int id;
@@ -13,4 +14,13 @@ class CourseSummary {
   final int subjectId;
 
   final String title;
+
+  /// Only read for the exports and the imports of notes: see [exportKey].
+  final DateTime? createdAt;
+
+  /// Tells this course apart from every other one, even of another phone where
+  /// the same [id] is used. null without [createdAt].
+  String? get exportKey => createdAt == null
+      ? null
+      : '$id-${createdAt!.toUtc().millisecondsSinceEpoch}';
 }

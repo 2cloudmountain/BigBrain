@@ -7,6 +7,7 @@ import 'package:big_brain/data/services/backup/backup_files.dart';
 import 'package:big_brain/data/services/files/generation_files.dart';
 import 'package:big_brain/data/services/files/page_picker.dart';
 import 'package:big_brain/data/services/notes/note_picker.dart';
+import 'package:big_brain/data/services/notes/note_writer.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
@@ -106,6 +107,93 @@ NoteFolder testNoteFolder(
     unreadable: unreadable,
   ),
 );
+
+/// A folder without a disk. [files] and [folders] are what it contains.
+class MemoryFolder implements WritableFolder {
+  MemoryFolder(this.name, {this.parent, this.beforeWriting});
+
+  @override
+  final String name;
+  final MemoryFolder? parent;
+  final folders = <MemoryFolder>[];
+  final files = <String, Uint8List>{};
+
+  /// Called with each name before it is written: it can throw, or wait. The
+  /// folders created here have the same.
+  Future<void> Function(String name)? beforeWriting;
+
+  /// What [delete] throws, if it must fail. The folders created here have the
+  /// same.
+  Object? deleteError;
+
+  /// As Android does: another name if this one is taken.
+  @override
+  Future<MemoryFolder> createFolder(String name) async {
+    await beforeWriting?.call(name);
+    var free = name;
+    for (var i = 1; folders.any((folder) => folder.name == free); i++) {
+      free = '$name ($i)';
+    }
+    final folder = MemoryFolder(
+      free,
+      parent: this,
+      beforeWriting: beforeWriting,
+    )..deleteError = deleteError;
+    folders.add(folder);
+    return folder;
+  }
+
+  @override
+  Future<void> createNote(String fileName, Uint8List bytes) async {
+    await beforeWriting?.call(fileName);
+    if (files.containsKey(fileName)) throw StateError('$fileName: replaced');
+    files[fileName] = bytes;
+  }
+
+  @override
+  Future<void> delete() async {
+    if (deleteError case final error?) throw error;
+    parent!.folders.remove(this);
+  }
+
+  /// Every note, at any depth: "Analyse/Suites.md" and its text.
+  Map<String, String> get notes => {
+    for (final MapEntry(key: name, value: bytes) in files.entries)
+      name: utf8.decode(bytes),
+    for (final folder in folders)
+      for (final MapEntry(key: path, value: text) in folder.notes.entries)
+        '${folder.name}/$path': text,
+  };
+}
+
+/// Plays the role of Android for the exports. null in [folder]: the user gives
+/// up.
+class FakeNoteWriter implements NoteWriter {
+  MemoryFolder? folder = MemoryFolder('Documents');
+
+  /// The user closes the window that asks where to save.
+  bool givesUpSaving = false;
+  Object? error;
+  final saved = <String, String>{};
+  final shared = <String, String>{};
+
+  @override
+  Future<WritableFolder?> chooseFolder() async => folder;
+
+  @override
+  Future<bool> save(String fileName, Uint8List bytes) async {
+    if (error case final error?) throw error;
+    if (givesUpSaving) return false;
+    saved[fileName] = utf8.decode(bytes);
+    return true;
+  }
+
+  @override
+  Future<void> share(String fileName, Uint8List bytes) async {
+    if (error case final error?) throw error;
+    shared[fileName] = utf8.decode(bytes);
+  }
+}
 
 /// Keeps the last shared and saved backups, and gives [toChoose] to the import.
 class FakeBackupFiles implements BackupFiles {

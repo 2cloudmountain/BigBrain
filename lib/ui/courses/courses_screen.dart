@@ -20,13 +20,14 @@ import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/snack_bars.dart';
 import '../generation/create_cards.dart';
+import '../note_export/course_export.dart';
 import '../subjects/subject_name_dialog.dart';
 import '../subjects/subject_options_menu.dart';
 import '../subjects/subject_picker_screen.dart';
 import 'courses_view_model.dart';
 
 /// Choices of the menu of a course.
-enum _CourseAction { review, createCards, rename, move, delete }
+enum _CourseAction { review, createCards, export, rename, move, delete }
 
 /// One folder: the folders inside it, then its courses. The path at the top
 /// leads to the folders that contain it, and "back" to its parent.
@@ -298,6 +299,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
             context.push(Routes.reviewCourses(widget.subjectId, [course.id]));
           case _CourseAction.createCards:
             createCards(context, courseId: course.id, title: course.title);
+          case _CourseAction.export:
+            exportCourse(context, courseId: course.id);
           case _CourseAction.rename:
             _renameCourse(course);
           case _CourseAction.move:
@@ -316,6 +319,10 @@ class _CoursesScreenState extends State<CoursesScreen> {
             value: _CourseAction.createCards,
             child: Text('Créer les fiches'),
           ),
+        const PopupMenuItem(
+          value: _CourseAction.export,
+          child: Text('Exporter en Markdown'),
+        ),
         const PopupMenuItem(
           value: _CourseAction.rename,
           child: Text('Renommer'),

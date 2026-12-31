@@ -14,6 +14,7 @@ import '../core/design/flat_icon_button.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/markdown/math_markdown.dart';
+import '../note_export/course_export.dart';
 import 'course_reader_view_model.dart';
 
 /// Shows one course: its Markdown text with the formulas.
@@ -257,7 +258,12 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
                         leading: canPop
                             ? const BackButton(color: AppColors.onFlat)
                             : null,
-                        actions: _buildActions(course, onFlat: true),
+                        // Not the export: the title needs the room.
+                        actions: _buildActions(
+                          course,
+                          onFlat: true,
+                          canExport: false,
+                        ),
                       )
                     : const SizedBox.shrink(key: ValueKey('no-collapsed-bar')),
               ),
@@ -325,7 +331,11 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
     );
   }
 
-  List<Widget> _buildActions(Course? course, {required bool onFlat}) {
+  List<Widget> _buildActions(
+    Course? course, {
+    required bool onFlat,
+    bool canExport = true,
+  }) {
     return [
       _buildAction(
         icon: Icons.school_outlined,
@@ -346,6 +356,15 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
             : () => context.go(Routes.courseCards(course.subjectId, course.id)),
         onFlat: onFlat,
       ),
+      if (canExport)
+        _buildAction(
+          icon: Icons.file_upload_outlined,
+          tooltip: 'Exporter en Markdown',
+          onPressed: course == null
+              ? null
+              : () => exportCourse(context, courseId: course.id),
+          onFlat: onFlat,
+        ),
     ];
   }
 

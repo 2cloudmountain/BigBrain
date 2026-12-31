@@ -77,8 +77,7 @@ class NoteImportRepository {
     required bool Function() isCancelled,
     void Function(int done)? onProgress,
   }) async {
-    final sorted = [...files]
-      ..sort((a, b) => compareFrench(_pathOf(a), _pathOf(b)));
+    final sorted = sortedFrench(files, _sortKey);
     final notes = <ImportedNote>[];
     final skipped = <SkippedFile>[];
     var totalBytes = 0;
@@ -137,6 +136,10 @@ class NoteImportRepository {
     }
   }
 
+  /// Without ".md": otherwise "Suites (2).md" would come before "Suites.md".
+  static String _sortKey(NoteFile file) =>
+      _pathOf(file).replaceFirst(RegExp(r'\.md$', caseSensitive: false), '');
+
   static String _pathOf(NoteFile file) =>
       [...file.folders, file.name].join(' / ');
 
@@ -148,9 +151,14 @@ class NoteImportRepository {
   }) => _db.transaction(() async {
     final courses = _db.courses;
     // Without the text of the courses.
-    final titles = await (_db.selectOnly(
-      courses,
-    )..addColumns([courses.id, courses.subjectId, courses.title])).get();
+    final titles =
+        await (_db.selectOnly(courses)..addColumns([
+              courses.id,
+              courses.subjectId,
+              courses.title,
+              courses.createdAt,
+            ]))
+            .get();
     return ImportPlan.of(
       notes,
       destinationId: destinationId,
@@ -161,6 +169,7 @@ class NoteImportRepository {
             id: row.read(courses.id)!,
             subjectId: row.read(courses.subjectId)!,
             title: row.read(courses.title)!,
+            createdAt: row.read(courses.createdAt)!,
           ),
       ],
     );

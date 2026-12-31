@@ -7,9 +7,30 @@ import 'name_key.dart';
 /// "analyse" after "Topologie", and "Chapitre 10" before "Chapitre 2". Here:
 /// - capitals and accents are ignored;
 /// - a group of digits is compared as a number.
-int compareFrench(String a, String b) {
-  final partsA = _split(a);
-  final partsB = _split(b);
+int compareFrench(String a, String b) => _compareKeys(_keyOf(a), _keyOf(b));
+
+/// [items] in the order of [compareFrench] for their [textOf]; those with the
+/// same text keep their order. Faster than List.sort on a long list: each text
+/// is prepared once.
+List<T> sortedFrench<T>(Iterable<T> items, String Function(T item) textOf) {
+  final keyed = [
+    for (final (index, item) in items.indexed)
+      (key: _keyOf(textOf(item)), index: index, item: item),
+  ];
+  keyed.sort((a, b) {
+    final byText = _compareKeys(a.key, b.key);
+    return byText != 0 ? byText : a.index - b.index;
+  });
+  return [for (final entry in keyed) entry.item];
+}
+
+typedef _Key = ({String text, List<String> parts});
+
+_Key _keyOf(String text) => (text: text, parts: _split(text));
+
+int _compareKeys(_Key a, _Key b) {
+  final partsA = a.parts;
+  final partsB = b.parts;
   for (var i = 0; i < partsA.length && i < partsB.length; i++) {
     final result = _comparePart(partsA[i], partsB[i]);
     if (result != 0) return result;
@@ -18,7 +39,7 @@ int compareFrench(String a, String b) {
   if (byLength != 0) return byLength;
   // "Cote" and "Côté": same letters, so compare the original texts to always
   // get the same order.
-  return a.compareTo(b);
+  return a.text.compareTo(b.text);
 }
 
 /// Either a group of digits or a group of anything else.

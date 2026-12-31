@@ -6,6 +6,7 @@ import 'package:big_brain/domain/models/subject.dart';
 import 'package:big_brain/domain/models/subject_tree.dart';
 import 'package:big_brain/domain/notes/note_import.dart';
 import 'package:big_brain/domain/notes/obsidian_converter.dart';
+import 'package:big_brain/domain/notes/safe_file_name.dart';
 import 'package:big_brain/domain/text/name_key.dart';
 import 'package:big_brain/ui/core/markdown/callout_syntax.dart';
 import 'package:big_brain/ui/core/markdown/markdown_blocks.dart';
@@ -482,15 +483,24 @@ void main() {
         reason: reason,
       );
       for (final course in plan.courses) {
-        final path = <String>[];
+        final path = <PlannedFolder>[];
         for (
           PlannedFolder? folder = course.folder;
           folder != null && folder.name.isNotEmpty;
           folder = folder.parent
         ) {
-          path.insert(0, nameKey(folder.name));
+          path.insert(0, folder);
         }
-        expect(path, course.note.folders.map(nameKey), reason: reason);
+        expect(path, hasLength(course.note.folders.length), reason: reason);
+        for (var j = 0; j < path.length; j++) {
+          final folder = path[j];
+          final wanted = nameKey(course.note.folders[j]);
+          final matches =
+              nameKey(folder.name) == wanted ||
+              (folder.id != null &&
+                  nameKey(safeFolderName(folder.name)) == wanted);
+          expect(matches, isTrue, reason: reason);
+        }
         final existing = course.existing;
         if (existing != null) {
           expect(existing.subjectId, course.folder.id, reason: reason);

@@ -3,6 +3,7 @@ import '../models/subject.dart';
 import '../models/subject_tree.dart';
 import '../text/name_key.dart';
 import 'obsidian_converter.dart';
+import 'safe_file_name.dart';
 
 /// A converted note, with the folders that contained it: ["Semestre 1",
 /// "Analyse"]. The folder chosen by the user is not one of them.
@@ -12,6 +13,7 @@ class ImportedNote {
     required this.title,
     required this.content,
     this.missingImages = const [],
+    this.courseKey,
   });
 
   /// The names of the [folders] are cleaned. trim also removes invisible
@@ -25,12 +27,17 @@ class ImportedNote {
        ],
        title = note.title,
        content = note.content,
-       missingImages = note.missingImages;
+       missingImages = note.missingImages,
+       courseKey = note.courseKey;
 
   final List<String> folders;
   final String title;
   final String content;
   final List<String> missingImages;
+
+  /// The course that this note was exported from: see CourseSummary.exportKey.
+  /// null for most notes, whose title is enough.
+  final String? courseKey;
 }
 
 /// Why a file could not become a course.
@@ -77,7 +84,8 @@ class ImportPlan {
 
   /// Puts [notes] in the folder [destinationId] (null: the root).
   ///
-  /// Folders of the same name are merged (see [nameKey]). Throws an
+  /// Folders of the same name are merged (see [nameKey]). So is a folder with
+  /// the name that an export gave it: "Maths - Info" for "Maths / Info". Throws an
   /// ArgumentError if a note would be at the root: a course needs a folder.
   factory ImportPlan.of(
     List<ImportedNote> notes, {
@@ -100,12 +108,20 @@ class ImportPlan {
       final key = nameKey(name);
       return children.putIfAbsent(parent, () => {}).putIfAbsent(key, () {
         final canExist = parent == null || parent.id != null;
-        final same = canExist
-            ? tree.childrenOf(parent?.id).where((s) => nameKey(s.name) == key)
+        final siblings = canExist
+            ? tree.childrenOf(parent?.id)
             : const <Subject>[];
+        final same = siblings.where((s) => nameKey(s.name) == key);
+        final adapted = siblings
+            .where((s) => nameKey(safeFolderName(s.name)) == key)
+            .take(2)
+            .toList();
         // Older versions of the app could create two of them.
         final existing =
-            same.where((s) => s.name == name).firstOrNull ?? same.firstOrNull;
+            same.where((s) => s.name == name).firstOrNull ??
+            same.firstOrNull ??
+            // With two of them, nothing says which one it is.
+            (adapted.length == 1 ? adapted.single : null);
         final folder = PlannedFolder(
           name: existing?.name ?? name,
           id: existing?.id,
@@ -126,24 +142,19 @@ class ImportPlan {
       notesByFolder.putIfAbsent(folder, () => []).add(note);
     }
 
-    final existing = <int, Map<String, CourseSummary>>{};
-    for (final course in courses.toList()..sort((a, b) => a.id - b.id)) {
+    // By folder, then by title in small letters.
+    final existing = <int, Map<String, List<CourseSummary>>>{};
+    for (final course in courses) {
       existing
           .putIfAbsent(course.subjectId, () => {})
-          // The oldest one, if several have this title.
-          .putIfAbsent(nameKey(course.title), () => course);
+          .putIfAbsent(nameKey(course.title), () => [])
+          .add(course);
     }
     return ImportPlan(
       folders: folders,
       courses: [
         for (final MapEntry(key: folder, value: notes) in notesByFolder.entries)
-          for (final (:note, :title) in _withDifferentTitles(notes))
-            (
-              note: note,
-              folder: folder,
-              title: title,
-              existing: existing[folder.id]?[nameKey(title)],
-            ),
+          ..._plannedIn(folder, notes, existing[folder.id] ?? const {}),
       ],
     );
   }
@@ -166,20 +177,76 @@ class ImportPlan {
   /// Two notes of one folder can have the same title: the second one becomes
   /// "Title (2)". Always the same way, so that importing the same notes again
   /// finds the same courses.
-  static List<({ImportedNote note, String title})> _withDifferentTitles(
+  static List<PlannedCourse> _plannedIn(
+    PlannedFolder folder,
     List<ImportedNote> notes,
+    Map<String, List<CourseSummary>> existing,
   ) {
+    final found = _coursesOf(notes, existing);
     final taken = {for (final note in notes) nameKey(note.title)};
     final seen = <String>{};
-    return [
-      for (final note in notes)
-        (
-          note: note,
-          title: seen.add(nameKey(note.title))
-              ? note.title
-              : freeTitle(note.title, taken),
-        ),
-    ];
+    final planned = <PlannedCourse>[];
+    for (final (index, note) in notes.indexed) {
+      final key = nameKey(note.title);
+      final sameTitle = existing[key]?.length ?? 0;
+      var title = note.title;
+      var course = found[index];
+      final isFirst = seen.add(key);
+      if (course == null && (!isFirst || sameTitle > 0)) {
+        // Which course is it? Replacing the text of a wrong one would be worse
+        // than adding one: the title must then be a new one.
+        final isInDoubt = note.courseKey != null || sameTitle > 1;
+        do {
+          title = freeTitle(note.title, taken);
+        } while ((existing[nameKey(title)]?.length ?? 0) >
+            (isInDoubt ? 0 : 1));
+        course = existing[nameKey(title)]?.single;
+      }
+      planned.add((note: note, folder: folder, title: title, existing: course));
+    }
+    return planned;
+  }
+
+  /// The course of the same title for each of [notes], or null: there is none,
+  /// or nothing says which one it is.
+  static List<CourseSummary?> _coursesOf(
+    List<ImportedNote> notes,
+    Map<String, List<CourseSummary>> existing,
+  ) {
+    final found = List<CourseSummary?>.filled(notes.length, null);
+    final used = <int>{};
+    void match(Iterable<CourseSummary> Function(ImportedNote note) find) {
+      for (final (index, note) in notes.indexed) {
+        if (found[index] != null) continue;
+        final candidates = find(note).take(2).toList();
+        if (candidates.length == 1 && used.add(candidates.single.id)) {
+          found[index] = candidates.single;
+        }
+      }
+    }
+
+    List<CourseSummary> sameTitle(ImportedNote note) =>
+        existing[nameKey(note.title)] ?? const [];
+
+    // A note copied in Obsidian has the key of the first one: neither is sure.
+    final keys = <String, int>{};
+    for (final key in notes.map((note) => note.courseKey).nonNulls) {
+      keys.update(key, (count) => count + 1, ifAbsent: () => 1);
+    }
+    // A note with a key is only for its course. If this one was deleted, those
+    // of the same title are other courses.
+    match(
+      (note) => keys[note.courseKey] == 1
+          ? sameTitle(note).where((c) => c.exportKey == note.courseKey)
+          : const [],
+    );
+    match(
+      (note) => note.courseKey == null
+          ? sameTitle(note).where((course) => course.title == note.title)
+          : const [],
+    );
+    match((note) => note.courseKey == null ? sameTitle(note) : const []);
+    return found;
   }
 }
 

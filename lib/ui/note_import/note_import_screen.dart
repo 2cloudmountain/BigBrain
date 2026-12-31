@@ -12,16 +12,15 @@ import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/choice_row.dart';
 import '../core/design/header_layout.dart';
+import '../core/design/name_list_row.dart';
 import '../core/design/pick_field.dart';
 import '../core/design/poster_message.dart';
-import '../core/design/reading_row.dart';
 import '../core/design/select_row.dart';
 import '../core/design/status_line.dart';
 import '../core/leave_guard.dart';
 import '../core/snack_bars.dart';
 import '../subjects/subject_picker_screen.dart';
 import 'conflict_dialog.dart';
-import 'name_list_dialog.dart';
 import 'note_import_view_model.dart';
 
 /// Imports Obsidian notes: choice, reading, summary, then the result.
@@ -306,24 +305,24 @@ class _NoteImportScreenState extends State<NoteImportScreen> {
         )
       else ...[
         if (newFolders.isNotEmpty)
-          _buildListRow(
-            newFolders.length == 1
+          NameListRow(
+            title: newFolders.length == 1
                 ? '1 dossier à créer'
                 : '${newFolders.length} dossiers à créer',
-            newFolders,
+            names: newFolders,
           ),
         if (merged.isNotEmpty)
-          _buildListRow(
-            merged.length == 1
+          NameListRow(
+            title: merged.length == 1
                 ? '1 dossier déjà là, complété'
                 : '${merged.length} dossiers déjà là, complétés',
-            merged,
+            names: merged,
           ),
-        _buildListRow(
-          plan.courses.isEmpty
+        NameListRow(
+          title: plan.courses.isEmpty
               ? 'Aucun cours à importer'
               : '${plan.courses.length} cours',
-          [
+          names: [
             for (final course in plan.courses)
               [
                 if (course.folder.label.isNotEmpty) course.folder.label,
@@ -338,48 +337,22 @@ class _NoteImportScreenState extends State<NoteImportScreen> {
         ),
       ],
       if (images.isNotEmpty)
-        _buildListRow(
-          images.length == 1
+        NameListRow(
+          title: images.length == 1
               ? '1 image non importée'
               : '${images.length} images non importées',
-          images,
+          names: images,
           subtitle: 'Leur nom restera dans le texte.',
         ),
       if (skipped.isNotEmpty)
-        _buildListRow(
-          skipped.length == 1
+        NameListRow(
+          title: skipped.length == 1
               ? '1 fichier ne sera pas importé'
               : '${skipped.length} fichiers ne seront pas importés',
-          skipped.map(_skippedText).toList(),
+          names: skipped.map(_skippedText).toList(),
           subtitle: 'Voir pourquoi',
         ),
     ];
-  }
-
-  /// A row that opens the whole list of [names]. By default, the second line
-  /// shows the first ones.
-  Widget _buildListRow(String title, List<String> names, {String? subtitle}) {
-    const shown = 3;
-    final others = names.length - shown;
-    final text =
-        subtitle ??
-        [
-          names.take(shown).join(', '),
-          if (others > 0) 'et $others ${others == 1 ? 'autre' : 'autres'}',
-        ].join(' ');
-    return ReadingRow(
-      title: title,
-      subtitle: text.isEmpty ? null : text,
-      trailing: names.isEmpty ? null : const Icon(Icons.chevron_right),
-      onTap: names.isEmpty
-          ? null
-          : () => showDialog<void>(
-              context: context,
-              builder: (context) => NameListDialog(title: title, names: names),
-            ),
-      backgroundColor: AppColors.of(context).paper,
-      showBottomHairline: true,
-    );
   }
 
   Widget _buildResult(BuildContext context, ImportResult result) {

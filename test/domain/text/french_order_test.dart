@@ -2,6 +2,23 @@ import 'package:big_brain/domain/text/french_order.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('sortedFrench: same order, and equal texts are not moved', () {
+    final items = [
+      (1, 'Topologie'),
+      (2, 'Chapitre 10'),
+      (3, 'été'),
+      (4, 'Chapitre 2'),
+      (5, 'été'),
+    ];
+    expect(sortedFrench(items, (item) => item.$2).map((item) => item.$1), [
+      4,
+      2,
+      3,
+      5,
+      1,
+    ]);
+  });
+
   List<String> sorted(List<String> texts) => [...texts]..sort(compareFrench);
 
   test('ignores accents and capitals', () {

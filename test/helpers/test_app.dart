@@ -5,6 +5,7 @@ import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/generation_repository.dart';
 import 'package:big_brain/data/repositories/import_lock.dart';
+import 'package:big_brain/data/repositories/note_export_repository.dart';
 import 'package:big_brain/data/repositories/note_import_repository.dart';
 import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/repositories/settings_repository.dart';
@@ -73,6 +74,7 @@ class TestApp {
   final picker = FakePagePicker();
   final backupFiles = FakeBackupFiles();
   final notePicker = FakeNotePicker();
+  final noteWriter = FakeNoteWriter();
   final importLock = ImportLock();
 
   /// Adds a course with [count] cards: "Question 1" / "Réponse 1"...
@@ -126,6 +128,14 @@ class TestApp {
               convertAll: (files) async => convertNotes(files),
             ),
           ),
+          Provider<NoteExportRepository>.value(
+            value: NoteExportRepository(
+              db,
+              noteWriter,
+              now: () => DateTime(2026, 12, 28, 9),
+              convertAll: (courses) async => convertCourses(courses),
+            ),
+          ),
           Provider<Scheduler>.value(value: const FsrsScheduler()),
         ],
         child: const BigBrainApp(),
@@ -167,6 +177,9 @@ List<Provider> generationProviders(AppDatabase db) {
     ),
     Provider<NoteImportRepository>.value(
       value: NoteImportRepository(db, FakeNotePicker(), ImportLock()),
+    ),
+    Provider<NoteExportRepository>.value(
+      value: NoteExportRepository(db, FakeNoteWriter()),
     ),
   ];
 }

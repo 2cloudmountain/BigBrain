@@ -16,6 +16,17 @@ String body(String text) {
 }
 
 void main() {
+  test('a formula right after a quote does not enter it', () {
+    expect(body('> a\n\$\$\nx\n\$\$'), '> a\n\$\$\nx\n\$\$');
+  });
+
+  test('a highlight after an address', () {
+    expect(
+      body('[x](https://a.fr)==mot== et https://a.fr/?b==c==d'),
+      '[x](https://a.fr)**mot** et https://a.fr/?b==c==d',
+    );
+  });
+
   group('title', () {
     test('comes from the properties first', () {
       final note = convert('---\ntitle: Suites\ntags: [a]\n---\nTexte');
@@ -257,8 +268,8 @@ void main() {
 
     test('get back a forgotten > at each line of a formula or a code', () {
       expect(
-        body('> [!info] A\n> a\n\$\$\nx\n\$\$\nb'),
-        '> [!info] A\n> a\n> \$\$\n> x\n> \$\$\n> b',
+        body('> [!info] A\n> a\nb \$\$\nx\n\$\$\nc'),
+        '> [!info] A\n> a\n> b \$\$\n> x\n> \$\$\n> c',
       );
       expect(body('> a\nb `c\nd` e'), '> a\n> b `c\n> d` e');
     });

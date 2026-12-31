@@ -16,10 +16,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Lets the user choose a folder, and reads the notes inside it.
+ * Lets the user choose a folder, and reads the notes inside it. NoteFolderWriter
+ * writes there.
  *
  * The folder picker of Android gives access to this folder only, until the app
- * is closed: no permission is needed. The Dart side is note_picker.dart.
+ * is closed: no permission is needed. The Dart sides are note_picker.dart
+ * and note_writer.dart.
  */
 class NoteFolderReader(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, CHANNEL).apply {
@@ -29,6 +31,8 @@ class NoteFolderReader(private val activity: Activity, messenger: BinaryMessenge
     /** Reading files here never blocks the screen. One thread: one at a time. */
     private val executor = Executors.newSingleThreadExecutor()
     private val mainThread = Handler(Looper.getMainLooper())
+
+    private val writer = NoteFolderWriter(activity.contentResolver)
 
     /** To answer Dart once the user has chosen. */
     private var chooseResult: MethodChannel.Result? = null
@@ -65,20 +69,48 @@ class NoteFolderReader(private val activity: Activity, messenger: BinaryMessenge
                 exploration.incrementAndGet()
                 result.success(null)
             }
+            "createFolder" -> {
+                val tree = Uri.parse(call.argument<String>("tree")!!)
+                val folder = call.argument<String>("folder")
+                val name = call.argument<String>("name")!!
+                inBackground(result) { writer.createFolder(tree, folder, name) }
+            }
+            "createNote" -> {
+                val tree = Uri.parse(call.argument<String>("tree")!!)
+                val folder = call.argument<String>("folder")
+                val name = call.argument<String>("name")!!
+                val bytes = call.argument<ByteArray>("bytes")!!
+                inBackground(result) {
+                    writer.createNote(tree, folder, name, bytes)
+                    null
+                }
+            }
+            "deleteFolder" -> {
+                val tree = Uri.parse(call.argument<String>("tree")!!)
+                val folder = call.argument<String>("folder")!!
+                inBackground(result) {
+                    writer.deleteFolder(tree, folder)
+                    null
+                }
+            }
             else -> result.notImplemented()
         }
     }
 
     /** Does [work] in the other thread, then answers in the main one. */
-    private fun inBackground(result: MethodChannel.Result, work: () -> Any) {
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {
         executor.execute {
             val answer = runCatching(work)
             mainThread.post {
                 answer.fold(
                     onSuccess = { result.success(it) },
                     onFailure = {
-                        val code = (it as? StopException)?.code ?: "native"
-                        result.error(code, it.javaClass.simpleName, null)
+                        val code = when (it) {
+                            is StopException -> it.code
+                            is NoteFolderWriter.WriteException -> it.code
+                            else -> "native"
+                        }
+                        result.error(code, (it.cause ?: it).javaClass.simpleName, null)
                     },
                 )
             }

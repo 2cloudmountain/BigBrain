@@ -9,7 +9,7 @@ import 'subject_actions.dart';
 import 'subject_name_dialog.dart';
 import 'subject_picker_screen.dart';
 
-enum _SubjectAction { review, importNotes, rename, move, delete }
+enum _SubjectAction { review, importNotes, exportNotes, rename, move, delete }
 
 /// Menu of a folder: on its band or its row, and in the header of its screen.
 class SubjectOptionsMenu extends StatelessWidget {
@@ -48,6 +48,8 @@ class SubjectOptionsMenu extends StatelessWidget {
             context.push(Routes.reviewSubject(subject.id));
           case _SubjectAction.importNotes:
             context.push(Routes.importNotesIn(subject.id));
+          case _SubjectAction.exportNotes:
+            context.push(Routes.exportNotesOf(subject.id));
           case _SubjectAction.rename:
             _rename(context);
           case _SubjectAction.move:
@@ -66,6 +68,10 @@ class SubjectOptionsMenu extends StatelessWidget {
             value: _SubjectAction.importNotes,
             child: Text('Importer des notes'),
           ),
+        const PopupMenuItem(
+          value: _SubjectAction.exportNotes,
+          child: Text('Exporter vers Obsidian'),
+        ),
         const PopupMenuItem(
           value: _SubjectAction.rename,
           child: Text('Renommer'),

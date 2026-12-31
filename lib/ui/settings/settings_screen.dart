@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,7 @@ import '../../data/repositories/ai_repository.dart';
 import '../../data/repositories/generation_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../domain/generation/ai_cost.dart';
+import '../../routing/router.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/reading_row.dart';
@@ -19,7 +21,8 @@ import 'new_cards_dialog.dart';
 import 'settings_view_model.dart';
 
 /// Settings tab: the Claude API key, the AI used (debug mode), the money spent,
-/// the new cards per day, the backups and the version of the app.
+/// the new cards per day, the backups, the export to Obsidian and the version
+/// of the app.
 ///
 /// Follows template A ("Onglet") in DESIGN.md: split giant word ("Ré|glages")
 /// on [AppColors.page], followed by a continuous [AppColors.paper] zone of
@@ -238,6 +241,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         showBottomHairline: true,
       ),
       const BackupRows(),
+      ReadingRow(
+        leading: const Icon(Icons.drive_folder_upload_outlined),
+        title: 'Exporter vers Obsidian',
+        subtitle:
+            'Crée un dossier avec tous vos cours en Markdown, sans les fiches.',
+        onTap: () => context.push(Routes.exportNotes),
+        backgroundColor: colors.paper,
+        showBottomHairline: true,
+      ),
       ReadingRow(
         leading: const Icon(Icons.info_outline),
         title: 'Version de l’app',
