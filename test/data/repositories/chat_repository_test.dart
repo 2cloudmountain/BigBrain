@@ -394,10 +394,12 @@ void main() {
     'titles: the one of the AI never replaces the one of the user',
     () async {
       final a = await chats.addQuestion('a');
-      await chats.saveGeneratedTitle(a.conversationId, 'De l’IA', usage);
+      await chats.saveGeneratedTitle(a.conversationId, 'De l’IA');
+      await chats.addConversationUsage(a.conversationId, [usage]);
       final b = await chats.addQuestion('b');
       await chats.renameConversation(b.conversationId, 'De moi');
-      await chats.saveGeneratedTitle(b.conversationId, 'De l’IA', usage);
+      await chats.saveGeneratedTitle(b.conversationId, 'De l’IA');
+      await chats.addConversationUsage(b.conversationId, [usage]);
       for (final (ids, title) in [(a, 'De l’IA'), (b, 'De moi')]) {
         final conversation = await chats
             .watchConversation(ids.conversationId)
@@ -415,7 +417,7 @@ void main() {
     final other = await chats.addQuestion('b');
     await chats.saveCall(other.answerId, history: [entry('other')]);
 
-    await chats.saveSummary(ids.answerId, 'Résumé', usage);
+    await chats.saveSummary(ids.answerId, 'Résumé');
     expect(await historyOf(ids), isEmpty);
     expect(await historyOf(other), ['other']);
     final messages = await chats.getMessages(ids.conversationId);

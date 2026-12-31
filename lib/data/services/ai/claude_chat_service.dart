@@ -16,7 +16,11 @@ import 'claude_request.dart';
 
 /// Longest answer accepted, thinking included. A chat answer is much shorter
 /// than a course: this only bounds the cost of an answer that goes wrong.
-const _maxTokens = 32000;
+int _maxTokensFor(ChatPurpose purpose) => switch (purpose) {
+  ChatPurpose.answer => 32000,
+  ChatPurpose.summary => 16000,
+  ChatPurpose.title => 2000,
+};
 
 /// Chats with Claude.
 ///
@@ -84,7 +88,9 @@ class ClaudeChatService implements ChatService {
         response = await _claude.send(
           _body(request, messages),
           beta: ClaudeClient.fallbackBeta,
-          isAbandoned: () async => request.isStopped(),
+          // Only an answer is worth insisting when the service is overloaded.
+          isAbandoned: () async =>
+              request.purpose != ChatPurpose.answer || request.isStopped(),
           whenStopped: request.whenStopped,
         );
       } on AiException catch (error) {
@@ -146,12 +152,26 @@ class ClaudeChatService implements ChatService {
     },
   };
 
+  /// For a summary, only "max_tokens" differs from an answer. Another effort or
+  /// another "tool_choice" would make Claude read the whole conversation again
+  /// at the full price: they are part of what the cache compares.
   Map<String, Object?> _body(ChatRequest request, List<Object?> messages) => {
     'model': claudeModel,
-    'max_tokens': _maxTokens,
+    'max_tokens': _maxTokensFor(request.purpose),
     'stream': true,
-    'output_config': {'effort': 'medium'},
+    'output_config': {
+      'effort': request.purpose == ChatPurpose.title ? 'low' : 'medium',
+    },
     'fallbacks': 'default',
+    if (request.purpose == ChatPurpose.title)
+      // Never sent again: saving it in the cache would be paid for nothing.
+      'system': request.instructions
+    else
+      ..._cachedStart(request),
+    'messages': messages,
+  };
+
+  static Map<String, Object?> _cachedStart(ChatRequest request) => {
     // Prompt caching: what Claude has already read costs 20 times less for 5
     // minutes. Here, the mark follows the end of the conversation by itself.
     'cache_control': _cached,
@@ -170,7 +190,6 @@ class ClaudeChatService implements ChatService {
     ],
     // The tools stay in the request, otherwise the history would be refused.
     if (!request.canUseTools) 'tool_choice': {'type': 'none'},
-    'messages': messages,
   };
 
   static const _cached = {'type': 'ephemeral'};

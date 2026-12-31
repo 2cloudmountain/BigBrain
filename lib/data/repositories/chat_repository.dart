@@ -375,23 +375,19 @@ class ChatRepository {
       _conversationUpdate(id)
           .write(ConversationsCompanion(title: Value(title)));
 
-  /// The title written by the AI, and what it used. Ignored if there is one
-  /// already: the user may have chosen it meanwhile.
-  Future<void> saveGeneratedTitle(String id, String title, AiUsage usage) =>
-      _db.transaction(() async {
-        await _addConversationUsage(id, usage);
-        await (_conversationUpdate(id)..where((c) => c.title.isNull())).write(
-          ConversationsCompanion(title: Value(title)),
-        );
-      });
+  /// The title written by the AI. Ignored if there is one already: the user may
+  /// have chosen it meanwhile.
+  Future<void> saveGeneratedTitle(String id, String title) =>
+      (_conversationUpdate(id)..where((c) => c.title.isNull())).write(
+        ConversationsCompanion(title: Value(title)),
+      );
 
   /// Saves the summary of a conversation from its start to the message
   /// [messageId] included. It starts a new history: the old one is deleted.
-  Future<void> saveSummary(String messageId, String summary, AiUsage usage) =>
+  Future<void> saveSummary(String messageId, String summary) =>
       _db.transaction(() async {
         final message = await _messageById(messageId).getSingleOrNull();
-        if (message == null) return _addExpense(usage);
-        await _addConversationUsage(message.conversationId, usage);
+        if (message == null) return;
         await _messageUpdate(messageId)
             .write(MessagesCompanion(summary: Value(summary)));
         await clearHistory(message.conversationId);
@@ -509,15 +505,21 @@ class ChatRepository {
         ),
       );
 
-  Future<void> _addConversationUsage(String id, AiUsage usage) async {
-    await _addExpense(usage);
-    final row = await (_db.select(
-      _db.conversations,
-    )..where((c) => c.id.equals(id))).getSingleOrNull();
-    if (row == null) return;
-    await _conversationUpdate(id)
-        .write(ConversationsCompanion(usage: Value([...row.usage, usage])));
-  }
+  /// Saves what a title or a summary used, even if it failed: it is billed. It
+  /// is in the expenses even if the conversation was deleted meanwhile.
+  Future<void> addConversationUsage(String id, List<AiUsage> usage) =>
+      _db.transaction(() async {
+        for (final used in usage) {
+          await _addExpense(used);
+        }
+        final row = await (_db.select(
+          _db.conversations,
+        )..where((c) => c.id.equals(id))).getSingleOrNull();
+        if (row == null) return;
+        await _conversationUpdate(
+          id,
+        ).write(ConversationsCompanion(usage: Value([...row.usage, ...usage])));
+      });
 
   /// [id] if this course exists: a link to a missing one would be refused.
   Future<int?> _courseIfExists(int? id) async {

@@ -15,7 +15,7 @@ class ChatHistoryEntry {
   /// Only the service of [provider] can read it.
   final String content;
 
-  /// The question or the answer it comes from. null for what comes from no
-  /// message, such as a summary.
+  /// The question or the answer it comes from. For a summary, the question that
+  /// was asked when this history started.
   final String? messageId;
 }

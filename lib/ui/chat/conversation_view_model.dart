@@ -1,15 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
+import '../../data/repositories/ai_repository.dart';
+import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/course_repository.dart';
+import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/subject_repository.dart';
+import '../../domain/models/ai_request.dart';
 import '../../domain/models/chat_message.dart';
 import '../../domain/models/conversation.dart';
 import '../../domain/models/course_summary.dart';
 import '../../domain/models/subject_tree.dart';
 import '../../domain/use_cases/chat_engine.dart';
+import '../core/photo_adding.dart';
+import 'chat_photo.dart';
 import 'chat_texts.dart';
 import 'conversation_entries.dart';
 
@@ -22,16 +29,21 @@ import 'conversation_entries.dart';
 /// Only the type of an error is printed: its message could quote the
 /// conversation.
 class ConversationViewModel extends ChangeNotifier {
-  /// Without [conversationId], the first question creates the conversation.
+  /// Without [conversationId], the first question creates the conversation, with
+  /// the card [cardId] and its course if there is one.
   ConversationViewModel({
     String? conversationId,
+    this._cardId,
     required this._chats,
     required this._engine,
-    required CourseRepository courses,
+    required this._courseRepository,
+    required this._cards,
+    required this._pages,
+    required this._ai,
     required SubjectRepository subjects,
     required this._showsCosts,
   }) {
-    _coursesSubscription = courses.watchAllCourses().listen((list) {
+    _coursesSubscription = _courseRepository.watchAllCourses().listen((list) {
       _courses = {for (final course in list) course.id: course};
       _onLibrary();
     }, onError: _onLibraryError);
@@ -39,11 +51,21 @@ class ConversationViewModel extends ChangeNotifier {
       _tree = tree;
       _onLibrary();
     }, onError: _onLibraryError);
-    if (conversationId != null) _follow(conversationId);
+    if (conversationId != null) {
+      _follow(conversationId);
+    } else if (_cardId != null) {
+      _loadCard(_cardId);
+    }
+    _loadNotice();
   }
 
+  final int? _cardId;
   final ChatRepository _chats;
   final ChatEngine _engine;
+  final CourseRepository _courseRepository;
+  final CardRepository _cards;
+  final PageRepository _pages;
+  final AiRepository _ai;
   final bool _showsCosts;
 
   late final StreamSubscription<List<CourseSummary>> _coursesSubscription;
@@ -72,6 +94,25 @@ class ConversationViewModel extends ChangeNotifier {
   bool _isSending = false;
   bool _isDisposed = false;
 
+  /// The card that will leave with the first question.
+  AttachedCard? _card;
+  bool _isCardGone = false;
+
+  List<AiFile> _photos = const [];
+  int _toPrepare = 0;
+  bool _isPicking = false;
+  bool _areAnswersInvented = false;
+
+  /// In one question. An exercise with its figures rarely needs more, and more
+  /// would fill the context of the AI: about 4,800 tokens each. Reaching the
+  /// summary threshold takes ten: the requests stay well under what the API
+  /// accepts (20 big images, 32 MB).
+  static const maxPhotos = 5;
+
+  static const _tooManyPhotos =
+      'Une question a $maxPhotos photos au maximum : les suivantes n’ont pas '
+      'été ajoutées.';
+
   ValueListenable<ConversationEntries> get entries => _entries;
 
   String get title => _conversation?.title ?? untitledConversation;
@@ -87,19 +128,129 @@ class ConversationViewModel extends ChangeNotifier {
   /// Why the last action of the user did not work.
   String? get actionError => _actionError;
 
-  bool get isLoading =>
-      _id != null &&
-      !_isGone &&
-      !_hasError &&
-      !_isNew &&
-      (_messages == null || _conversation == null);
+  bool get isLoading => _id == null
+      ? _cardId != null && _card == null && !_isCardGone && !_hasError
+      : !_isGone &&
+            !_hasError &&
+            !_isNew &&
+            (_messages == null || _conversation == null);
 
   /// The first question was just asked: nothing to load.
   bool _isNew = false;
 
   /// The conversation does not exist (any more).
   bool get isGone => _isGone;
+
+  /// The card to join does not exist (any more).
+  bool get isCardGone => _isCardGone;
+
+  /// What will leave with the first question, until it is sent.
+  AttachedCard? get cardToSend => _id == null ? _card : null;
+
+  /// The course of [cardToSend].
+  DocumentLink? get courseToSend => switch (cardToSend) {
+    null => null,
+    final card => _resolve(
+      UsedDocument(courseId: card.courseId, title: card.courseTitle),
+    ),
+  };
+
+  /// The photos that will leave with the question.
+  List<AiFile> get photos => _photos;
+
+  /// How many photos are still being shrunk.
+  int get toPrepare => _toPrepare;
+
+  bool get canAddPhotos =>
+      !_isPicking && !_isSending && _photos.length < maxPhotos;
+
+  /// False while a photo would be left behind.
+  bool get canSend => !_isPicking && !_isSending;
+
+  /// True if the screen must say that the answers are invented.
+  bool get areAnswersInvented => _areAnswersInvented;
+
+  ReadPhoto get readPhoto => _chats.readPhoto;
   bool get hasError => _hasError;
+
+  Future<void> _loadCard(int id) async {
+    try {
+      final card = await _cards.getCard(id);
+      final course = await _courseRepository.findCourse(card.courseId);
+      if (course == null) throw StateError('no course');
+      // A copy: the conversation keeps it whatever happens to the card.
+      _card = AttachedCard(
+        cardId: card.id,
+        context: card.context,
+        front: card.front,
+        back: card.back,
+        courseId: course.id,
+        courseTitle: course.title,
+      );
+    } on StateError {
+      _isCardGone = true;
+    } catch (error) {
+      debugPrint('ConversationViewModel: ${error.runtimeType}');
+      _hasError = true;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadNotice() async {
+    try {
+      _areAnswersInvented = await _ai.mustTellAnswersAreInvented();
+    } catch (error) {
+      debugPrint('ConversationViewModel: ${error.runtimeType}');
+    }
+    if (_areAnswersInvented) notifyListeners();
+  }
+
+  /// See PagePicker: the photos taken for a conversation never go to another
+  /// one.
+  String get _photoAsker => switch ((_id, _cardId)) {
+    (final id?, _) => 'conversation:$id',
+    (null, final cardId?) => 'conversation:card:$cardId',
+    _ => 'conversation:new',
+  };
+
+  /// To call once, when the screen opens.
+  Future<void> recoverPhotos() =>
+      _addPhotos(() => _pages.recoverPhotos(_photoAsker));
+
+  Future<void> takePhoto() => _addPhotos(() => _pages.takePhoto(_photoAsker));
+
+  Future<void> choosePhotos() =>
+      _addPhotos(() => _pages.choosePhotos(_photoAsker));
+
+  Future<void> _addPhotos(Future<List<XFile>> Function() pick) async {
+    if (!canAddPhotos) return;
+    _isPicking = true;
+    _actionError = null;
+    notifyListeners();
+    final error = await addPhotos(
+      pick: pick,
+      prepare: _pages.preparePhoto,
+      onToPrepare: (count) {
+        _toPrepare = count;
+        notifyListeners();
+      },
+      onReady: (photo) => _photos = [..._photos, photo],
+      isClosed: () => _isDisposed,
+      room: maxPhotos - _photos.length,
+      tooManyMessage: _tooManyPhotos,
+    );
+    _isPicking = false;
+    _toPrepare = 0;
+    _actionError = error;
+    notifyListeners();
+  }
+
+  void removePhoto(AiFile photo) {
+    if (_isSending) return;
+    _photos = _photos.where((other) => other != photo).toList();
+    _actionError = null;
+    notifyListeners();
+  }
 
   void _follow(String id) {
     _id = id;
@@ -113,6 +264,7 @@ class ConversationViewModel extends ChangeNotifier {
         } else {
           _conversation = conversation;
           _updateCost();
+          _updateEntries();
         }
         notifyListeners();
       }, onError: _onError),
@@ -136,6 +288,8 @@ class ConversationViewModel extends ChangeNotifier {
   void _onLibrary() {
     _libraryVersion++;
     _updateEntries();
+    // Its course may have been read, renamed or deleted.
+    if (cardToSend != null) notifyListeners();
   }
 
   void _onMessages(List<ChatMessage> messages) {
@@ -191,6 +345,7 @@ class ConversationViewModel extends ChangeNotifier {
       status: _status,
       resolve: _resolve,
       libraryVersion: _libraryVersion,
+      attachedCourse: (_conversation?.card ?? _card)?.courseTitle,
     );
   }
 
@@ -224,13 +379,20 @@ class ConversationViewModel extends ChangeNotifier {
   /// Asks a question. Returns true if it was saved: the answer then arrives by
   /// itself. Otherwise nothing was sent, and [actionError] says why.
   Future<bool> ask(String text) async {
-    if (_isSending || isAnswering || text.trim().isEmpty) return false;
+    if (!canSend || isAnswering) return false;
+    if (text.trim().isEmpty && _photos.isEmpty) return false;
     _isSending = true;
     _actionError = null;
     notifyListeners();
     String? error;
     try {
-      final ids = await _engine.ask(text.trim(), conversationId: _id);
+      final ids = await _engine.ask(
+        text.trim(),
+        conversationId: _id,
+        card: cardToSend,
+        photos: _photos,
+      );
+      _photos = const [];
       if (_id == null && !_isDisposed) {
         _isNew = true;
         _follow(ids.conversationId);

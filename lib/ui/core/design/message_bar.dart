@@ -19,6 +19,9 @@ class MessageBar extends StatelessWidget {
     required this.focusNode,
     required this.onSend,
     required this.maxHeight,
+    this.hasPhotos = false,
+    this.above,
+    this.leading,
   });
 
   final TextEditingController controller;
@@ -26,6 +29,15 @@ class MessageBar extends StatelessWidget {
 
   /// null while the question is being saved.
   final VoidCallback? onSend;
+
+  /// True if there is something to send even without text.
+  final bool hasPhotos;
+
+  /// Inside the bar, over the text: the photos that will be sent.
+  final Widget? above;
+
+  /// A button on the left of the text.
+  final Widget? leading;
 
   /// A longer text scrolls inside the bar.
   final double maxHeight;
@@ -45,7 +57,8 @@ class MessageBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([controller, focusNode]),
       builder: (context, _) {
-        final canSend = onSend != null && controller.text.trim().isNotEmpty;
+        final canSend =
+            onSend != null && (hasPhotos || controller.text.trim().isNotEmpty);
         return DecoratedBox(
           // In front: the bar does not move when the line gets thicker.
           position: DecorationPosition.foreground,
@@ -66,45 +79,60 @@ class MessageBar extends StatelessWidget {
             color: colors.paper,
             child: SafeArea(
               top: false,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: math.max(minHeight, maxHeight),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: controller,
-                        focusNode: focusNode,
-                        maxLines: null,
-                        keyboardType: TextInputType.multiline,
-                        textCapitalization: TextCapitalization.sentences,
-                        style: style,
-                        decoration: InputDecoration(
-                          hintText: 'Votre question',
-                          hintStyle: style.copyWith(color: colors.inkSoft),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.fromLTRB(
-                            AppSizes.pageMargin,
-                            padding,
-                            AppSizes.spaceS,
-                            padding,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ?above,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: math.max(minHeight, maxHeight),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (leading case final leading?)
+                          SizedBox(
+                            width: AppSizes.messageBarLeadingWidth,
+                            height: AppSizes.messageBarHeight,
+                            child: Center(child: leading),
+                          ),
+                        Expanded(
+                          child: TextField(
+                            controller: controller,
+                            focusNode: focusNode,
+                            maxLines: null,
+                            keyboardType: TextInputType.multiline,
+                            textCapitalization: TextCapitalization.sentences,
+                            style: style,
+                            decoration: InputDecoration(
+                              hintText: 'Votre question',
+                              hintStyle: style.copyWith(color: colors.inkSoft),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.fromLTRB(
+                                leading == null
+                                    ? AppSizes.pageMargin
+                                    : AppSizes.spaceNone,
+                                padding,
+                                AppSizes.spaceS,
+                                padding,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        CompactActionSquare(
+                          icon: Icons.arrow_upward,
+                          tooltip: 'Envoyer',
+                          onPressed: canSend ? onSend : null,
+                          dimension: AppSizes.messageBarHeight,
+                        ),
+                      ],
                     ),
-                    CompactActionSquare(
-                      icon: Icons.arrow_upward,
-                      tooltip: 'Envoyer',
-                      onPressed: canSend ? onSend : null,
-                      dimension: AppSizes.messageBarHeight,
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

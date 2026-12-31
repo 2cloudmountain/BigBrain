@@ -8,10 +8,22 @@ const mathTag = 'math';
 /// inline formula ($...$).
 const displayAttribute = 'display';
 
+/// The punctuation right after an inline formula, absent if there is none. The
+/// formula is a widget: on its own, Flutter would accept to go to the next line
+/// between both.
+const punctuationAttribute = 'punctuation';
+
 /// Creates the node of one formula. [tex] is the LaTeX code, without the $.
-md.Element mathElement(String tex, {required bool display}) {
+md.Element mathElement(
+  String tex, {
+  required bool display,
+  String punctuation = '',
+}) {
   final element = md.Element.text(mathTag, tex.trim());
   if (display) element.attributes[displayAttribute] = 'true';
+  if (punctuation.isNotEmpty) {
+    element.attributes[punctuationAttribute] = punctuation;
+  }
   return element;
 }
 
@@ -102,10 +114,13 @@ class MathInlineSyntax extends md.InlineSyntax {
         //   next ones ("a $$ b $x$").
         // Group 3: content of $...$: escaped characters (\ then any
         //   character) or characters other than \, $ and line breaks.
+        // Group 4: the punctuation glued to it, maybe after the space of a
+        //   French "?". Not the "![" of an image.
         r'\$\$(.+?)\$\$'
         r'|\$\$((?:\\[^]|[^\\$])+)\$\$'
         r'|\$\$'
-        r'|\$((?:\\.|[^\\$\n])+)\$',
+        r'|\$((?:\\.|[^\\$\n])+)\$'
+        r'((?:[.,)…]|[ \u00A0\u202F]?(?:[;:?»]|!(?!\[)))+)?',
         // Quick check: only tries the pattern where the text has a $.
         startCharacter: 0x24, // Code of the $ character.
       );
@@ -117,7 +132,9 @@ class MathInlineSyntax extends md.InlineSyntax {
     if (displayTex != null) {
       parser.addNode(mathElement(displayTex, display: true));
     } else if (inlineTex != null) {
-      parser.addNode(mathElement(inlineTex, display: false));
+      parser.addNode(
+        mathElement(inlineTex, display: false, punctuation: match[4] ?? ''),
+      );
     } else {
       parser.addNode(md.Text(r'$$')); // The lone $$, kept as text.
     }

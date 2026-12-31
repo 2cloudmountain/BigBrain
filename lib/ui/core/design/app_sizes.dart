@@ -102,7 +102,9 @@ abstract final class AppSizes {
   // width more than its shift.
   static const double questionIndent = spaceXxl;
   static const int questionMaxLines = 6;
+  static const double questionPhotoHeight = 200;
   static const double messageBarHeight = 66;
+  static const double messageBarLeadingWidth = 56;
   static const double messageBarMaxFraction = 0.4;
 
   // Page thumbnails in the new course list (section 7).

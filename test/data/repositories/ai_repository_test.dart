@@ -1,4 +1,5 @@
 import 'package:big_brain/data/repositories/ai_repository.dart';
+import 'package:big_brain/domain/models/ai_choice.dart';
 import 'package:big_brain/domain/models/ai_provider.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +28,7 @@ void main() {
     final ai = testAiRepository(
       onSend: server,
       saved: {'claude_api_key': testKey, 'ai_provider': 'fake'},
-      canChooseProvider: false,
+      choice: AiChoice.none,
     );
     expect(await ai.getProvider(), AiProvider.claude);
     expect((await ai.ask(request)).text, 'real');
@@ -65,9 +66,52 @@ void main() {
     await ai.setProvider(AiProvider.fake);
     expect((await ai.getChatService()).provider, AiProvider.fake);
     final released = testAiRepository(
-      canChooseProvider: false,
+      choice: AiChoice.none,
       saved: {'ai_provider': 'fake'},
     );
     expect((await released.getChatService()).provider, AiProvider.claude);
+  });
+
+  test('AiChoice: a trial only if asked for, and never in release', () {
+    AiChoice of(String mode, {required bool trial}) => AiChoice.of(
+      isRelease: mode == 'release',
+      isDebug: mode == 'debug',
+      isTrialRequested: trial,
+    );
+    expect(of('debug', trial: false), AiChoice.debug);
+    expect(of('profile', trial: false), AiChoice.none);
+    expect(of('release', trial: false), AiChoice.none);
+    expect(of('debug', trial: true), AiChoice.trial);
+    expect(of('profile', trial: true), AiChoice.trial);
+    expect(of('release', trial: true), AiChoice.none);
+    // The tests, and any build without the define.
+    expect(requestedTrial, isFalse);
+  });
+
+  test('trial: the fake AI at first, whatever was chosen before; the real one '
+      'if the user turns it on', () async {
+    final ai = testAiRepository(
+      onSend: server,
+      saved: {'claude_api_key': testKey, 'ai_provider': 'claude'},
+      choice: AiChoice.trial,
+    );
+    expect(ai.canChooseProvider, isTrue);
+    expect((await ai.ask(request)).model, 'fake');
+    expect((await ai.getChatService()).provider, AiProvider.fake);
+    expect(await ai.mustTellAnswersAreInvented(), isTrue);
+
+    await ai.setProvider(AiProvider.claude);
+    expect((await ai.ask(request)).text, 'real');
+    expect(await ai.mustTellAnswersAreInvented(), isFalse);
+  });
+
+  test('outside a trial, nothing says that the answers are invented', () async {
+    for (final choice in [AiChoice.debug, AiChoice.none]) {
+      final ai = testAiRepository(
+        choice: choice,
+        saved: {'ai_provider': 'fake', 'trial_ai_provider': 'fake'},
+      );
+      expect(await ai.mustTellAnswersAreInvented(), isFalse);
+    }
   });
 }

@@ -79,6 +79,20 @@ class ChatToolResults extends ChatContent {
   final String? note;
 }
 
+/// What a call to the AI is for.
+enum ChatPurpose {
+  /// The answer to a question.
+  answer,
+
+  /// The summary of the conversation. The instructions, the tools and the
+  /// history are those of an answer, with the request for the summary at the
+  /// end: the AI has already read all the rest, so it costs far less.
+  summary,
+
+  /// The title of a conversation: a small call of its own, without tools.
+  title,
+}
+
 /// One call to the AI.
 class ChatRequest {
   const ChatRequest({
@@ -89,6 +103,7 @@ class ChatRequest {
     required this.whenStopped,
     required this.isStopped,
     this.canUseTools = true,
+    this.purpose = ChatPurpose.answer,
   });
 
   /// The same for the whole conversation, as [tools].
@@ -108,6 +123,8 @@ class ChatRequest {
 
   /// False to get an answer without any new call to a tool.
   final bool canUseTools;
+
+  final ChatPurpose purpose;
 }
 
 /// What arrives during one call to the AI, in order.

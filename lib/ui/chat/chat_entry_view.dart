@@ -13,24 +13,47 @@ import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/document_kind_name.dart';
 import '../core/markdown/math_markdown.dart';
+import 'chat_photo.dart';
 import 'chat_texts.dart';
 import 'conversation_entries.dart';
 
 /// Draws one [ChatEntry].
 class ChatEntryView extends StatelessWidget {
-  const ChatEntryView(this.entry, {super.key, required this.onRetry});
+  const ChatEntryView(
+    this.entry, {
+    super.key,
+    required this.onRetry,
+    required this.readPhoto,
+  });
 
   final ChatEntry entry;
 
   /// Receives the id of the answer.
   final ValueChanged<String> onRetry;
+  final ReadPhoto readPhoto;
 
   @override
   Widget build(BuildContext context) => switch (entry) {
-    QuestionEntry(:final text) => Padding(
-      padding: const EdgeInsets.only(top: AppSizes.spaceL),
-      child: QuestionBlock(text),
-    ),
+    QuestionEntry(
+      :final text,
+      :final photos,
+      :final lostPhotos,
+      :final attachedCourse,
+    ) =>
+      Padding(
+        padding: const EdgeInsets.only(top: AppSizes.spaceL),
+        child: QuestionBlock(
+          text,
+          photos: photos.isEmpty
+              ? null
+              : QuestionPhotos(photos, read: readPhoto),
+          notes: [
+            if (lostPhotos > 0) lostPhotosText(lostPhotos),
+            if (attachedCourse != null) attachedCardLabel(attachedCourse),
+          ],
+        ),
+      ),
+    SummaryMarkEntry() => const _SummaryMark(),
     AnswerBlockEntry(:final index, :final text) => _readingColumn(
       padding: EdgeInsets.fromLTRB(
         AppSizes.pageMargin,
@@ -77,6 +100,45 @@ class ChatEntryView extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Where the summary for the AI stops.
+class _SummaryMark extends StatelessWidget {
+  const _SummaryMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSizes.spaceL),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.symmetric(
+            horizontal: BorderSide(
+              color: colors.line,
+              width: AppSizes.hairline,
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSizes.pageMargin,
+            vertical: AppSizes.spaceM,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.maxReadingWidth,
+            ),
+            child: Text(
+              'Pour l’IA, les messages au-dessus sont résumés. Vous pouvez '
+              'toujours les relire ici.',
+              style: AppText.small.copyWith(color: colors.inkSoft),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The documents that the AI read. A deleted one is only named.

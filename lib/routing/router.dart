@@ -31,6 +31,12 @@ abstract final class Routes {
   static const exportNotes = '/export-notes';
   static const newConversation = '/conversations/new';
 
+  /// New conversation with a card and its course joined to the first question,
+  /// e.g. /conversations/new?card=12. Open it with push: "back" returns to the
+  /// review.
+  static String newConversationAbout(int cardId) =>
+      '$newConversation?card=$cardId';
+
   /// One conversation with the AI. [id] is a UUID.
   static String conversation(String id) => '/conversations/$id';
 
@@ -230,7 +236,12 @@ final GoRouter router = GoRouter(
     // Before /conversations/:conversationId, which would take it for an id.
     GoRoute(
       path: Routes.newConversation,
-      builder: (context, state) => const ConversationScreen(),
+      builder: (context, state) {
+        final card = state.uri.queryParameters['card'];
+        final id = int.tryParse(card ?? '');
+        if (card != null && id == null) return const NotFoundScreen();
+        return ConversationScreen(key: ValueKey(id), cardId: id);
+      },
     ),
     GoRoute(
       path: '/conversations/:conversationId',

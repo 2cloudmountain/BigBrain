@@ -10,9 +10,23 @@ const showChatCosts = bool.fromEnvironment('CHAT_COSTS', defaultValue: true);
 
 const untitledConversation = 'Nouvelle conversation';
 
+/// Shown in a free trial, so that nobody learns from an example.
+const inventedAnswersText = 'Version d’essai : réponses inventées, sans IA.';
+
+/// Under the first question of a conversation started from a card.
+String attachedCardLabel(String courseTitle) =>
+    'Avec la fiche et le cours «\u00A0$courseTitle\u00A0»';
+
+/// Instead of the photos of a question, after a backup is restored: it does not
+/// contain them.
+String lostPhotosText(int count) => count == 1
+    ? '1 photo envoyée, qui n’est plus sur ce téléphone.'
+    : '$count photos envoyées, qui ne sont plus sur ce téléphone.';
+
 /// What the AI is doing, as shown to the user.
 String chatStatusText(ChatStatus status) => switch (status) {
   ChatThinking() => 'Réflexion…',
+  ChatSummarizing() => 'Résumé des messages précédents…',
   ChatSearching() => 'Recherche dans vos cours…',
   ChatReading(:final title) => 'Lecture de «\u00A0$title\u00A0»…',
   ChatWriting() => 'Rédaction de la réponse…',

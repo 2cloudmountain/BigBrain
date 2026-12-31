@@ -1,3 +1,4 @@
+import '../../domain/models/ai_choice.dart';
 import '../../domain/models/ai_provider.dart';
 import '../../domain/models/ai_request.dart';
 import '../services/ai/ai_service.dart';
@@ -20,7 +21,7 @@ class AiRepository {
     required this._claude,
     required this._fakeChat,
     required this._claudeChat,
-    required this.canChooseProvider,
+    required this._choice,
   });
 
   final AiSettingsStorage _storage;
@@ -29,12 +30,21 @@ class AiRepository {
   final ChatService _fakeChat;
   final ChatService _claudeChat;
 
-  /// True in debug mode only. Otherwise a choice saved earlier is ignored:
-  /// the setting that shows it would not be visible.
-  final bool canChooseProvider;
+  final AiChoice _choice;
 
-  /// Without a key, it only gives an error: no call, no cost.
-  static const _defaultProvider = AiProvider.claude;
+  /// Otherwise a choice saved earlier is ignored: the setting that shows it
+  /// would not be visible.
+  bool get canChooseProvider => _choice != AiChoice.none;
+
+  bool get isTrial => _choice == AiChoice.trial;
+
+  /// Claude, without a key, only gives an error: no call, no cost.
+  AiProvider get _defaultProvider =>
+      isTrial ? AiProvider.fake : AiProvider.claude;
+
+  /// True if the screens must say that the answers are invented.
+  Future<bool> mustTellAnswersAreInvented() async =>
+      isTrial && await getProvider() == AiProvider.fake;
 
   Future<AiResponse> ask(AiRequest request) async {
     final service = switch (await getProvider()) {
@@ -52,12 +62,12 @@ class AiRepository {
 
   Future<AiProvider> getProvider() async {
     if (!canChooseProvider) return _defaultProvider;
-    final name = await _storage.readProvider();
+    final name = await _storage.readProvider(isTrial: isTrial);
     return AiProvider.values.asNameMap()[name] ?? _defaultProvider;
   }
 
   Future<void> setProvider(AiProvider provider) =>
-      _storage.writeProvider(provider.name);
+      _storage.writeProvider(provider.name, isTrial: isTrial);
 
   /// The last 4 characters of the saved key, null if there is no key.
   /// The whole key never leaves the data layer.

@@ -34,14 +34,30 @@ sealed class ChatEntry {
 }
 
 class QuestionEntry extends ChatEntry {
-  const QuestionEntry(super.messageId, this.text);
+  const QuestionEntry(
+    super.messageId,
+    this.text, {
+    this.photos = const [],
+    this.lostPhotos = 0,
+    this.attachedCourse,
+  });
 
   final String text;
+
+  /// Their paths.
+  final List<String> photos;
+
+  /// How many photos are no longer on the phone.
+  final int lostPhotos;
+
+  /// The title of the course joined with a card, for the first question of a
+  /// conversation started from this card.
+  final String? attachedCourse;
 
   @override
   String get key => '$messageId/question';
   @override
-  Object? get _content => text;
+  Object? get _content => (text, photos.join('|'), lostPhotos, attachedCourse);
 }
 
 /// One Markdown block of an answer (see splitMarkdownBlocks).
@@ -119,6 +135,16 @@ class EndEntry extends ChatEntry {
   Object? get _content => (state, errorKind, canRetry);
 }
 
+/// The AI only knows what is above by its summary.
+class SummaryMarkEntry extends ChatEntry {
+  const SummaryMarkEntry(super.messageId);
+
+  @override
+  String get key => '$messageId/summary';
+  @override
+  Object? get _content => null;
+}
+
 class CostEntry extends ChatEntry {
   const CostEntry(super.messageId, this.text);
 
@@ -159,6 +185,9 @@ class ConversationEntriesBuilder {
   var _cache = <String, ({Object inputs, List<ChatEntry> entries})>{};
   var _olderCount = 0;
 
+  /// The key of the first entry of the recent part.
+  String? _boundary;
+
   /// Entries in the recent part when a conversation is opened: more than a
   /// screen, and fast to draw.
   static const recentCount = 24;
@@ -168,15 +197,20 @@ class ConversationEntriesBuilder {
 
   /// [status]: null if no answer is in progress. [resolve] finds a document of
   /// an answer in the library; [libraryVersion] changes when the library does.
+  /// [attachedCourse]: see [QuestionEntry].
   ConversationEntries build(
     List<ChatMessage> messages, {
     required ChatStatus? status,
     required DocumentLink Function(UsedDocument document) resolve,
     required int libraryVersion,
+    String? attachedCourse,
   }) {
     final cache = <String, ({Object inputs, List<ChatEntry> entries})>{};
     final all = <ChatEntry>[];
+    final summaryEnd = messages.lastIndexWhere((m) => m.summary != null);
     for (final (index, message) in messages.indexed) {
+      final isSummaryEnd = index == summaryEnd;
+      final attached = index == 0 ? attachedCourse : null;
       final isLast = index == messages.length - 1;
       final known = _cache[message.id];
       final inputs = (
@@ -188,38 +222,58 @@ class ConversationEntriesBuilder {
         message.documents.isEmpty ? 0 : libraryVersion,
         isLast,
         isLast ? status : null,
+        isSummaryEnd,
+        attached,
       );
       final entries = known != null && known.inputs == inputs
           ? known.entries
-          : _keepSame(
-              known?.entries ?? const [],
-              _entriesOf(message, isLast, isLast ? status : null, resolve),
-            );
+          : _keepSame(known?.entries ?? const [], [
+              if (message.role == ChatRole.user)
+                QuestionEntry(
+                  message.id,
+                  message.text,
+                  photos: message.photos,
+                  lostPhotos: message.photoCount - message.photos.length,
+                  attachedCourse: attached,
+                )
+              else
+                ..._answerEntries(
+                  message,
+                  isLast,
+                  isLast ? status : null,
+                  resolve,
+                ),
+              if (isSummaryEnd) SummaryMarkEntry(message.id),
+            ]);
       cache[message.id] = (inputs: inputs, entries: entries);
       all.addAll(entries);
     }
     final isFirst = _cache.isEmpty;
     _cache = cache;
+    // The mark of a summary can appear in the older part: the border between
+    // both stays at the same entry.
+    final boundary = all.indexWhere((entry) => entry.key == _boundary);
+    if (!isFirst && boundary >= 0) _olderCount = boundary;
     // The older part does not change afterwards, or the text would move. Only a
     // new attempt can shorten the conversation: the answer starts again.
     if (isFirst || all.length - _olderCount < recentCount ~/ 2) {
       final count = all.length - recentCount;
       if (isFirst || count < _olderCount) _olderCount = count < 0 ? 0 : count;
     }
+    _boundary = all.elementAtOrNull(_olderCount)?.key;
     return ConversationEntries(
       all.sublist(0, _olderCount),
       all.sublist(_olderCount),
     );
   }
 
-  List<ChatEntry> _entriesOf(
+  List<ChatEntry> _answerEntries(
     ChatMessage message,
     bool isLast,
     ChatStatus? status,
     DocumentLink Function(UsedDocument document) resolve,
   ) {
     final id = message.id;
-    if (message.role == ChatRole.user) return [QuestionEntry(id, message.text)];
     final isComplete = message.state == AnswerState.complete;
     final isArriving =
         message.state == AnswerState.inProgress && status != null;

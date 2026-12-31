@@ -6,6 +6,7 @@ import 'package:big_brain/data/services/ai/claude_api_service.dart';
 import 'package:big_brain/data/services/ai/claude_chat_service.dart';
 import 'package:big_brain/data/services/ai/fake_ai_service.dart';
 import 'package:big_brain/data/services/ai/fake_chat_service.dart';
+import 'package:big_brain/domain/models/ai_choice.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -21,7 +22,7 @@ const testKey = 'sk-ant-test-0000000000000000000000-WXYZ';
 AiRepository testAiRepository({
   MockClientHandler? onSend,
   Map<String, String> saved = const {},
-  bool canChooseProvider = true,
+  AiChoice choice = AiChoice.debug,
 }) {
   FlutterSecureStorage.setMockInitialValues({...saved});
   const storage = AiSettingsStorage();
@@ -45,7 +46,7 @@ AiRepository testAiRepository({
       readKey: storage.readClaudeKey,
       wait: (_) async {},
     ),
-    canChooseProvider: canChooseProvider,
+    choice: choice,
   );
 }
 

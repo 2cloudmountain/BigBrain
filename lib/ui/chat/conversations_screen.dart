@@ -65,7 +65,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         scrollable: true,
         title: Text('Supprimer «\u00A0$title\u00A0»\u00A0?'),
         content: const Text(
-          'Ses messages seront supprimés. Cette action est définitive.',
+          'Ses messages et ses photos seront supprimés. Cette action est '
+          'définitive.',
         ),
         actions: [
           TextButton(

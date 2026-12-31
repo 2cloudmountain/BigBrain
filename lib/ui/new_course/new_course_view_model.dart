@@ -10,6 +10,7 @@ import '../../domain/models/document_kind.dart';
 import '../../domain/models/subject.dart';
 import '../../domain/models/subject_tree.dart';
 import '../../domain/use_cases/course_generator.dart';
+import '../core/photo_adding.dart';
 
 /// ViewModel of the new course screen: the subject, the kind of document and
 /// the pages to send.
@@ -113,48 +114,36 @@ class NewCourseViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// See PagePicker.
+  static const photoAsker = 'new-course';
+
   /// To call once, when the screen opens: see PagePicker.recoverPhotos.
-  Future<String?> recoverPhotos() => _addPhotos(_pages.recoverPhotos);
+  Future<String?> recoverPhotos() =>
+      _addPhotos(() => _pages.recoverPhotos(photoAsker));
 
-  Future<String?> takePhoto() => _addPhotos(_pages.takePhoto);
+  Future<String?> takePhoto() => _addPhotos(() => _pages.takePhoto(photoAsker));
 
-  Future<String?> choosePhotos() => _addPhotos(_pages.choosePhotos);
+  Future<String?> choosePhotos() =>
+      _addPhotos(() => _pages.choosePhotos(photoAsker));
 
   Future<String?> _addPhotos(Future<List<XFile>> Function() pick) async {
     if (!canAddPhotos) return null;
     _isPicking = true;
     _notify();
-    var unreadable = 0;
-    try {
-      final photos = await pick();
-      _toPrepare = photos.length;
-      _notify();
-      // One at a time: a full-size photo takes a lot of memory.
-      for (final photo in photos) {
-        try {
-          final file = await _pages.preparePhoto(photo);
-          _files = [..._files, file];
-        } catch (error) {
-          debugPrint('NewCourseViewModel: $error');
-          unreadable++;
-        }
-        if (_isDisposed) return null;
-        _toPrepare--;
+    final error = await addPhotos(
+      pick: pick,
+      prepare: _pages.preparePhoto,
+      onToPrepare: (count) {
+        _toPrepare = count;
         _notify();
-      }
-    } catch (error) {
-      debugPrint('NewCourseViewModel: $error');
-      return 'Impossible d’ajouter des photos.';
-    } finally {
-      _isPicking = false;
-      _toPrepare = 0;
-      _notify();
-    }
-    return switch (unreadable) {
-      0 => null,
-      1 => 'Une photo est illisible : elle n’a pas été ajoutée.',
-      _ => '$unreadable photos sont illisibles : elles n’ont pas été ajoutées.',
-    };
+      },
+      onReady: (file) => _files = [..._files, file],
+      isClosed: () => _isDisposed,
+    );
+    _isPicking = false;
+    _toPrepare = 0;
+    _notify();
+    return error;
   }
 
   Future<String?> choosePdf() async {

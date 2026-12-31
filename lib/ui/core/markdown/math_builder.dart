@@ -64,10 +64,14 @@ class MathBuilder extends MarkdownElementBuilder {
       parts = [MathError(tex: tex, display: display)];
       unreadable = true;
     }
+    final punctuation = element.attributes[punctuationAttribute] ?? '';
+    // Said and drawn after the last piece, in the same widget: they cannot be
+    // on two lines. The code of an unreadable formula is long text instead.
+    final isGlued = punctuation.isNotEmpty && !unreadable;
     return Text.rich(
       TextSpan(
         children: [
-          for (final part in parts)
+          for (final (index, part) in parts.indexed)
             WidgetSpan(
               // Aligns the bottom of the letters of the formula with the
               // bottom of the letters of the text.
@@ -80,13 +84,31 @@ class MathBuilder extends MarkdownElementBuilder {
               // to the next line, and would be tiny if it was shrunk.
               child: unreadable
                   ? part
-                  : FittedBox(fit: BoxFit.scaleDown, child: part),
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: isGlued && index == parts.length - 1
+                          ? _withPunctuation(part, punctuation, parentStyle)
+                          : part,
+                    ),
             ),
+          if (punctuation.isNotEmpty && !isGlued) TextSpan(text: punctuation),
         ],
       ),
     );
   }
 }
+
+Widget _withPunctuation(Widget part, String punctuation, TextStyle? style) =>
+    Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        part,
+        // As the formula, enlarged by the paragraph around it.
+        Text(punctuation, style: style, textScaler: TextScaler.noScaling),
+      ],
+    );
 
 /// Gives back the space that texBreak loses after the sign ending a piece
 /// ("a =" then "b" was drawn "a =b").

@@ -5,6 +5,8 @@ import 'dart:math';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/services/ai/chat_service.dart';
 import '../generation/ai_prompts.dart';
+import '../generation/chat_summary.dart' as summaries;
+import '../generation/chat_title.dart';
 import '../generation/chat_turns.dart';
 import '../models/ai_exception.dart';
 import '../models/ai_request.dart';
@@ -24,6 +26,12 @@ sealed class ChatStatus {
 /// Waiting for the AI: it thinks, or the request is on its way.
 class ChatThinking extends ChatStatus {
   const ChatThinking();
+}
+
+/// The conversation has become long: the AI summarizes it for itself, before
+/// the question.
+class ChatSummarizing extends ChatStatus {
+  const ChatSummarizing();
 }
 
 class ChatSearching extends ChatStatus {
@@ -60,6 +68,7 @@ class ChatEngine {
     required this._tools,
     required this._chooseService,
     required this._loadPrompt,
+    this._summaryThreshold = summaries.summaryThreshold,
   });
 
   final ChatRepository _chats;
@@ -71,6 +80,9 @@ class ChatEngine {
   /// Reads a file of assets/ (rootBundle.loadString in the app).
   final Future<String> Function(String path) _loadPrompt;
 
+  /// Only changed by the tests.
+  final int _summaryThreshold;
+
   /// After that many rounds of tools for one question, the AI must answer.
   static const maxToolRounds = 6;
 
@@ -79,6 +91,9 @@ class ChatEngine {
 
   /// The answers in progress, by conversation.
   final _jobs = <String, _Job>{};
+
+  /// The conversations whose title is being written.
+  final _titling = <String>{};
 
   /// The conversations whose status changed.
   final _changes = StreamController<String>.broadcast(sync: true);
@@ -212,8 +227,10 @@ class ChatEngine {
     }, onError: (_) {});
     AnswerState state;
     AiException? error;
+    ChatService? service;
     try {
-      await _answer(job);
+      service = await _chooseService();
+      await _answer(job, service);
       state = AnswerState.complete;
     } on _StoppedException {
       state = AnswerState.stopped;
@@ -252,6 +269,75 @@ class ChatEngine {
     // If it fails twice, the next launch marks the answer as interrupted, and
     // retry() works before that.
     if (!await _try(end)) await _try(end);
+    if (state == AnswerState.complete) {
+      // Not awaited: the next question does not have to wait for it.
+      unawaited(_writeTitle(job.conversationId, service!));
+    }
+  }
+
+  /// Asks the AI for a title, after the first complete answer. If it fails, the
+  /// next complete answer gives one more chance, and only one. Never throws.
+  Future<void> _writeTitle(String conversationId, ChatService service) async {
+    if (!_titling.add(conversationId)) return;
+    try {
+      final conversation = await _chats.getConversation(conversationId);
+      if (conversation == null || conversation.title != null) return;
+      final messages = await _chats.getMessages(conversationId);
+      final answers = messages
+          .where(
+            (message) =>
+                message.role == ChatRole.assistant &&
+                message.state == AnswerState.complete,
+          )
+          .toList();
+      if (answers.isEmpty || answers.length > 2) return;
+      final answer = answers.first;
+      final question = messages[messages.indexOf(answer) - 1];
+      final text = await _askAside(
+        service,
+        ChatRequest(
+          purpose: ChatPurpose.title,
+          instructions: (await _loadPrompt(titlePromptPath)).trim(),
+          tools: const [],
+          history: [
+            service.encode(
+              ChatTurn(ChatRole.user, titleRequestText(question, answer)),
+            ),
+          ],
+          readPhoto: _chats.readPhoto,
+          // It is over in a few seconds, and nobody waits for it.
+          whenStopped: Completer<void>().future,
+          isStopped: () => false,
+        ),
+        conversationId: conversationId,
+      );
+      final title = cleanTitle(text);
+      if (title != null) await _chats.saveGeneratedTitle(conversationId, title);
+    } catch (_) {
+      // The conversation keeps its default title.
+    } finally {
+      _titling.remove(conversationId);
+    }
+  }
+
+  /// Makes a call that is not an answer: its text is returned, not shown, and
+  /// what it used is counted in the conversation, even if it fails.
+  Future<String> _askAside(
+    ChatService service,
+    ChatRequest request, {
+    required String conversationId,
+  }) async {
+    final text = StringBuffer();
+    final end = await _receive(
+      service,
+      request,
+      onText: text.write,
+      saveUsage: (usage) => _chats.addConversationUsage(conversationId, usage),
+    );
+    if (end.reason != ChatEndReason.answered || '$text'.trim().isEmpty) {
+      throw AiException(AiErrorKind.badAnswer, end.reason.name);
+    }
+    return '$text'.trim();
   }
 
   static Future<bool> _try(Future<void> Function() action) async {
@@ -263,11 +349,10 @@ class ChatEngine {
     }
   }
 
-  Future<void> _answer(_Job job) async {
-    final service = await _chooseService();
+  Future<void> _answer(_Job job, ChatService service) async {
     final instructions = await buildChatPrompt(_loadPrompt);
     job.throwIfStopped();
-    var history = await _prepare(job, service);
+    var history = await _prepare(job, service, instructions);
     var isNewHistory = false;
 
     for (var round = 0; ; round++) {
@@ -287,7 +372,7 @@ class ChatEngine {
         // history made again from the messages.
         if (round > 0 || isNewHistory) throw error.cause;
         isNewHistory = true;
-        history = await _prepare(job, service, isForcedNew: true);
+        history = await _prepare(job, service, instructions, isForcedNew: true);
         round--;
         continue;
       }
@@ -354,14 +439,41 @@ class ChatEngine {
     );
   }
 
-  /// Makes one call, and saves its text and what it used, even if it does not
-  /// end well.
+  /// Makes one call for an answer, and saves its text and what it used, even if
+  /// it does not end well.
   Future<ChatCallEnded> _call(
     _Job job,
     ChatService service,
     String instructions,
     List<ChatHistoryEntry> history, {
     required bool canUseTools,
+  }) {
+    job.hasTextInCall = false;
+    return _receive(
+      service,
+      ChatRequest(
+        instructions: instructions,
+        tools: LibraryTools.definitions,
+        history: history,
+        readPhoto: _chats.readPhoto,
+        whenStopped: job.stopped.future,
+        isStopped: () => job.isStopped,
+        canUseTools: canUseTools,
+      ),
+      onStarted: () => job.hasStarted = true,
+      onText: (text) => _addText(job, text),
+      saveUsage: (usage) => _save(job, usage: usage),
+    );
+  }
+
+  /// Sends [request] and waits for its end. Throws a _StoppedException as soon
+  /// as it is stopped.
+  Future<ChatCallEnded> _receive(
+    ChatService service,
+    ChatRequest request, {
+    void Function()? onStarted,
+    required void Function(String text) onText,
+    required Future<void> Function(List<AiUsage> usage) saveUsage,
   }) async {
     final ended = Completer<ChatCallEnded>();
     void fail(Object error, [StackTrace? trace]) {
@@ -370,27 +482,16 @@ class ChatEngine {
 
     var usage = const <AiUsage>[];
     var length = 0;
-    job.hasTextInCall = false;
     final events = service
-        .send(
-          ChatRequest(
-            instructions: instructions,
-            tools: LibraryTools.definitions,
-            history: history,
-            readPhoto: _chats.readPhoto,
-            whenStopped: job.stopped.future,
-            isStopped: () => job.isStopped,
-            canUseTools: canUseTools,
-          ),
-        )
+        .send(request)
         .listen(
           (event) {
             if (ended.isCompleted) return;
             switch (event) {
               case ChatAnswerStarted():
-                job.hasStarted = true;
+                onStarted?.call();
               case ChatTextPiece(:final text):
-                _addText(job, text);
+                onText(text);
                 length += text.length;
               case ChatUsageKnown(usage: final known):
                 usage = known;
@@ -402,7 +503,7 @@ class ChatEngine {
           onDone: () =>
               fail(const AiException(AiErrorKind.network, 'answer cut')),
         );
-    unawaited(job.stopped.future.then((_) => fail(const _StoppedException())));
+    unawaited(request.whenStopped.then((_) => fail(const _StoppedException())));
 
     Object? error;
     StackTrace? trace;
@@ -425,7 +526,7 @@ class ChatEngine {
       }
     }
     // Already spent, so before anything that could fail.
-    if (usage.isNotEmpty) await _save(job, usage: usage);
+    if (usage.isNotEmpty) await saveUsage(usage);
     if (end != null) return end;
     Error.throwWithStackTrace(error!, trace!);
   }
@@ -457,20 +558,24 @@ class ChatEngine {
   /// The history to send, with the question at its end. All of it is saved.
   ///
   /// The saved history is continued if it was written by the same model and has
-  /// all the messages. Otherwise (other provider, restored backup, refused
-  /// history) a new one is made from the readable messages.
+  /// all the messages since the last summary. Otherwise (other provider,
+  /// restored backup, refused history) a new one is made from this summary and
+  /// the readable messages.
+  ///
+  /// If the conversation has become too long, it is summarized first.
   Future<List<ChatHistoryEntry>> _prepare(
     _Job job,
-    ChatService service, {
+    ChatService service,
+    String instructions, {
     bool isForcedNew = false,
   }) async {
-    final messages = await _chats.getMessages(job.conversationId);
+    var messages = await _chats.getMessages(job.conversationId);
     final end = messages.indexWhere((message) => message.id == job.answerId);
     final conversation = await _chats.getConversation(job.conversationId);
     // Deleted.
     if (end < 1 || conversation == null) throw const _StoppedException();
     final question = messages[end - 1];
-    final before = messages.sublist(0, end - 1);
+    var summarized = _lastSummary(messages, end - 1);
 
     ChatHistoryEntry entryOf(ChatMessage message, ChatTurn turn) {
       final entry = service.encode(turn);
@@ -497,7 +602,13 @@ class ChatEngine {
         message,
         questionTurn(
           message,
-          previous: index == 0 ? null : messages[index - 1],
+          // The AI knew the end of the answers it has summarized, except for
+          // the last one: it is told in the question that follows.
+          previous:
+              index == 0 ||
+                  (index - 1 == summarized && message.id != question.id)
+              ? null
+              : messages[index - 1],
           // Its photos may be the reason of the failure.
           photos: wasRefused ? const [] : await _availablePhotos(message),
           attached: card == null
@@ -512,29 +623,60 @@ class ChatEngine {
 
     final history = await _chats.getHistory(job.conversationId);
     final known = {for (final entry in history) ?entry.messageId};
+    // After a summary, a usable history starts with it. It may be missing (lost
+    // or refused history), or not used yet (app closed just after it).
+    final startsWithSummary =
+        summarized < 0 ||
+        messages.indexWhere((m) => m.id == history.firstOrNull?.messageId) >
+            summarized;
     final isUsable =
         !isForcedNew &&
+        startsWithSummary &&
         history.every(
           (entry) =>
               entry.provider == service.provider &&
               entry.model == service.model,
         ) &&
-        before.every(
-          (message) =>
-              known.contains(message.id) ||
-              // Told in the question that follows it.
-              (message.role == ChatRole.assistant &&
-                  message.state != AnswerState.complete),
-        );
+        messages
+            .sublist(summarized + 1, end - 1)
+            .every(
+              (message) =>
+                  known.contains(message.id) ||
+                  // Told in the question that follows it.
+                  (message.role == ChatRole.assistant &&
+                      message.state != AnswerState.complete),
+            );
     if (isUsable) {
-      if (known.contains(question.id)) return history;
-      final entry = await questionEntry(end - 1);
-      await _chats.saveCall(question.id, history: [entry]);
-      return [...history, entry];
+      // Saved before the summary: this history stays usable if the summary
+      // does not end.
+      if (!known.contains(question.id)) {
+        final entry = await questionEntry(end - 1);
+        await _chats.saveCall(question.id, history: [entry]);
+        history.add(entry);
+      }
+      if (!_isTooLong(history, messages.sublist(0, end - 1)) ||
+          !await _summarize(
+            job,
+            service,
+            instructions,
+            // Without the question.
+            history.sublist(0, history.length - 1),
+            messages.sublist(summarized + 1, end - 1),
+          )) {
+        return history;
+      }
+      job.throwIfStopped();
+      messages = await _chats.getMessages(job.conversationId);
+      // Deleted.
+      if (messages.length <= end) throw const _StoppedException();
+      summarized = _lastSummary(messages, end - 1);
     }
 
     final start = [
-      for (final (index, message) in messages.take(end).indexed)
+      if (summarized >= 0)
+        entryOf(question, summaries.summaryTurn(messages[summarized].summary!)),
+      for (final (index, message)
+          in messages.indexed.take(end).skip(summarized + 1))
         if (message.role == ChatRole.user)
           await questionEntry(index)
         else if (message.state == AnswerState.complete &&
@@ -543,6 +685,64 @@ class ChatEngine {
     ];
     await _chats.clearHistory(job.conversationId, start: start);
     return start;
+  }
+
+  /// The index of the last message covered by a summary among the first [end]
+  /// ones, or -1.
+  static int _lastSummary(List<ChatMessage> messages, int end) =>
+      messages.take(end).toList().lastIndexWhere((m) => m.summary != null);
+
+  /// True if [history] must be summarized. [before]: the messages before the
+  /// question.
+  ///
+  /// The answers older than this history do not count: they were given with a
+  /// longer one, which has been summarized since.
+  bool _isTooLong(List<ChatHistoryEntry> history, List<ChatMessage> before) {
+    final start = before.indexWhere((m) => m.id == history.first.messageId);
+    // The history starts with the question itself: nothing answered yet.
+    if (start < 0) return false;
+    return contextTokens(before.sublist(start)) > _summaryThreshold;
+  }
+
+  /// Summarizes [history] for the AI, and saves it on the last message covered
+  /// among [messages], those since the previous summary. Returns false if it
+  /// failed: the question can still be sent with the whole history.
+  Future<bool> _summarize(
+    _Job job,
+    ChatService service,
+    String instructions,
+    List<ChatHistoryEntry> history,
+    List<ChatMessage> messages,
+  ) async {
+    _setStatus(job, const ChatSummarizing());
+    try {
+      final end = summaries.summaryEnd(messages);
+      final request = await summaries.summaryRequestTurn(
+        _loadPrompt,
+        keptExchanges: (messages.length - 1 - end) ~/ 2,
+      );
+      final summary = await _askAside(
+        service,
+        ChatRequest(
+          purpose: ChatPurpose.summary,
+          instructions: instructions,
+          tools: LibraryTools.definitions,
+          history: [...history, service.encode(request)],
+          readPhoto: _chats.readPhoto,
+          whenStopped: job.stopped.future,
+          isStopped: () => job.isStopped,
+        ),
+        conversationId: job.conversationId,
+      );
+      await _chats.saveSummary(messages[end].id, summary);
+      return true;
+    } on _StoppedException {
+      rethrow;
+    } catch (_) {
+      return false;
+    } finally {
+      _setStatus(job, const ChatThinking());
+    }
   }
 
   Future<List<String>> _availablePhotos(ChatMessage message) async {

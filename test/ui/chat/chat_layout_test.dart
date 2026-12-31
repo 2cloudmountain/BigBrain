@@ -1,3 +1,4 @@
+import 'package:big_brain/domain/models/ai_choice.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_usage.dart';
 import 'package:big_brain/domain/models/chat_message.dart';
@@ -6,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/scripted_chat.dart';
+import '../../helpers/test_ai.dart';
 import '../../helpers/test_app.dart';
+import '../../helpers/test_files.dart';
 
 const _long =
     'Anticonstitutionnellement, l’hydroélectrométallurgie des espaces '
@@ -59,9 +62,12 @@ void main() {
       }
 
       final chat = ScriptedChat();
-      final app = TestApp(chat: chat);
+      final app = TestApp(
+        chat: chat,
+        ai: testAiRepository(choice: AiChoice.trial),
+      );
       final subject = await app.subjects.addSubject(_long);
-      final course = await app.addCourse(subject, _long);
+      final course = await app.addCourse(subject, _long, count: 1);
       await app.open(tester, Routes.chat);
       await check('empty');
       final id = await addConversation(
@@ -143,6 +149,70 @@ void main() {
       router.push(Routes.newConversation);
       await tester.pumpAndSettle();
       await check('new');
+
+      // The photos, in a free trial.
+      await tester.tap(find.byTooltip('Ajouter une photo'));
+      await tester.pumpAndSettle();
+      await check('choosing photos');
+      app.picker.photos = [for (var i = 0; i < 6; i++) testPhoto(i)];
+      await tester.tap(find.text('Galerie'));
+      await tester.pumpAndSettle();
+      await check('photos to send');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+      await tester.enterText(find.byType(TextField), '$_long ' * 6);
+      await tester.pumpAndSettle();
+      await check('photos to send, typing');
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Envoyer'));
+      await pumpChat(tester);
+      chat
+        ..start()
+        ..write('Court.')
+        ..end();
+      await settleChat(tester);
+      _toStart(tester);
+      await tester.pumpAndSettle();
+      await check('question with photos');
+      final photo = find.bySemanticsLabel(RegExp('Photo 1 sur 5'));
+      await tap(photo);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await check('photo in full');
+      router.pop();
+      await tester.pumpAndSettle();
+
+      // A summary, then a card to join.
+      final [row] = await app.db.select(app.db.conversations).get();
+      final last = (await app.chats.getMessages(row.id)).last;
+      await app.chats.saveSummary(last.id, 'Résumé');
+      await app.chats.addQuestion('Et ?', conversationId: row.id);
+      await app.chats.markInterruptedAnswers();
+      router.pop();
+      await tester.pumpAndSettle();
+      router.push(Routes.conversation(row.id));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('sont résumés'),
+        -50,
+        scrollable: _list,
+      );
+      await check('summary');
+      router.pop();
+      await tester.pumpAndSettle();
+      final [card] = await app.db.select(app.db.cards).get();
+      router.push(Routes.newConversationAbout(card.id));
+      await tester.pumpAndSettle();
+      expect(find.text('Joints à votre question'), findsOneWidget);
+      await check('card to join');
+      router.pop();
+      await tester.pumpAndSettle();
+      router.push(Routes.review);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Afficher la réponse'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Poser une question'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'review');
       semantics.dispose();
       await app.close(tester);
     });

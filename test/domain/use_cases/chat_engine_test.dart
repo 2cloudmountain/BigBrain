@@ -286,6 +286,7 @@ void main() {
           (status) => seen.add(switch (status) {
             null => '-',
             ChatThinking() => 'thinking',
+            ChatSummarizing() => 'summarizing',
             ChatSearching(:final words) => 'search $words',
             ChatReading(:final title) => 'read $title',
             ChatWriting() => 'writing',

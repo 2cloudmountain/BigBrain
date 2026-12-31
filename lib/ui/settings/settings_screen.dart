@@ -216,9 +216,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ReadingRow(
           leading: const Icon(Icons.science_outlined),
           title: 'Utiliser la vraie IA',
-          subtitle:
-              'Mode debug seulement. Désactivé : cours d’exemple, sans appel '
-              'payant.',
+          subtitle: _viewModel.isTrial
+              ? 'Version d’essai. Désactivé : cours et réponses inventés, sans '
+                    'appel payant.'
+              : 'Mode debug seulement. Désactivé : cours d’exemple, sans appel '
+                    'payant.',
           onTap: () => _chooseAi(!_viewModel.usesRealAi),
           backgroundColor: colors.paper,
           trailing: Switch(value: _viewModel.usesRealAi, onChanged: _chooseAi),

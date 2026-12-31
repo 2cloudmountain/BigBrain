@@ -3,8 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/repositories/ai_repository.dart';
+import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/course_repository.dart';
+import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/use_cases/chat_engine.dart';
 import '../../routing/router.dart';
@@ -13,18 +16,22 @@ import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
+import '../core/design/choice_row.dart';
 import '../core/design/collapsed_bar.dart';
 import '../core/design/colored_header.dart';
 import '../core/design/header_note.dart';
 import '../core/design/message_bar.dart';
 import '../core/design/message_top_bar.dart';
+import '../core/design/pending_photos.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
+import '../core/design/steady_sliver.dart';
 import '../core/tap_guard.dart';
 import 'chat_entry_view.dart';
 import 'chat_texts.dart';
 import 'conversation_entries.dart';
 import 'conversation_view_model.dart';
+import 'joined_card.dart';
 
 /// One conversation with the AI, or a new one.
 ///
@@ -40,11 +47,16 @@ class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
     super.key,
     this.conversationId,
+    this.cardId,
     this.showsCosts = showChatCosts,
   });
 
   /// null for a new conversation.
   final String? conversationId;
+
+  /// For a new conversation: the card to join to the first question, with its
+  /// course.
+  final int? cardId;
 
   /// Only changed by the tests.
   final bool showsCosts;
@@ -83,6 +95,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _isJumping = false;
   double _lastPixels = 0;
 
+  /// True while "Photo" and "Galerie" are shown.
+  bool _isChoosingPhotos = false;
+
   /// What was drawn for each entry. Flutter does not rebuild a widget given
   /// again: only what changed in the conversation is drawn.
   final _views = Expando<Widget>();
@@ -92,12 +107,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
     super.initState();
     _viewModel = ConversationViewModel(
       conversationId: widget.conversationId,
+      cardId: widget.cardId,
       chats: context.read<ChatRepository>(),
       engine: context.read<ChatEngine>(),
-      courses: context.read<CourseRepository>(),
+      courseRepository: context.read<CourseRepository>(),
+      cards: context.read<CardRepository>(),
+      pages: context.read<PageRepository>(),
+      ai: context.read<AiRepository>(),
       subjects: context.read<SubjectRepository>(),
       showsCosts: widget.showsCosts,
     );
+    _viewModel.recoverPhotos();
     _scrollController.addListener(_onScroll);
   }
 
@@ -183,9 +203,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<void> _send() async {
     final text = _controller.text;
     _followsEnd = true;
+    if (_isChoosingPhotos) setState(() => _isChoosingPhotos = false);
     final isSent = await _viewModel.ask(text);
     if (!mounted) return;
     if (isSent && _controller.text == text) _controller.clear();
+    _goToEnd();
+  }
+
+  void _togglePhotoChoice() {
+    // The keyboard would leave no room for the choices.
+    if (!_isChoosingPhotos) _focusNode.unfocus();
+    setState(() => _isChoosingPhotos = !_isChoosingPhotos);
+  }
+
+  Future<void> _addPhotos(Future<void> Function() add) async {
+    setState(() => _isChoosingPhotos = false);
+    await add();
+    // A message about these photos is at the end of the list.
+    if (!mounted || _viewModel.actionError == null) return;
+    _followsEnd = true;
     _goToEnd();
   }
 
@@ -204,6 +240,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
           builder: (context, _) {
             if (_viewModel.isGone) {
               return _buildMessage('Cette conversation n’existe plus.');
+            }
+            if (_viewModel.isCardGone) {
+              return _buildMessage('Cette fiche n’existe plus.');
             }
             if (_viewModel.hasError) {
               return _buildMessage('Impossible de lire cette conversation.');
@@ -269,7 +308,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Widget _buildCompact(BuildContext context, BoxConstraints constraints) {
     final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
-    final allowsBar = constraints.maxHeight >= AppSizes.lowWindowHeight;
+    final isLow = constraints.maxHeight < AppSizes.lowWindowHeight;
     return Column(
       children: [
         Expanded(
@@ -277,10 +316,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
             children: [
               Positioned.fill(
                 child: _buildList(
+                  hasNotice: isLow,
                   header: KeyedSubtree(key: _headerKey, child: _buildHeader()),
                 ),
               ),
-              if (allowsBar)
+              if (!isLow)
                 Positioned(
                   top: 0,
                   left: 0,
@@ -311,12 +351,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ],
           ),
         ),
+        if (_viewModel.areAnswersInvented && !isLow) _buildNotice(context),
         _buildBottom(constraints),
       ],
     );
   }
 
   Widget _buildWide(BuildContext context, BoxConstraints constraints) {
+    final isLow = constraints.maxHeight < AppSizes.lowWindowHeight;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -327,7 +369,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
             removeLeft: true,
             child: Column(
               children: [
-                Expanded(child: SafeArea(bottom: false, child: _buildList())),
+                Expanded(
+                  child: SafeArea(
+                    bottom: false,
+                    child: _buildList(hasNotice: isLow),
+                  ),
+                ),
+                if (_viewModel.areAnswersInvented && !isLow)
+                  _buildNotice(context),
                 _buildBottom(constraints),
               ],
             ),
@@ -339,6 +388,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Widget _buildBottom(BoxConstraints constraints) {
     final isAnswering = _viewModel.isAnswering;
+    final photos = _viewModel.photos;
+    final toPrepare = _viewModel.toPrepare;
+    final isChoosing = _isChoosingPhotos && _viewModel.canAddPhotos;
     // The second tap of a double tap on "Envoyer" must not stop the answer.
     return TapGuard(
       restartOn: isAnswering,
@@ -353,12 +405,70 @@ class _ConversationScreenState extends State<ConversationScreen> {
               controller: _controller,
               focusNode: _focusNode,
               maxHeight: constraints.maxHeight * AppSizes.messageBarMaxFraction,
-              onSend: _viewModel.isSending ? null : _send,
+              onSend: _viewModel.canSend ? _send : null,
+              hasPhotos: photos.isNotEmpty,
+              leading: IconButton(
+                onPressed: _viewModel.canAddPhotos ? _togglePhotoChoice : null,
+                icon: Icon(isChoosing ? Icons.close : Icons.add),
+                tooltip: isChoosing ? 'Fermer' : 'Ajouter une photo',
+              ),
+              above: isChoosing
+                  ? ChoiceRow(
+                      items: [
+                        ChoiceItem(
+                          icon: Icons.photo_camera_outlined,
+                          label: 'Photo',
+                          onPressed: () => _addPhotos(_viewModel.takePhoto),
+                        ),
+                        ChoiceItem(
+                          icon: Icons.photo_library_outlined,
+                          label: 'Galerie',
+                          onPressed: () => _addPhotos(_viewModel.choosePhotos),
+                        ),
+                      ],
+                    )
+                  : photos.isEmpty && toPrepare == 0
+                  ? null
+                  : PendingPhotos(
+                      photos: photos,
+                      toPrepare: toPrepare,
+                      onRemove: _viewModel.isSending
+                          ? null
+                          : _viewModel.removePhoto,
+                    ),
             ),
     );
   }
 
-  Widget _buildList({Widget? header}) {
+  /// In a free trial only.
+  Widget _buildNotice(BuildContext context) {
+    final colors = AppColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.page,
+        border: Border(
+          bottom: BorderSide(color: colors.line, width: AppSizes.hairline),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSizes.pageMargin,
+          vertical: AppSizes.spaceS,
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          child: Text(
+            inventedAnswersText,
+            style: AppText.small.copyWith(color: colors.ink),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// [hasNotice]: with the notice of a free trial at its end, when there is no
+  /// room for it below the list.
+  Widget _buildList({Widget? header, required bool hasNotice}) {
     if (!_isPlaced.value) _goToEnd();
     final error = _viewModel.actionError;
     return NotificationListener<ScrollMetricsNotification>(
@@ -375,7 +485,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             scrollCacheExtent: const ScrollCacheExtent.pixels(_cacheExtent),
             center: entries.older.isEmpty ? null : _recentKey,
             slivers: [
-              if (header != null) SliverToBoxAdapter(child: header),
+              if (header != null) SteadySliver(child: header),
               if (entries.older.isNotEmpty)
                 _inSafeArea(
                   // Before the center, a list grows upwards.
@@ -389,7 +499,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
               _inSafeArea(
                 key: _recentKey,
                 entries.older.isEmpty && entries.recent.isEmpty
-                    ? SliverToBoxAdapter(child: _buildIntro(context))
+                    ? SliverToBoxAdapter(
+                        child: _viewModel.cardToSend == null
+                            ? _buildIntro(context)
+                            : JoinedCard(
+                                card: _viewModel.cardToSend!,
+                                course: _viewModel.courseToSend!,
+                              ),
+                      )
                     : SliverList.builder(
                         itemCount: entries.recent.length,
                         findChildIndexCallback: (key) =>
@@ -407,6 +524,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     ),
                   ),
                 ),
+              if (hasNotice && _viewModel.areAnswersInvented)
+                _inSafeArea(SliverToBoxAdapter(child: _buildNotice(context))),
               const SliverToBoxAdapter(
                 child: SizedBox(height: AppSizes.spaceL),
               ),
@@ -421,6 +540,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     entry,
     key: ValueKey(entry.key),
     onRetry: _retry,
+    readPhoto: _viewModel.readPhoto,
   );
 
   /// In landscape, keeps the text away from the navigation bar and the camera,
@@ -443,7 +563,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Posez une question sur vos cours.',
+                'Posez une question sur vos cours, ou envoyez la photo d’un '
+                'exercice.',
                 style: AppText.heading.copyWith(color: colors.ink),
               ),
               const SizedBox(height: AppSizes.spaceM),

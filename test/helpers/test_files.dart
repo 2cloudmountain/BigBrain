@@ -53,16 +53,33 @@ class MemoryFiles implements GenerationFiles {
 class FakePagePicker implements PagePicker {
   List<XFile> photos = [];
   List<XFile> lostPhotos = [];
+
+  /// The screen that asked for [lostPhotos].
+  String lostAsker = 'new-course';
+
+  /// The screens that asked for photos, in order.
+  final askers = <String>[];
   XFile? pdf;
 
   @override
-  Future<XFile?> takePhoto() async => photos.firstOrNull;
+  Future<XFile?> takePhoto(String asker) async {
+    askers.add(asker);
+    return photos.firstOrNull;
+  }
 
   @override
-  Future<List<XFile>> choosePhotos() async => photos;
+  Future<List<XFile>> choosePhotos(String asker) async {
+    askers.add(asker);
+    return photos;
+  }
 
   @override
-  Future<List<XFile>> recoverPhotos() async => lostPhotos;
+  Future<List<XFile>> recoverPhotos(String asker) async {
+    if (asker != lostAsker) return const [];
+    final photos = lostPhotos;
+    lostPhotos = [];
+    return photos;
+  }
 
   @override
   Future<XFile?> choosePdf() async => pdf;

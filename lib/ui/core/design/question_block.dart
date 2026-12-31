@@ -8,11 +8,23 @@ import 'app_text.dart';
 /// right edge (DESIGN.md section 7, "Bloc de question"). The same for all the
 /// questions.
 ///
-/// A long question is cut after 6 lines, with a button to show all of it.
+/// A long question is cut after 6 lines, with a button to show all of it. A
+/// question can also have photos, and no text at all.
 class QuestionBlock extends StatefulWidget {
-  const QuestionBlock(this.text, {super.key});
+  const QuestionBlock(
+    this.text, {
+    super.key,
+    this.photos,
+    this.notes = const [],
+  });
 
   final String text;
+
+  /// At the top, on the whole width.
+  final Widget? photos;
+
+  /// What else goes with the question, one paragraph each, under the text.
+  final List<String> notes;
 
   @override
   State<QuestionBlock> createState() => _QuestionBlockState();
@@ -56,6 +68,7 @@ class _QuestionBlockState extends State<QuestionBlock>
               width: double.infinity,
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  final hasText = widget.text.isNotEmpty;
                   final painter =
                       TextPainter(
                         text: TextSpan(text: widget.text, style: style),
@@ -70,28 +83,45 @@ class _QuestionBlockState extends State<QuestionBlock>
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          AppSizes.spaceL,
-                          AppSizes.spaceM,
-                          AppSizes.spaceL,
-                          isLong ? AppSizes.spaceNone : AppSizes.spaceM,
-                        ),
-                        child: Semantics(
-                          label: 'Votre question',
-                          child: Text(
-                            widget.text,
-                            style: style,
-                            maxLines: _isExpanded
-                                ? null
-                                : AppSizes.questionMaxLines,
-                            overflow: _isExpanded
-                                ? TextOverflow.clip
-                                : TextOverflow.ellipsis,
+                      ?widget.photos,
+                      if (hasText)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppSizes.spaceL,
+                            AppSizes.spaceM,
+                            AppSizes.spaceL,
+                            isLong ? AppSizes.spaceNone : AppSizes.spaceM,
+                          ),
+                          child: Semantics(
+                            label: 'Votre question',
+                            child: Text(
+                              widget.text,
+                              style: style,
+                              maxLines: _isExpanded
+                                  ? null
+                                  : AppSizes.questionMaxLines,
+                              overflow: _isExpanded
+                                  ? TextOverflow.clip
+                                  : TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
-                      ),
                       if (isLong) _buildToggle(colors),
+                      for (final (index, note) in widget.notes.indexed)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppSizes.spaceL,
+                            index == 0 && !hasText
+                                ? AppSizes.spaceM
+                                : AppSizes.spaceNone,
+                            AppSizes.spaceL,
+                            AppSizes.spaceM,
+                          ),
+                          child: Text(
+                            note,
+                            style: AppText.body.copyWith(color: colors.ink),
+                          ),
+                        ),
                     ],
                   );
                 },

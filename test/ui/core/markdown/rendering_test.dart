@@ -53,6 +53,73 @@ void main() {
     expect(formula.bottom, lessThanOrEqualTo(paragraph.bottom + 1));
   });
 
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('the punctuation stays with its formula at any width (text x '
+        '$scale)', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final sign in ['.', ',', ' ;', '\u00A0:', '!', ' ?', ')', ').']) {
+        for (var width = 200.0; width < 330; width += 3) {
+          tester.view.physicalSize = Size(width, 800);
+          await tester.pumpWidget(
+            MaterialApp(
+              home: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: Scaffold(
+                  body: MathMarkdown(
+                    'Une limite, si elle existe, est notée \$\\ell\$$sign',
+                  ),
+                ),
+              ),
+            ),
+          );
+          final formula = tester.getRect(find.byType(Math));
+          final text = tester.getRect(find.text(sign));
+          expect(text.left, closeTo(formula.right, 0.5), reason: '$width');
+          expect(text.top, lessThan(formula.bottom), reason: '$width');
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+  }
+
+  testWidgets('the punctuation changes neither the height of the lines nor '
+      'where a long formula is cut', (tester) async {
+    Future<double> heightOf(String data) async {
+      await show(tester, data);
+      return tester.getSize(find.byType(MathMarkdown)).height;
+    }
+
+    expect(await heightOf(r'Soit $x$.'), await heightOf(r'Soit $x$ .'));
+    expect(await heightOf(r'Soit $x$.'), await heightOf('Soit x.'));
+    const long =
+        r'$a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p$';
+    final parts = <int>[];
+    for (final data in [long, '$long,']) {
+      await show(tester, data);
+      parts.add(tester.widgetList(find.byType(Math)).length);
+      final rects = find
+          .byType(Math)
+          .evaluate()
+          .map((e) => tester.getRect(find.byElementPredicate((o) => o == e)));
+      expect(rects.map((r) => r.top.round()).toSet().length, greaterThan(1));
+    }
+    expect(parts.first, parts.last);
+  });
+
+  testWidgets('punctuation after a formula that cannot be read, or in bold', (
+    tester,
+  ) async {
+    await show(tester, r'Avant $\frac{a$, puis **$x$, gras** et $y$![a](b).');
+    expect(find.byType(MathError), findsOneWidget);
+    expect(findMarkdown(', puis'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text(',')).style!.fontWeight,
+      FontWeight.w600,
+    );
+    expect(find.textContaining('Image : a'), findsOneWidget);
+  });
+
   for (final scale in [1.0, 1.3, 2.0]) {
     testWidgets('the number of a list item stays on one line, left of its text '
         '(text x $scale)', (tester) async {

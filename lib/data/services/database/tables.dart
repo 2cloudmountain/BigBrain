@@ -380,7 +380,7 @@ class ChatHistory extends Table {
 
   /// The question or the answer it belongs to: asking for an answer again
   /// deletes the history of the first attempt. null for what comes from no
-  /// message, such as a summary.
+  /// message.
   TextColumn get messageId => text().nullable().references(
     Messages,
     #id,

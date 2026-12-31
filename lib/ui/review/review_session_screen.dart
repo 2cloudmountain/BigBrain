@@ -272,12 +272,29 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
         card: card,
         showBack: _viewModel.isBackVisible,
         onTap: _viewModel.isSaving ? null : _viewModel.flipCard,
-        menu: CardOptionsMenu(
-          isSuspended: card.suspended,
-          enabled: !_viewModel.isSaving,
-          onEdit: () => _editCard(card.id),
-          onToggleSuspended: _suspendCard,
-          onDelete: _deleteCard,
+        menu: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Before, asking about the card would show its answer.
+            if (_viewModel.state == ReviewSessionState.answer) ...[
+              IconButton(
+                // push: the session stays below, as it is.
+                onPressed: _viewModel.isSaving
+                    ? null
+                    : () => context.push(Routes.newConversationAbout(card.id)),
+                icon: const Icon(Icons.chat_bubble_outline),
+                tooltip: 'Poser une question',
+              ),
+              const SizedBox(width: AppSizes.spaceS),
+            ],
+            CardOptionsMenu(
+              isSuspended: card.suspended,
+              enabled: !_viewModel.isSaving,
+              onEdit: () => _editCard(card.id),
+              onToggleSuspended: _suspendCard,
+              onDelete: _deleteCard,
+            ),
+          ],
         ),
       ),
     );

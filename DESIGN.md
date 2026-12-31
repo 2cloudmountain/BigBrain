@@ -230,9 +230,21 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **En-tête et contenu** : `HeaderLayout` pose l'en-tête coloré au-dessus d'un contenu qui défile seul, comme une fiche (gabarits B et D). Dans une fenêtre basse, l'en-tête défile d'abord ; sur grand écran, il devient la colonne de gauche.
 
-**Bloc de question** : question de l'utilisateur dans une conversation. Bloc `question` collé au bord droit, retrait de 44 à gauche (16 en très grand texte), sans arrondi ni ombre, `body` en 500. Toutes les questions ont la même couleur : les aplats restent réservés aux dossiers et aux notes. Au-delà de 6 lignes, le texte est coupé et « Tout afficher » l'ouvre (`QuestionBlock`).
+**Bloc de question** : question de l'utilisateur dans une conversation. Bloc `question` collé au bord droit, retrait de 44 à gauche (16 en très grand texte), sans arrondi ni ombre, `body` en 500. Toutes les questions ont la même couleur : les aplats restent réservés aux dossiers et aux notes. Au-delà de 6 lignes, le texte est coupé et « Tout afficher » l'ouvre. Une photo jointe remplit le haut du bloc, d'un bord à l'autre, haute de 200 ; deux se partagent cette hauteur côte à côte ; à partir de trois, la première garde toute la largeur et les autres forment dessous une rangée de 96, séparées de 4. Le cadrage part du haut de la page. Ces hauteurs ne dépendent jamais des images : rien ne bouge quand elles arrivent. Sous le texte, une précision (« Avec la fiche et le cours « … » », photos perdues) est en `body` 400 (`QuestionBlock`, `QuestionPhotos`).
 
-**Barre de message** : en bas d'une conversation, fond `paper`, trait `ink` de 2 en haut (`blue` de 4 quand on écrit), hauteur 66 au moins. Le champ grandit avec le texte, jusqu'à 40 % de la hauteur de l'écran, puis défile. À droite, « Envoyer » en carré `action` ; vide, il est désactivé (`MessageBar`).
+**Barre de message** : en bas d'une conversation, fond `paper`, trait `ink` de 2 en haut (`blue` de 4 quand on écrit), hauteur 66 au moins. Le champ grandit avec le texte, jusqu'à 40 % de la hauteur de l'écran, puis défile. À droite, « Envoyer » en carré `action` ; vide, il est désactivé. À gauche, « + » (zone de 56) ouvre au-dessus la rangée de choix Photo et Galerie, et devient une croix pour la refermer (`MessageBar`).
+
+**Photos à envoyer** : bande `paper` au-dessus de la barre de message, avec un filet en bas. Miniatures de 72 × 96 (48 de haut si la fenêtre est basse), chacune suivie de sa corbeille ; la bande défile sur le côté. Seule, une photo est accompagnée de « 1 photo ». Un anneau tient la place de celles qui se préparent (`PendingPhotos`).
+
+**Photo en entier** : fond `paper`, barre « Photo » ou « Photo 2 sur 3 » avec le retour, photo entière au centre, agrandie avec deux doigts (`PhotoScreen`).
+
+**Joints à votre question** : ce qui partira avec la première question, à la place du texte d'accueil. Titre `small` en `inkSoft`, puis la fiche (recto en 600, « Fiche » dessous) et le cours en ligne de lecture, entre des filets (`JoinedCard`).
+
+**Repère de résumé** : là où l'IA repart d'un résumé, une phrase `small` en `inkSoft` entre deux filets, sans icône ni couleur. Les messages au-dessus restent lisibles (`ChatEntryView`).
+
+**Avis d'essai** : seulement dans une version d'essai dont l'IA est simulée. Bande `page` sur toute la largeur, `small` en `ink`, au-dessus de la barre de message ; à la fin de la liste si la fenêtre est basse.
+
+**Question sur une fiche** : dans une session de révision, une fois la réponse affichée, icône `chat_bubble_outline` à gauche de « ⋮ ». Jamais avant la réponse, ni quand on parcourt les fiches.
 
 **Fin d'une réponse** : dans l'ordre, « Cours utilisés » (une ligne par document, un document supprimé reste écrit sans être touchable), puis la ligne d'état si la réponse est arrêtée, interrompue ou en échec, avec « Réessayer » sur la dernière réponse seulement, puis le coût en `inkSoft`. Un coût inconnu s'écrit « coût inconnu », jamais 0 ; un coût estimé commence par « environ ».
 

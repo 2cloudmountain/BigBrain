@@ -36,6 +36,7 @@ import 'data/services/files/generation_files.dart';
 import 'data/services/files/page_picker.dart';
 import 'data/services/notes/note_picker.dart';
 import 'data/services/notes/note_writer.dart';
+import 'domain/models/ai_choice.dart';
 import 'domain/scheduling/fsrs_scheduler.dart';
 import 'domain/scheduling/scheduler.dart';
 import 'domain/use_cases/chat_engine.dart';
@@ -88,7 +89,11 @@ Future<void> main() async {
       client: httpClient,
       readKey: aiSettings.readClaudeKey,
     ),
-    canChooseProvider: kDebugMode,
+    choice: AiChoice.of(
+      isRelease: kReleaseMode,
+      isDebug: kDebugMode,
+      isTrialRequested: requestedTrial,
+    ),
   );
   final generations = GenerationRepository(
     db: database,
@@ -172,7 +177,7 @@ Future<void> main() async {
         Provider<CourseGenerator>.value(value: generator),
         Provider<GenerationBackground>.value(value: background),
         Provider<PageRepository>.value(
-          value: const PageRepository(PagePicker()),
+          value: PageRepository(PagePicker(getApplicationSupportDirectory)),
         ),
         Provider<BackupRepository>.value(
           value: BackupRepository(

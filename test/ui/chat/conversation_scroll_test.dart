@@ -17,7 +17,7 @@ String _answer(int number) =>
     'Réponse $number, avec \$x_{$number} \\le \\frac{1}{2}\$.\n\n'
     '> [!info] Définition $number\n> Pour tout \$n\$.\n\n'
     '- un\n- deux\n\n'
-    '\$\$\n\\sum_{k=0}^{n} k = \\frac{n(n+1)}{2}\n\$\$\n\n'
+    '\$\$\n\\sum_{k=$number}^{n} k = \\frac{n(n+1)}{2}\n\$\$\n\n'
     'Texte.\n\nFin $number.';
 
 ScrollPosition _position(WidgetTester tester) => tester
@@ -134,12 +134,19 @@ void main() {
     // ignore: avoid_print
     print('10 pieces of text: ${built.length} texts built');
 
-    // The end of the answer draws nothing again.
+    // The end of the answer draws nothing again. The bar at the bottom gets
+    // lower: an older text may come near the screen, for the first time.
+    final known = {
+      for (final text in tester.widgetList<MathMarkdown>(
+        find.byType(MathMarkdown, skipOffstage: false),
+      ))
+        text.data,
+    };
     final atEnd = await _builtDuring(() async {
       chat.end();
       await settleChat(tester);
     });
-    expect(atEnd.where((text) => text != 'header'), isEmpty);
+    expect(atEnd.where(known.contains), isEmpty);
     expect(_toEnd(tester), lessThan(1));
     await app.close(tester);
   });

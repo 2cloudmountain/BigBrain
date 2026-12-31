@@ -13,7 +13,12 @@ String toHtml(String text) {
         blockSyntaxes: [MathBlockSyntax()],
         inlineSyntaxes: [MathInlineSyntax()],
       )
-      .trim();
+      .trim()
+      // Seen by the reader after the formula.
+      .replaceAllMapped(
+        RegExp('<math punctuation="(.*?)">(.*?)</math>'),
+        (match) => '<math>${match[2]}</math>${match[1]}',
+      );
 }
 
 void main() {

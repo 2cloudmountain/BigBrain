@@ -26,12 +26,16 @@ class PageRepository {
   /// phone, several times during the sending.
   static const maxPdfMegabytes = 30;
 
-  Future<List<XFile>> takePhoto() async => [?await _picker.takePhoto()];
+  /// [asker]: the name of the screen, for [recoverPhotos].
+  Future<List<XFile>> takePhoto(String asker) async => [
+    ?await _picker.takePhoto(asker),
+  ];
 
-  Future<List<XFile>> choosePhotos() => _picker.choosePhotos();
+  Future<List<XFile>> choosePhotos(String asker) => _picker.choosePhotos(asker);
 
   /// See PagePicker.recoverPhotos.
-  Future<List<XFile>> recoverPhotos() => _picker.recoverPhotos();
+  Future<List<XFile>> recoverPhotos(String asker) =>
+      _picker.recoverPhotos(asker);
 
   /// Reads a photo and shrinks it. Throws an Exception if it is unreadable.
   Future<AiFile> preparePhoto(XFile photo) async =>

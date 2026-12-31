@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:big_brain/data/services/ai/chat_service.dart';
+import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_provider.dart';
 import 'package:big_brain/domain/models/ai_usage.dart';
 import 'package:big_brain/domain/models/chat_exchange.dart';
@@ -20,7 +21,19 @@ class ScriptedChat implements ChatService {
   @override
   final String model;
 
-  /// One per call, the last one is the current one.
+  /// What the AI answers when it is asked for a title. null: it fails.
+  String? title;
+  int titleCount = 0;
+
+  /// All of them, for the titles too.
+  final requests = <ChatRequest>[];
+
+  static const _empty = ChatTurn(ChatRole.assistant, '');
+
+  /// How many tokens [end] claims to have read.
+  int contextTokens = 10000;
+
+  /// One per call except for the titles, the last one is the current one.
   final calls = <StreamController<ChatEvent>>[];
 
   @override
@@ -32,6 +45,18 @@ class ScriptedChat implements ChatService {
 
   @override
   Stream<ChatEvent> send(ChatRequest request) {
+    requests.add(request);
+    if (request.purpose == ChatPurpose.title) {
+      titleCount++;
+      return switch (title) {
+        null => Stream.error(const AiException(AiErrorKind.network)),
+        final title => Stream.fromIterable([
+          ChatUsageKnown([AiUsage(model: model, inputTokens: 1000)]),
+          ChatTextPiece(title),
+          ChatCallEnded(ChatEndReason.answered, answer: encode(_empty)),
+        ]),
+      };
+    }
     calls.add(StreamController<ChatEvent>());
     return calls.last.stream;
   }
@@ -62,7 +87,7 @@ class ScriptedChat implements ChatService {
   void end([ChatEndReason reason = ChatEndReason.answered]) => calls.last
     ..add(
       ChatUsageKnown([
-        AiUsage(model: model, inputTokens: 10000, outputTokens: 2100),
+        AiUsage(model: model, inputTokens: contextTokens, outputTokens: 2100),
       ]),
     )
     ..add(

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/ai_provider.dart';
@@ -22,7 +23,11 @@ import 'chat_service.dart';
 /// - "refus": the AI declines after a few words;
 /// - "trop long": the answer reaches the maximum length;
 /// - "surcharge": an error before any answer;
-/// - "boucle": it never stops asking for tools, until the app forbids it.
+/// - "boucle": it never stops asking for tools, until the app forbids it;
+/// - "longue conversation": it claims to have read 60,000 tokens, so the app
+///   asks for a summary before the next question;
+/// - "sans titre": it cannot give a title;
+/// - "sans résumé": it cannot summarize the conversation.
 class FakeChatService implements ChatService {
   const FakeChatService({this.delay = const Duration(milliseconds: 40)});
 
@@ -37,7 +42,11 @@ class FakeChatService implements ChatService {
 
   @override
   ChatHistoryEntry encode(ChatContent content) => _entry(switch (content) {
-    ChatTurn(:final role, :final text) => {'role': role.name, 'text': text},
+    ChatTurn(:final role, :final text, :final photos) => {
+      'role': role.name,
+      'text': text,
+      if (photos.isNotEmpty) 'photos': photos,
+    },
     ChatToolResults(:final results) => {
       'results': [for (final result in results) result.text],
     },
@@ -56,13 +65,26 @@ class FakeChatService implements ChatService {
       for (final entry in request.history)
         jsonDecode(entry.content) as Map<String, Object?>,
     ];
+    try {
+      for (final entry in history) {
+        for (final path in _photosOf(entry)) {
+          await request.readPhoto(path);
+        }
+      }
+    } on FileSystemException {
+      throw const UnusableHistoryException(
+        AiException(AiErrorKind.missingFiles),
+      );
+    }
+    if (request.purpose != ChatPurpose.answer) {
+      yield* _aside(request.purpose, history);
+      return;
+    }
     final asked = history.lastIndexWhere(
       (e) => e['role'] == ChatRole.user.name,
     );
-    // The notes of the app are not the words of the user.
-    final question = (history[asked]['text'] as String)
-        .replaceAll(RegExp('<note_app>.*?</note_app>', dotAll: true), '')
-        .trim();
+    final question = _words(history[asked]);
+    final photoCount = _photosOf(history[asked]).length;
     final results = [
       for (final entry in history.skip(asked + 1))
         ...(entry['results'] as List? ?? const []).cast<String>(),
@@ -71,9 +93,14 @@ class FakeChatService implements ChatService {
 
     if (has(' surcharge ')) throw const AiException(AiErrorKind.overloaded);
     yield const ChatAnswerStarted();
-    yield const ChatUsageKnown([AiUsage(model: 'fake', inputTokens: 1000)]);
+    final inputTokens = has(' longue conversation ') ? 60000 : 1000;
+    yield ChatUsageKnown([AiUsage(model: 'fake', inputTokens: inputTokens)]);
 
-    final call = !request.canUseTools || has(' bonjour ') || has(' merci ')
+    final call =
+        !request.canUseTools ||
+            has(' bonjour ') ||
+            has(' merci ') ||
+            question.isEmpty
         ? null
         : has(' boucle ')
         ? _search('boucle ${results.length + 1}', results.length)
@@ -93,6 +120,8 @@ class FakeChatService implements ChatService {
 
     final text = has(' bonjour ') || has(' merci ')
         ? 'Avec plaisir. Quelle notion voulez-vous revoir ?'
+        : photoCount > 0
+        ? '${photoCount == 1 ? 'Votre photo est bien arrivée.' : 'Vos $photoCount photos sont bien arrivées.'}\n\n$_afterPhoto'
         : has(' faute ')
         ? _courseIsWrong
         : results.length == 2 && !has(' boucle ')
@@ -111,7 +140,11 @@ class FakeChatService implements ChatService {
     }
     if (isCut) throw const AiException(AiErrorKind.network, 'answer cut');
     yield ChatUsageKnown([
-      AiUsage(model: 'fake', inputTokens: 1000, outputTokens: kept.length),
+      AiUsage(
+        model: 'fake',
+        inputTokens: inputTokens,
+        outputTokens: kept.length,
+      ),
     ]);
     yield isRefused
         ? const ChatCallEnded(ChatEndReason.refused)
@@ -121,6 +154,63 @@ class FakeChatService implements ChatService {
             ChatEndReason.answered,
             answer: _entry({'role': ChatRole.assistant.name, 'text': text}),
           );
+  }
+
+  /// Without the notes of the app, which are not the words of the user.
+  static String _words(Map<String, Object?> entry) => (entry['text'] as String)
+      .replaceAll(RegExp('<note_app>.*?</note_app>', dotAll: true), '')
+      .trim();
+
+  static List<String> _photosOf(Map<String, Object?> entry) =>
+      (entry['photos'] as List? ?? const []).cast();
+
+  /// A title or a summary.
+  Stream<ChatEvent> _aside(
+    ChatPurpose purpose,
+    List<Map<String, Object?>> history,
+  ) async* {
+    final isTitle = purpose == ChatPurpose.title;
+    final asked = [
+      for (final entry in history)
+        if (entry['role'] == ChatRole.user.name) _words(entry),
+    ];
+    final words = ' ${searchWords(asked.join(' ')).join(' ')} ';
+    if (words.contains(isTitle ? ' sans titre ' : ' sans resume ')) {
+      throw const AiException(AiErrorKind.overloaded);
+    }
+    yield const ChatAnswerStarted();
+    yield const ChatUsageKnown([
+      AiUsage(model: 'fake', inputTokens: 500, outputTokens: 20),
+    ]);
+    final text = isTitle
+        ? _title(asked.single)
+        : '**Résumé d’exemple**, écrit sans IA. '
+              '${asked.where((text) => text.isNotEmpty).length} messages de '
+              'l’étudiant.';
+    yield ChatTextPiece(text);
+    yield ChatCallEnded(
+      ChatEndReason.answered,
+      answer: _entry({'role': ChatRole.assistant.name, 'text': text}),
+    );
+  }
+
+  /// The first words of the question.
+  static String _title(String request) {
+    final question =
+        RegExp(
+          '<question>(.*?)</question>',
+          dotAll: true,
+        ).firstMatch(request)?[1] ??
+        '';
+    final words = question
+        .replaceAll(RegExp(r'^\s*\(\d+ photo.*'), '')
+        .split(RegExp(r'[^\p{L}\p{N}’-]+', unicode: true))
+        .where((word) => word.isNotEmpty)
+        .take(4)
+        .join(' ');
+    return words.isEmpty
+        ? 'Exercice en photo'
+        : words[0].toUpperCase() + words.substring(1);
   }
 
   static ChatToolCall _search(String words, int number) => ChatToolCall(
@@ -161,6 +251,13 @@ $$
 f(x) \ge 0
 $$
 L'égalité a lieu seulement en $0$, donc $f$ a un minimum, égal à $0$.
+''';
+
+  static const _afterPhoto = r'''
+**Réponse d'exemple**, écrite sans IA : le contenu de la photo n'a pas été lu.
+
+1. On vérifie que $u_0 \ge 0$.
+2. On suppose $u_n \ge 0$, et on montre que $u_{n+1} \ge 0$.
 ''';
 
   static const _notInCourses = r'''

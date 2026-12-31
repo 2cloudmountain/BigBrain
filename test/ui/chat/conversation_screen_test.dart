@@ -52,7 +52,12 @@ void main() {
     await app.open(tester, Routes.chat);
     await tester.tap(find.text('Nouvelle conversation'));
     await tester.pumpAndSettle();
-    expect(find.text('Posez une question sur vos cours.'), findsOneWidget);
+    expect(
+      find.text(
+        'Posez une question sur vos cours, ou envoyez la photo d’un exercice.',
+      ),
+      findsOneWidget,
+    );
     expect(_canSend(tester), isFalse);
     await tester.enterText(find.byType(TextField), '  \n ');
     await tester.pump();

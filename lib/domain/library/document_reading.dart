@@ -194,7 +194,7 @@ String asData(String text) => text.replaceAll(_reservedTag, '&lt;');
 
 final _reservedTag = RegExp(
   r'<(?=\s*/?\s*(?:document|plan|resultats|note_app|fiche_jointe|'
-  r'reponse_partielle)\b)',
+  r'reponse_partielle|resume|question|reponse)\b)',
   caseSensitive: false,
 );
 

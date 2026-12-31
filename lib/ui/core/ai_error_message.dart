@@ -16,6 +16,9 @@ String aiErrorMessage(
   AiErrorKind.truncated when isChat =>
     'Réponse trop longue, donc coupée. Demandez une réponse plus courte, ou '
         'une partie à la fois.',
+  AiErrorKind.missingFiles when isChat =>
+    'Une photo de cette conversation est introuvable sur le téléphone. '
+        'Réessayez : l’IA répondra sans elle.',
   AiErrorKind.notSaved when isChat =>
     'La réponse n’a pas pu être enregistrée sur le téléphone. '
         'Vérifiez l’espace libre, puis réessayez.',

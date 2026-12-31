@@ -104,9 +104,21 @@ class FakeClaudeServer {
   final bodies = <String>[];
   final headers = <Map<String, String>>[];
 
+  /// The same for the calls that ask for a title, apart: they are made after
+  /// the answer, while the test does something else. Without a reply, they fail.
+  final titleReplies = <FutureOr<http.StreamedResponse> Function()>[];
+  final titleRequests = <Map<String, Object?>>[];
+
   late final http.Client client = MockClient.streaming((request, body) async {
+    final text = utf8.decode(await body.toBytes());
+    final json = jsonDecode(text) as Map<String, Object?>;
+    if (!json.containsKey('tools')) {
+      titleRequests.add(json);
+      if (titleReplies.isEmpty) throw http.ClientException('no title');
+      return titleReplies.removeAt(0)();
+    }
     headers.add(request.headers);
-    bodies.add(utf8.decode(await body.toBytes()));
+    bodies.add(text);
     if (replies.isEmpty) throw StateError('Unexpected request');
     return replies.removeAt(0)();
   });
@@ -127,6 +139,13 @@ class FakeClaudeServer {
     Map<String, Object?>? stopDetails,
   }) => events(
     claudeEvents(blocks, stop: stop, usage: usage, stopDetails: stopDetails),
+  );
+
+  void title(String text, {String stop = 'end_turn'}) => titleReplies.add(
+    () => http.StreamedResponse(
+      Stream.fromIterable(claudeEvents([textBlock(text)], stop: stop).map(sse)),
+      200,
+    ),
   );
 
   void events(List<Map<String, Object?>> events) => replies.add(

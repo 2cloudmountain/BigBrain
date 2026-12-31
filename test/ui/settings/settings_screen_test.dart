@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:big_brain/app_version.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/domain/models/ai_choice.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/app_sizes.dart';
 import 'package:big_brain/ui/core/design/art_panel.dart';
@@ -104,10 +105,19 @@ void main() {
     expect(isOn(), isFalse);
     await app.close(tester);
 
-    final release = TestApp(ai: testAiRepository(canChooseProvider: false));
+    final release = TestApp(ai: testAiRepository(choice: AiChoice.none));
     await release.open(tester, Routes.settings);
     expect(find.byType(Switch), findsNothing);
     await release.close(tester);
+
+    final trial = TestApp(ai: testAiRepository(choice: AiChoice.trial));
+    await trial.open(tester, Routes.settings);
+    expect(isOn(), isFalse);
+    expect(find.textContaining('Version d’essai.'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(isOn(), isTrue);
+    await trial.close(tester);
   });
 
   testWidgets('new cards per day: refused if empty, then saved', (

@@ -75,6 +75,9 @@ class SettingsViewModel extends ChangeNotifier {
   /// True if the screen shows the choice of the AI (debug mode).
   bool get canChooseProvider => _repository.canChooseProvider;
 
+  /// See AiChoice.trial.
+  bool get isTrial => _repository.isTrial;
+
   bool get usesRealAi => _provider != AiProvider.fake;
 
   /// Maximum number of new cards per day.
