@@ -33,8 +33,8 @@ class _ApiKeyDialogState extends State<ApiKeyDialog> {
     if (_isSaving) return; // Double tap: the first one is enough.
     setState(() => _isSaving = true);
     final error = await widget.onConfirm(_controller.text);
-    // mounted is false if the dialog was closed during the await.
-    if (!mounted) return;
+    // Closed during the await: see SubjectNameDialog.
+    if (!mounted || !ModalRoute.of(context)!.isActive) return;
     if (error == null) {
       Navigator.pop(context);
       return;

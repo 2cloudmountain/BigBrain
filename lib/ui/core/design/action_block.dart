@@ -146,19 +146,22 @@ class CompactActionSquare extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
 
-    return Tooltip(
-      message: tooltip,
-      child: SizedBox.square(
-        dimension: AppSizes.collapsedBarHeight,
-        child: FilledButton(
-          onPressed: onPressed,
-          style: _actionButtonStyle(
-            colors: colors,
-            minimumSize: const Size.square(AppSizes.collapsedBarHeight),
-            alignment: Alignment.center,
-            padding: EdgeInsets.zero,
+    // One single element: otherwise the screen reader only said "button".
+    return MergeSemantics(
+      child: Tooltip(
+        message: tooltip,
+        child: SizedBox.square(
+          dimension: AppSizes.collapsedBarHeight,
+          child: FilledButton(
+            onPressed: onPressed,
+            style: _actionButtonStyle(
+              colors: colors,
+              minimumSize: const Size.square(AppSizes.collapsedBarHeight),
+              alignment: Alignment.center,
+              padding: EdgeInsets.zero,
+            ),
+            child: Icon(icon, size: AppSizes.actionIconSize),
           ),
-          child: Icon(icon, size: AppSizes.actionIconSize),
         ),
       ),
     );

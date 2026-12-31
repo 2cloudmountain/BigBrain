@@ -4,6 +4,7 @@ import '../../domain/generation/ai_answers.dart';
 import '../../domain/models/course.dart';
 import '../../domain/models/course_summary.dart';
 import '../../domain/text/french_order.dart';
+import '../../domain/text/name_key.dart';
 import '../services/database/app_database.dart';
 import '../services/database/subject_subtree.dart';
 
@@ -70,17 +71,17 @@ class CourseRepository {
     );
   }
 
-  /// Courses called [title] directly in one subject, oldest first. Capitals
-  /// are ignored, as for the names of the subjects.
+  /// Courses called [title] directly in one subject, oldest first. Titles are
+  /// compared with [nameKey], as the names of the subjects.
   Future<List<CourseSummary>> findCoursesByTitle(
     int subjectId,
     String title,
   ) async {
-    final lowerTitle = title.toLowerCase();
+    final key = nameKey(title);
     final courses = await _summaries(
       where: _db.courses.subjectId.equals(subjectId),
     ).get();
-    return courses.where((c) => c.title.toLowerCase() == lowerTitle).toList()
+    return courses.where((c) => nameKey(c.title) == key).toList()
       ..sort((a, b) => a.id.compareTo(b.id));
   }
 

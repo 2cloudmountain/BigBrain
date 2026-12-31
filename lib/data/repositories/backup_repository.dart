@@ -1,4 +1,6 @@
 import 'package:drift/drift.dart' show TableInfo;
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../services/backup/backup_codec.dart';
 import '../services/backup/backup_files.dart';
@@ -36,9 +38,13 @@ class BackupRepository {
   /// Shared with NoteImportRepository.
   final ImportLock _lock;
 
-  /// Far more than years of courses. Beyond, it is another kind of file, which
-  /// could fill the memory of the phone.
+  /// Far more than years of courses. Beyond, it is probably another kind of
+  /// file, which could fill the memory of the phone.
   static const maxMegabytes = 100;
+
+  /// Even a backup of the app is refused beyond: it is read whole, and the
+  /// system would close the app in the middle.
+  static const maxBackupMegabytes = 500;
 
   /// Makes a backup of all the data, and lets the user save it in a folder of
   /// the phone or share it with another app.
@@ -79,11 +85,25 @@ class BackupRepository {
     await _checkNothingInPreparation();
     final file = await _files.choose();
     if (file == null) return null;
-    // Checked before reading, to not fill the memory.
-    if (await file.length() > maxMegabytes * 1024 * 1024) {
-      throw const BackupException(BackupProblem.unreadable, 'too large');
+    // Checked before reading, to not fill the memory. A backup of the app can be
+    // much larger than another file: several imports of notes are enough.
+    final megabytes = await file.length() / (1024 * 1024);
+    if (megabytes > maxMegabytes) {
+      if (!await _startsLikeBackup(file)) {
+        throw const BackupException(BackupProblem.unreadable, 'too large');
+      }
+      if (megabytes > maxBackupMegabytes) {
+        throw const BackupException(BackupProblem.tooLarge);
+      }
     }
     return decodeBackup(await file.readAsBytes());
+  }
+
+  static Future<bool> _startsLikeBackup(XFile file) async {
+    final start = [
+      await for (final bytes in file.openRead(0, backupStart.length)) ...bytes,
+    ];
+    return listEquals(start, backupStart);
   }
 
   /// Replaces all the data of the app by [backup].

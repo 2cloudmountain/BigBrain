@@ -34,8 +34,8 @@ String courseKeyLine(String key) => 'bigbrain-course: "$key"';
 final _courseKey = RegExp(r'''^bigbrain-course:\s*["']?(\d+-\d+)["']?\s*$''');
 
 /// A line of YAML: empty, a comment, "key: value", the element of a list, or
-/// the rest of the value above (indented).
-final _property = RegExp(r'^(?:\s*$|\s*#|[^\s:#-][^:]*:(?:\s|$)|\s*-\s|\s+\S)');
+/// the rest of the value above (indented). A key can contain a ":" too.
+final _property = RegExp(r'^(?:\s*$|\s*#|[^\s:#-].*?:(?:\s|$)|\s*-\s|\s+\S)');
 
 final _title = RegExp(r'^title\s*:\s*(.*)$', caseSensitive: false);
 

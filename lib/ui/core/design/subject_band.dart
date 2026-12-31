@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'app_sizes.dart';
+import 'app_text.dart';
 import 'art_panel.dart';
 import 'word_fit.dart';
 
@@ -65,6 +66,7 @@ class SubjectBand extends StatelessWidget {
                           name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
+                          textHeightBehavior: AppText.wholeLetters,
                           style: fitSubjectName(
                             context,
                             name,
@@ -197,6 +199,7 @@ class SubjectPoster extends StatelessWidget {
                     name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    textHeightBehavior: AppText.wholeLetters,
                     style: nameStyle,
                   ),
                 ),

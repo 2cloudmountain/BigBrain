@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -276,6 +277,47 @@ void main() {
         expect(find.byTooltip('Options'), findsNothing);
       },
     );
+
+    testWidgets('a screen reader finds no nameless button around the menu', (
+      WidgetTester tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: lightTheme,
+          home: Scaffold(
+            body: FlashCard(
+              card: _makeCard(),
+              menu: CardOptionsMenu(
+                isSuspended: false,
+                onEdit: () {},
+                onToggleSuspended: () {},
+                onDelete: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // The slot of the menu catches the taps, but it does nothing.
+      final slot = find
+          .ancestor(
+            of: find.byType(CardOptionsMenu),
+            matching: find.byType(GestureDetector),
+          )
+          .first;
+      expect(
+        find.semantics.byPredicate((node) {
+          final data = node.getSemanticsData();
+          return data.hasAction(SemanticsAction.tap) &&
+              node.rect.size == tester.getSize(slot) &&
+              data.label.isEmpty &&
+              data.tooltip.isEmpty;
+        }),
+        findsNothing,
+      );
+      semantics.dispose();
+    });
 
     testWidgets('opening the menu does not flip the card', (
       WidgetTester tester,

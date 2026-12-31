@@ -1,4 +1,5 @@
 import '../generation/ai_answers.dart';
+import '../text/name_key.dart';
 import 'front_matter.dart';
 import 'note_masker.dart';
 import 'obsidian_callouts.dart';
@@ -89,9 +90,10 @@ ConvertedNote _withTitle(
   // part of the text.
   final isSame =
       hasHeading &&
-      (headingTitle.toLowerCase() == chosen.toLowerCase() ||
+      (nameKey(headingTitle) == nameKey(chosen) ||
           // A title with signs: "# C \#".
-          headingTitle.replaceAll(_escapeSign, '') == chosen);
+          nameKey(headingTitle.replaceAll(_escapeSign, '')) ==
+              nameKey(chosen));
   return ConvertedNote(
     title: chosen,
     content: isSame ? withTitle(note, chosen) : '# $chosen\n\n$note',
@@ -112,11 +114,13 @@ final wikiLinkPattern = RegExp(
 
 /// "[text](address)", with an optional "!" before. The address can be between
 /// < >, contain (one level of) parentheses, and be followed by a "title".
-final _link = RegExp(
-  r'(!?)\[((?:\[[^\[\]\n]*\]|[^\[\]\n])*)\]'
-  r'\(\s*(?:<([^<>\n]*)>|((?:\([^()\s]*\)|[^()\s])*))'
-  r'''(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)''',
-);
+final _link = RegExp('(!?)$_linkText');
+final _image = RegExp('(!)$_linkText');
+
+const _linkText =
+    r'\[((?:\[[^\[\]\n]*\]|[^\[\]\n])*)\]'
+    r'\(\s*(?:<([^<>\n]*)>|((?:\([^()\s]*\)|[^()\s])*))'
+    r'''(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)''';
 
 final _imageName = RegExp(
   r'\.(?:png|jpe?g|gif|svg|webp|bmp|avif|heic|tiff?)$',
@@ -156,14 +160,19 @@ String _convertLinks(String note, {required void Function(String) onImage}) {
         : 'Voir la note : ${_targetText(target)}';
   });
 
-  return note.replaceAllMapped(_link, (match) {
+  String convert(Match match) {
     final text = match[2]!;
     final address = (match[3] ?? match[4]!).trim();
     if (address.isEmpty || _outside.hasMatch(address)) return match[0]!;
     if (match[1]!.isNotEmpty) return image(_decode(address), text);
     // A link to another note: only its text means something in the app.
     return text.trim().isEmpty ? _targetText(_decode(address)) : text;
-  });
+  }
+
+  // The images first: one can be the text of a link.
+  return note
+      .replaceAllMapped(_image, convert)
+      .replaceAllMapped(_link, convert);
 }
 
 /// "folder/Note#Heading" -> "Note > Heading", as Obsidian shows it.
@@ -182,22 +191,24 @@ String _targetText(String target) {
 
 String _lastPart(String path) => path.trim().split('/').last.trim();
 
-String _decode(String address) {
-  try {
-    return Uri.decodeComponent(address);
-  } on ArgumentError {
-    return address; // A "%" that is not a code.
-  }
-}
+/// Only the codes are read: Uri.decodeComponent refuses an address that also
+/// has accents, and Obsidian writes "schéma%201.png".
+String _decode(String address) =>
+    address.replaceAllMapped(RegExp('(?:%[0-9a-fA-F]{2})+'), (match) {
+      try {
+        return Uri.decodeComponent(match[0]!);
+      } on FormatException {
+        // Not UTF-8. The spaces at least can be read.
+        return match[0]!.replaceAll('%20', ' ');
+      }
+    });
 
 // ---------------------------------------------------------------------------
 // Footnotes
 // ---------------------------------------------------------------------------
 
-/// "^[text]": a footnote written in the middle of the text.
-final _inlineFootnote = RegExp(r' ?\^\[([^\[\]\n]+)\]');
-
-final _footnoteStart = RegExp(r'^\[\^([^\]\s]+)\]:[ \t]*');
+/// Group 1: what comes before (the ">" of a quote, spaces); group 2: the name.
+final _footnoteStart = RegExp(r'^((?:[ \t]*>)*[ \t]*)\[\^([^\]\s]+)\]:[ \t]*');
 
 /// Writes the footnotes as normal text: the reader does not show them well.
 String _convertFootnotes(String note) {
@@ -206,9 +217,12 @@ String _convertFootnotes(String note) {
   for (var i = 0; i < lines.length; i++) {
     final match = _footnoteStart.firstMatch(lines[i]);
     if (match == null) continue;
-    names.add(match[1]!);
-    lines[i] = 'Note ${match[1]} : ${lines[i].substring(match.end)}'
+    final before = match[1]!;
+    names.add(match[2]!);
+    lines[i] = '${before}Note ${match[2]} : ${lines[i].substring(match.end)}'
         .trimRight();
+    // The next lines may belong to the same quote or list.
+    if (before.isNotEmpty) continue;
     // The rest of the footnote is indented: at the start of the line, it would
     // otherwise become a code.
     for (var next = i + 1; next < lines.length; next++) {
@@ -220,7 +234,11 @@ String _convertFootnotes(String note) {
   }
   return lines
       .join('\n')
-      .replaceAllMapped(_inlineFootnote, (match) => ' (${match[1]})')
+      // "^[text]": a footnote written in the middle of the text.
+      .replaceAllMapped(
+        RegExp(r' ?\^\[((?:\[\[[^\[\]\n]*\]\]|\[[^\[\]\n]*\]|[^\[\]\n])+)\]'),
+        (match) => ' (${match[1]})',
+      )
       .replaceAllMapped(
         RegExp(r' ?\[\^([^\]\s]+)\]'),
         (match) => names.contains(match[1]) ? ' (note ${match[1]})' : match[0]!,
@@ -270,7 +288,9 @@ String _convertLines(String note, NoteMasker masker) {
       // Obsidian accepts to forget the ">" in the middle of a paragraph. The
       // reader of the app would end the callout there.
       if (isQuotedText && continuesParagraph(line, masker)) {
-        line = '$indent${'> ' * depth}${line.trimLeft()}';
+        final signs = '$indent${'> ' * depth}';
+        line = '$signs${line.trimLeft()}';
+        masker.quoteHiddenLines(line, signs);
       } else {
         isQuotedText = false;
         depth = 0;
@@ -280,6 +300,8 @@ String _convertLines(String note, NoteMasker masker) {
     }
 
     final signs = quote[2]!;
+    // "- > text": a new element of a list, so a new quote.
+    if (quote[1]!.trim().isNotEmpty) depth = 0;
     var content = line.substring(quote.end);
     final newDepth = '>'.allMatches(signs).length;
     // Only the first line of a quote can be the one of a callout.

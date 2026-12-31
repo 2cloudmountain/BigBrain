@@ -146,6 +146,7 @@ class _ExpandableSubjectBandState extends State<ExpandableSubjectBand> {
                                   widget.name,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
+                                  textHeightBehavior: AppText.wholeLetters,
                                   style: fitSubjectName(
                                     context,
                                     widget.name,

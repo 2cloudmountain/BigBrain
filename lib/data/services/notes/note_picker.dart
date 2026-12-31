@@ -82,7 +82,12 @@ class NotePicker {
     );
     if (chosen == null) return null;
     final tree = chosen['tree'] as String;
-    return NoteFolder(name: chosen['name'] as String, list: () => _list(tree));
+    // Removes more invisible characters than Android (see ImportedNote).
+    final name = (chosen['name'] as String).trim();
+    return NoteFolder(
+      name: name.isEmpty ? 'Notes' : name,
+      list: () => _list(tree),
+    );
   }
 
   Future<({List<NoteFile> files, List<String> unreadable})> _list(

@@ -71,9 +71,13 @@ class _CourseSelectionScreenState extends State<CourseSelectionScreen> {
   }
 
   // push: closing the session returns here, with the counts up to date.
-  void _startReview() => context.push(
-    Routes.reviewCourses(widget.subjectId, _viewModel.selectedCourseIds),
-  );
+  Future<void> _startReview() async {
+    await context.push(
+      Routes.reviewCourses(widget.subjectId, _viewModel.selectedCourseIds),
+    );
+    // The session may have gone past 4 in the morning.
+    if (mounted) _viewModel.refreshIfDayChanged();
+  }
 
   @override
   Widget build(BuildContext context) {

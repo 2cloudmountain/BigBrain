@@ -84,22 +84,33 @@ class FsrsScheduler implements Scheduler {
     }
 
     final days = _intervalDays(state, grade, elapsedDays, cardId);
-    final local = now.toLocal();
     return ReviewState(
       phase: CardPhase.review,
       intervalDays: days,
       memory: memory,
       lastReviewedAt: now.toUtc(),
-      // The same time of day, even if the clocks change in between.
-      dueAt: DateTime(
-        local.year,
-        local.month,
-        local.day + days,
-        local.hour,
-        local.minute,
-        local.second,
-      ).toUtc(),
+      dueAt: _daysLater(now, days),
     );
+  }
+
+  /// The same time of day as [now], even if the clocks change in between, and
+  /// always in the review day which is [days] after the one of [now].
+  static DateTime _daysLater(DateTime now, int days) {
+    final local = now.toLocal();
+    final later = DateTime(
+      local.year,
+      local.month,
+      local.day + days,
+      local.hour,
+      local.minute,
+      local.second,
+    );
+    // In some countries, the clocks go from 3 to 4 in the morning: Dart turns
+    // 3:30, which does not exist, into 4:30, already in the next review day.
+    final isNextReviewDay =
+        local.hour < reviewDayStartHour && later.hour >= reviewDayStartHour;
+    return (isNextReviewDay ? later.subtract(const Duration(hours: 1)) : later)
+        .toUtc();
   }
 
   /// "Hard" repeats the step. On the first one, which "again" also gives, the

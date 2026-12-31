@@ -1,6 +1,7 @@
 import '../models/course_summary.dart';
 import '../models/subject.dart';
 import '../models/subject_tree.dart';
+import '../text/name_key.dart';
 import 'obsidian_converter.dart';
 import 'safe_file_name.dart';
 
@@ -15,11 +16,19 @@ class ImportedNote {
     this.courseKey,
   });
 
-  ImportedNote.fromConverted(ConvertedNote note, {required this.folders})
-    : title = note.title,
-      content = note.content,
-      missingImages = note.missingImages,
-      courseKey = note.courseKey;
+  /// The names of the [folders] are cleaned. trim also removes invisible
+  /// characters that Android keeps, and the database does not.
+  ImportedNote.fromConverted(
+    ConvertedNote note, {
+    required List<String> folders,
+  }) : folders = [
+         for (final name in folders)
+           if (name.trim().isNotEmpty) name.trim(),
+       ],
+       title = note.title,
+       content = note.content,
+       missingImages = note.missingImages,
+       courseKey = note.courseKey;
 
   final List<String> folders;
   final String title;
@@ -75,7 +84,7 @@ class ImportPlan {
 
   /// Puts [notes] in the folder [destinationId] (null: the root).
   ///
-  /// Folders of the same name are merged, capitals ignored. So is a folder with
+  /// Folders of the same name are merged (see [nameKey]). So is a folder with
   /// the name that an export gave it: "Maths - Info" for "Maths / Info". Throws an
   /// ArgumentError if a note would be at the root: a course needs a folder.
   factory ImportPlan.of(
@@ -93,21 +102,24 @@ class ImportPlan {
     }
 
     final folders = <PlannedFolder>[];
-    // By parent, then by name in small letters.
+    // By parent, then by the key of the name.
     final children = <PlannedFolder?, Map<String, PlannedFolder>>{};
     PlannedFolder folderIn(PlannedFolder? parent, String name) {
-      final key = name.toLowerCase();
+      final key = nameKey(name);
       return children.putIfAbsent(parent, () => {}).putIfAbsent(key, () {
         final canExist = parent == null || parent.id != null;
         final siblings = canExist
             ? tree.childrenOf(parent?.id)
             : const <Subject>[];
+        final same = siblings.where((s) => nameKey(s.name) == key);
         final adapted = siblings
-            .where((s) => safeFolderName(s.name).toLowerCase() == key)
+            .where((s) => nameKey(safeFolderName(s.name)) == key)
             .take(2)
             .toList();
+        // Older versions of the app could create two of them.
         final existing =
-            siblings.where((s) => s.name.toLowerCase() == key).firstOrNull ??
+            same.where((s) => s.name == name).firstOrNull ??
+            same.firstOrNull ??
             // With two of them, nothing says which one it is.
             (adapted.length == 1 ? adapted.single : null);
         final folder = PlannedFolder(
@@ -135,7 +147,7 @@ class ImportPlan {
     for (final course in courses) {
       existing
           .putIfAbsent(course.subjectId, () => {})
-          .putIfAbsent(course.title.toLowerCase(), () => [])
+          .putIfAbsent(nameKey(course.title), () => [])
           .add(course);
     }
     return ImportPlan(
@@ -171,11 +183,11 @@ class ImportPlan {
     Map<String, List<CourseSummary>> existing,
   ) {
     final found = _coursesOf(notes, existing);
-    final taken = {for (final note in notes) note.title.toLowerCase()};
+    final taken = {for (final note in notes) nameKey(note.title)};
     final seen = <String>{};
     final planned = <PlannedCourse>[];
     for (final (index, note) in notes.indexed) {
-      final key = note.title.toLowerCase();
+      final key = nameKey(note.title);
       final sameTitle = existing[key]?.length ?? 0;
       var title = note.title;
       var course = found[index];
@@ -186,9 +198,9 @@ class ImportPlan {
         final isInDoubt = note.courseKey != null || sameTitle > 1;
         do {
           title = freeTitle(note.title, taken);
-        } while ((existing[title.toLowerCase()]?.length ?? 0) >
+        } while ((existing[nameKey(title)]?.length ?? 0) >
             (isInDoubt ? 0 : 1));
-        course = existing[title.toLowerCase()]?.single;
+        course = existing[nameKey(title)]?.single;
       }
       planned.add((note: note, folder: folder, title: title, existing: course));
     }
@@ -214,7 +226,7 @@ class ImportPlan {
     }
 
     List<CourseSummary> sameTitle(ImportedNote note) =>
-        existing[note.title.toLowerCase()] ?? const [];
+        existing[nameKey(note.title)] ?? const [];
 
     // A note copied in Obsidian has the key of the first one: neither is sure.
     final keys = <String, int>{};
@@ -238,11 +250,11 @@ class ImportPlan {
   }
 }
 
-/// "Title (2)", or the first number that is not in [taken] (titles in small
-/// letters). Adds it there.
+/// "Title (2)", or the first number that is not in [taken] (the [nameKey] of
+/// the titles). Adds it there.
 String freeTitle(String title, Set<String> taken) {
   for (var number = 2; ; number++) {
     final candidate = '$title ($number)';
-    if (taken.add(candidate.toLowerCase())) return candidate;
+    if (taken.add(nameKey(candidate))) return candidate;
   }
 }

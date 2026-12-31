@@ -41,6 +41,7 @@ class AiRequest {
     required this.instructions,
     this.text = '',
     this.files = const [],
+    this.isAbandoned,
   });
 
   final AiTask task;
@@ -54,6 +55,10 @@ class AiRequest {
 
   /// The pages of the course, in order.
   final List<AiFile> files;
+
+  /// True if nobody waits for the answer any more. Asked before each new
+  /// attempt after a refusal of the AI: it would be paid for nothing.
+  final Future<bool> Function()? isAbandoned;
 }
 
 /// The complete answer of the AI.

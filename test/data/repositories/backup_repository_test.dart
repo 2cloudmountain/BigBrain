@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
+import 'package:big_brain/data/repositories/import_lock.dart';
 import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
@@ -10,6 +12,7 @@ import 'package:big_brain/domain/models/card_type.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../../helpers/test_files.dart';
 
@@ -159,6 +162,24 @@ void main() {
     );
   });
 
+  test('names that differ only by the way their accents are stored', () async {
+    // Two folders in the database, for example after an import of notes: the
+    // backup must stay usable, even if the screens no longer allow it.
+    await db.batch(
+      (batch) => batch.insertAll(db.subjects, const [
+        SubjectRow(id: 1, name: 'Électronique'),
+        SubjectRow(id: 2, name: 'E\u0301lectronique'),
+        SubjectRow(id: 3, name: 'é', parentId: 1),
+        SubjectRow(id: 4, name: 'e\u0301', parentId: 1),
+      ]),
+    );
+    final before = await contentOf(db);
+    await backups.export(BackupDestination.otherApp);
+    files.toChoose = files.shared;
+    await backups.restore((await backups.choose())!);
+    expect(await contentOf(db), before);
+  });
+
   test('saved in a folder: the same file as the shared one', () async {
     await fill();
     expect(await backups.export(BackupDestination.otherApp), isFalse);
@@ -273,6 +294,86 @@ void main() {
     await backups.export(BackupDestination.otherApp);
     files.toChoose = files.shared;
     expect((await backups.choose())!.subjects, isEmpty);
+  });
+
+  test('the lock is released after a failure, and never taken from the '
+      'notes', () async {
+    final lock = ImportLock();
+    final locked = BackupRepository(db, files, lock: lock);
+    await fill();
+    final before = await contentOf(db);
+    await locked.export(BackupDestination.otherApp);
+    files.toChoose = files.shared;
+    final backup = (await locked.choose())!;
+
+    final notes = Object();
+    lock.take(notes);
+    await expectLater(
+      locked.restore(backup),
+      throwsA(isA<ImportInProgressException>()),
+    );
+    // Still reserved for the notes.
+    expect(
+      () => lock.take(Object()),
+      throwsA(isA<ImportInProgressException>()),
+    );
+    lock.release(notes);
+
+    await db
+        .into(db.generations)
+        .insert(
+          GenerationsCompanion.insert(
+            subjectId: 3,
+            files: const [],
+            createdAt: DateTime.utc(2026),
+          ),
+        );
+    await expectLater(
+      locked.restore(backup),
+      throwsA(isA<CourseInPreparationException>()),
+    );
+    await db.delete(db.generations).go();
+    // Two at the same time: one is refused, the other one finishes.
+    final other = (await locked.choose())!;
+    final first = locked.restore(backup);
+    await expectLater(
+      locked.restore(other),
+      throwsA(isA<ImportInProgressException>()),
+    );
+    await first;
+    lock.take(notes);
+    expect(await contentOf(db), before);
+  });
+
+  test('a very large file: only a backup is accepted', () async {
+    await fill();
+    final before = await contentOf(db);
+    await backups.export(BackupDestination.otherApp);
+    // Reachable with a few imports of notes, of 60 MB each.
+    const size = 150 * 1024 * 1024;
+    final large = BackupRepository(db, _LargeFile(files.shared!, size));
+    await large.restore((await large.choose())!);
+    expect(await contentOf(db), before);
+
+    for (final bytes in [
+      utf8.encode('{"cards": []}'),
+      [0x89, 0x50, 0xFF, 0xD8],
+      <int>[],
+    ]) {
+      final video = _LargeFile(bytes, size);
+      await expectLater(
+        BackupRepository(db, video).choose(),
+        throwsProblem(BackupProblem.unreadable),
+      );
+      expect(video.wasRead, isFalse);
+    }
+
+    final tooLarge = _LargeFile(files.shared!, 501 * 1024 * 1024);
+    await expectLater(
+      BackupRepository(db, tooLarge).choose(),
+      throwsProblem(BackupProblem.tooLarge),
+    );
+    expect(tooLarge.wasRead, isFalse);
   });
 
   group('unreadable:', () {
@@ -412,6 +513,14 @@ void main() {
         second['parentId'] = first['id'];
       },
       'same id': (j) => j['cards'][1]['id'] = 7,
+      // SQLite would refuse every new course, even after another import.
+      'largest possible id': (j) =>
+          j['courses'].add({...j['courses'][0], 'id': 0x7fffffffffffffff}),
+      // SQLite cannot compare these dates: the card would never be due.
+      'date after year 9999': (j) =>
+          j['cards'][0]['dueAt'] = '+275760-09-13T00:00:00.000Z',
+      'date before year 0': (j) =>
+          j['cards'][0]['dueAt'] = '-000001-01-01T00:00:00.000Z',
       'course without subject': (j) => j['courses'][0]['subjectId'] = 4,
       'card without course': (j) => j['cards'][0]['courseId'] = 6,
       'review without card': (j) => j['reviews'][0]['cardId'] = 6,
@@ -438,6 +547,37 @@ void main() {
       await expectLater(backups.choose(), throwsProblem(BackupProblem.damaged));
     });
   });
+}
+
+/// A chosen file that says it has [size] bytes, to not really create it.
+class _LargeFile extends FakeBackupFiles {
+  _LargeFile(this._bytes, this._size);
+
+  final List<int> _bytes;
+  final int _size;
+  bool wasRead = false;
+
+  @override
+  Future<XFile?> choose() async => _LargeXFile(this);
+}
+
+class _LargeXFile extends XFile {
+  _LargeXFile(this._file)
+    : super.fromData(Uint8List.fromList(_file._bytes), length: _file._size);
+
+  final _LargeFile _file;
+
+  /// A real file accepts an end after its last byte.
+  @override
+  Stream<Uint8List> openRead([int? start, int? end]) => Stream.value(
+    Uint8List.fromList(_file._bytes.skip(start!).take(end! - start).toList()),
+  );
+
+  @override
+  Future<Uint8List> readAsBytes() {
+    _file.wasRead = true;
+    return super.readAsBytes();
+  }
 }
 
 /// The subjects of a file made before format 3. The names must be different:

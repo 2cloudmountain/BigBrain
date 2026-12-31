@@ -8,6 +8,7 @@ import '../../domain/models/course_summary.dart';
 import '../../domain/notes/note_import.dart';
 import '../../domain/notes/obsidian_converter.dart';
 import '../../domain/text/french_order.dart';
+import '../../domain/text/name_key.dart';
 import '../services/database/app_database.dart';
 import '../services/database/subject_subtree.dart';
 import '../services/notes/note_picker.dart';
@@ -211,7 +212,7 @@ class NoteImportRepository {
       for (final course in plan.courses) {
         takenTitles
             .putIfAbsent(course.folder, () => {})
-            .add(course.title.toLowerCase());
+            .add(nameKey(course.title));
       }
       for (final MapEntry(key: folder, value: titles) in takenTitles.entries) {
         if (folder.id case final id?) {
@@ -221,7 +222,7 @@ class NoteImportRepository {
                     ..where(_db.courses.subjectId.equals(id)))
                   .get();
           titles.addAll(
-            rows.map((row) => row.read(_db.courses.title)!.toLowerCase()),
+            rows.map((row) => nameKey(row.read(_db.courses.title)!)),
           );
         }
       }

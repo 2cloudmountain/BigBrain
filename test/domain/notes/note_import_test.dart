@@ -189,4 +189,41 @@ void main() {
     final result = plan(['A', 'a', 'A (2)'], to: 2);
     expect(result.courses.map((c) => c.title), ['A', 'a (3)', 'A (2)']);
   });
+
+  group('accents stored in two characters, as in the names of a Mac', () {
+    // "Algèbre" typed on the phone, and in an archive made on a Mac.
+    const typed = 'Alg\u00E8bre';
+    const fromMac = 'Alge\u0300bre';
+
+    ImportPlan planIn(List<Subject> subjects, List<String> notes) =>
+        ImportPlan.of(
+          notes.map(note).toList(),
+          destinationId: null,
+          tree: SubjectTree(subjects),
+          courses: const [
+            CourseSummary(id: 5, subjectId: 1, title: 'Th\u00E9or\u00E8me'),
+          ],
+        );
+
+    test('the folder and the course of the app are found', () {
+      final result = planIn(
+        const [Subject(id: 1, name: typed)],
+        ['$fromMac/The\u0301ore\u0300me'],
+      );
+      expect(result.newFolders, isEmpty);
+      expect(result.mergedFolders.map((f) => f.id), [1]);
+      expect(result.conflicts.single.existing!.id, 5);
+    });
+
+    test('two notes of the same title get different ones', () {
+      final result = planIn(const [], ['x/$typed', 'x/$fromMac']);
+      expect(result.courses.map((c) => c.title), [typed, '$fromMac (2)']);
+    });
+
+    test('of two folders that look the same, the exact name wins', () {
+      const both = [Subject(id: 1, name: fromMac), Subject(id: 2, name: typed)];
+      expect(planIn(both, ['$typed/A']).folders.single.id, 2);
+      expect(planIn(both, ['$fromMac/A']).folders.single.id, 1);
+    });
+  });
 }

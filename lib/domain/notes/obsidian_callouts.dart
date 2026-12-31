@@ -53,6 +53,7 @@ String? convertCalloutHeader(String line) {
   final match = _header.firstMatch(line);
   if (match == null) return null;
   final name = match[1]!.trim();
+  if (name.isEmpty) return null;
   final key = name.toLowerCase();
   final fold = match[2]!;
   final title = match[3]!.trim();

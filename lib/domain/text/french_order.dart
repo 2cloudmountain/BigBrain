@@ -1,3 +1,5 @@
+import 'name_key.dart';
+
 /// Compares two texts the way a French reader sorts them. Used with
 /// List.sort: negative if [a] comes first, positive if [b] does, 0 if equal.
 ///
@@ -58,8 +60,7 @@ int _comparePart(String a, String b) {
 
 /// Lower case, without accents.
 String _simplify(String text) {
-  return text
-      .toLowerCase()
+  return nameKey(text)
       .split('')
       .map((letter) => _withoutAccent[letter] ?? letter)
       .join();

@@ -34,6 +34,17 @@ void main() {
     );
   });
 
+  test('ignores accents stored apart from their letter', () {
+    // "É" in two characters, as in the names of the files of a Mac.
+    const electronics = 'E\u0301lectronique';
+    expect(sorted(['Ezio', electronics, 'Topologie']), [
+      electronics,
+      'Ezio',
+      'Topologie',
+    ]);
+    expect(sorted(['C\u0327a', 'Cz']), ['C\u0327a', 'Cz']);
+  });
+
   test('compares the numbers as numbers', () {
     expect(
       sorted(['Chapitre 10', 'Chapitre 2 – B', 'Chapitre 1', 'Chapitre 2 – A']),

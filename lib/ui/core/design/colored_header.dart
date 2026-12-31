@@ -142,7 +142,9 @@ class ColoredHeader extends StatelessWidget {
                                 AppSizes.pageMargin,
                                 AppSizes.spaceS,
                                 AppSizes.spaceM,
-                                AppSizes.pageMargin,
+                                // The box of the title goes 6 dp under its
+                                // line (wholeLetters): 20 dp in all.
+                                AppSizes.spaceM,
                               ),
                               child: Semantics(
                                 header: true,
@@ -150,6 +152,7 @@ class ColoredHeader extends StatelessWidget {
                                   title,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
+                                  textHeightBehavior: AppText.wholeLetters,
                                   textScaler: titleScaler,
                                   style: titleStyle.copyWith(
                                     color: AppColors.onFlat,

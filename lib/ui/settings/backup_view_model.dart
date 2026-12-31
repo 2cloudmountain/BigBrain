@@ -78,6 +78,9 @@ class BackupViewModel extends ChangeNotifier {
         BackupProblem.tooRecent =>
           'Cette sauvegarde vient d’une version plus récente de l’app. '
               'Mettez l’app à jour, puis recommencez.',
+        BackupProblem.tooLarge =>
+          'Cette sauvegarde est trop grosse pour être importée. '
+              'Rien n’a été changé.',
         BackupProblem.damaged =>
           'Cette sauvegarde est abîmée. Rien n’a été changé : essayez avec un '
               'autre fichier.',

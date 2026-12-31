@@ -1,17 +1,26 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:big_brain/domain/generation/ai_answers.dart';
 import 'package:big_brain/domain/models/ai_call.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
+import 'package:big_brain/data/services/ai/claude_api_service.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
+import '../../helpers/test_ai.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/test_files.dart';
 
 /// The cards of a course that already exists.
 void main() {
+  // One test opens a second app, on another database in memory.
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
   late TestApp app;
   late int subject;
   late int course;
@@ -153,6 +162,55 @@ void main() {
     expect(await expenseCount(), 1);
     expect(app.background.log.where((l) => l.startsWith('cards')), isEmpty);
     expect(await app.generator.startCards(course), isNull);
+  });
+
+  test('answer not saved: a new try saves it, without a new call', () async {
+    await app.db.customStatement(
+      'CREATE TRIGGER full BEFORE UPDATE OF cards_json ON generations '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+    final stopped = (await app.generations.getGeneration(id))!;
+    expect(stopped.error!.kind, AiErrorKind.notSaved);
+    expect(await expenseCount(), 1);
+
+    // Still impossible: the answer is kept all the same.
+    await app.generator.retry(id);
+    expect(requests, hasLength(1));
+
+    await app.db.customStatement('DROP TRIGGER full');
+    await app.generator.retry(id);
+    expect(requests, hasLength(1));
+    expect(await cardCount(), greaterThan(0));
+    // Counted once.
+    expect(await expenseCount(), 1);
+    expect((await app.generations.getGeneration(id))!.calls, hasLength(1));
+  });
+
+  test('given up while the AI is overloaded: no other attempt', () async {
+    var sent = 0;
+    final service = ClaudeApiService(
+      client: MockClient((_) async {
+        sent++;
+        if (sent == 1) return claudeError(529, 'overloaded_error');
+        return http.Response.bytes(utf8.encode(claudeStream(['{}'])), 200);
+      }),
+      readKey: () async => testKey,
+      // The user gives up during the pause before the second attempt.
+      wait: (_) => app.db.delete(app.db.generations).go(),
+    );
+    final other = TestApp(ask: service.ask);
+    await app.db.close();
+    app = other;
+    course = await app.addCourse(
+      await app.subjects.addSubject('Analyse'),
+      'Suites',
+    );
+    final id = (await app.generator.startCards(course))!;
+    await app.generator.run(id);
+    expect(sent, 1);
+    expect(await expenseCount(), 0);
   });
 
   test('no backup is imported meanwhile', () async {
