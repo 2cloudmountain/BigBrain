@@ -58,4 +58,16 @@ void main() {
     );
     expect(await ai.getClaudeKeyEnding(), 'WXYZ');
   });
+
+  test('the chat follows the same choice as the courses', () async {
+    final ai = testAiRepository();
+    expect((await ai.getChatService()).provider, AiProvider.claude);
+    await ai.setProvider(AiProvider.fake);
+    expect((await ai.getChatService()).provider, AiProvider.fake);
+    final released = testAiRepository(
+      canChooseProvider: false,
+      saved: {'ai_provider': 'fake'},
+    );
+    expect((await released.getChatService()).provider, AiProvider.claude);
+  });
 }

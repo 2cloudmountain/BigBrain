@@ -27,7 +27,7 @@ Future<String> buildPrompt(
   if (document == null) return base;
 
   final (file, sharedStart) = switch (task) {
-    AiTask.course => ('correction.md', 'Mots-clés en **gras**.'),
+    AiTask.course => ('correction.md', _courseFormat),
     AiTask.review => ('correction_review.md', 'Réponds seulement par ce JSON'),
     AiTask.cards => ('method_cards.md', 'Texte, **gras** et formules'),
   };
@@ -39,5 +39,20 @@ Future<String> buildPrompt(
   if (start == -1) throw StateError('"$sharedStart" is not in ${task.name}.md');
   return '${own.trimRight()}\n\n${base.substring(start)}';
 }
+
+/// The instructions of the chat: its own rules, then the rules of the text of a
+/// course (code, tables, formulas), which the app needs to show an answer.
+Future<String> buildChatPrompt(
+  Future<String> Function(String path) load,
+) async {
+  final own = await load('$_folder/chat.md');
+  final course = await load('$_folder/course.md');
+  final start = course.indexOf(_courseFormat);
+  if (start == -1) throw StateError('"$_courseFormat" is not in course.md');
+  return '${own.trimRight()}\n\n${course.substring(start)}';
+}
+
+/// Where the rules shared by all the texts start in course.md.
+const _courseFormat = 'Mots-clés en **gras**.';
 
 const _folder = 'assets/prompts';

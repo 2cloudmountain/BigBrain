@@ -104,6 +104,19 @@ class CourseRepository {
     )..where((c) => c.id.equals(id))).getSingle().then(_toCourse);
   }
 
+  /// null if the course does not exist (any more).
+  Future<Course?> findCourse(int id) async {
+    final row = await (_db.select(
+      _db.courses,
+    )..where((c) => c.id.equals(id))).getSingleOrNull();
+    return row == null ? null : _toCourse(row);
+  }
+
+  /// All the courses with their text: only to search in it.
+  Future<List<Course>> getAllCourses() async => [
+    for (final row in await _db.select(_db.courses).get()) _toCourse(row),
+  ];
+
   /// Adds a course to a subject and returns its id.
   /// createdAt is the current moment, in UTC.
   Future<int> addCourse({

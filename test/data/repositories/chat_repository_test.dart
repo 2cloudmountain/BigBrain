@@ -260,7 +260,7 @@ void main() {
     chats.appendText(ids.answerId, 'Parce');
     await chats.saveCall(
       ids.answerId,
-      usage: usage,
+      usage: [usage],
       documents: [UsedDocument(courseId: course, title: 'Suites')],
       history: [entry('first')],
     );
@@ -343,7 +343,7 @@ void main() {
     final document = UsedDocument(courseId: course, title: 'Suites');
     final ids = await chats.addQuestion('a');
     await chats.saveCall(ids.questionId, history: [entry('1')]);
-    await chats.saveCall(ids.answerId, usage: usage, history: [entry('2')]);
+    await chats.saveCall(ids.answerId, usage: [usage], history: [entry('2')]);
     await chats.saveCall(
       ids.answerId,
       documents: [document],
@@ -351,7 +351,7 @@ void main() {
     );
     await chats.saveCall(
       ids.answerId,
-      usage: const AiUsage(model: 'other', inputTokens: 9),
+      usage: const [AiUsage(model: 'other', inputTokens: 9)],
       documents: [
         document,
         // Deleted since the AI read it.
@@ -495,7 +495,7 @@ void main() {
     await chats.deleteConversation(ids.conversationId);
     // The AI has not stopped yet: nothing comes back, but it is paid for.
     chats.appendText(ids.answerId, ' que');
-    await chats.saveCall(ids.answerId, usage: usage, history: [entry('2')]);
+    await chats.saveCall(ids.answerId, usage: [usage], history: [entry('2')]);
     await chats.endAnswer(ids.answerId, AnswerState.complete);
 
     expect(await chats.watchConversation(ids.conversationId).first, isNull);
@@ -522,5 +522,35 @@ void main() {
     expect(await chats.readPhotos(question), hasLength(1));
     expect(await generation.read(pages), hasLength(1));
     await expectLater(files.read(unused), throwsA(isA<FileSystemException>()));
+  });
+
+  test('a new history remembers the message of each entry', () async {
+    final ids = await chats.addQuestion('Q');
+    await chats.clearHistory(
+      ids.conversationId,
+      start: [
+        entry('résumé'),
+        ChatHistoryEntry(
+          provider: AiProvider.claude,
+          model: 'm',
+          content: 'question',
+          messageId: ids.questionId,
+        ),
+      ],
+    );
+    final history = await chats.getHistory(ids.conversationId);
+    expect(history.map((e) => e.messageId), [null, ids.questionId]);
+  });
+
+  test('an answer can end without its text', () async {
+    final ids = await chats.addQuestion('Q');
+    chats.appendText(ids.answerId, 'Début');
+    await chats.endAnswer(
+      ids.answerId,
+      AnswerState.failed,
+      error: const AiException(AiErrorKind.refused),
+      keepText: false,
+    );
+    expect((await answerOf(ids)).text, '');
   });
 }

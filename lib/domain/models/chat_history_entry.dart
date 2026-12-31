@@ -6,6 +6,7 @@ class ChatHistoryEntry {
     required this.provider,
     required this.model,
     required this.content,
+    this.messageId,
   });
 
   final AiProvider provider;
@@ -13,4 +14,8 @@ class ChatHistoryEntry {
 
   /// Only the service of [provider] can read it.
   final String content;
+
+  /// The question or the answer it comes from. null for what comes from no
+  /// message, such as a summary.
+  final String? messageId;
 }

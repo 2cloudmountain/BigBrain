@@ -2,6 +2,7 @@ import 'package:big_brain/domain/generation/ai_cost.dart';
 import 'package:big_brain/domain/models/ai_call.dart';
 import 'package:big_brain/domain/models/ai_expense.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/ai_usage.dart';
 import 'package:big_brain/ui/generation/usage_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -56,6 +57,50 @@ void main() {
     expect(spending.month.isComplete, isTrue);
     expect(spending.total.isComplete, isFalse);
     expect(spending.total.dollars, closeTo(4, 1e-9));
+  });
+
+  test('chat: each kind of token has its price, unknown is not 0', () {
+    const usage = AiUsage(
+      model: 'claude-sonnet-5-6',
+      inputTokens: 1000000,
+      cacheWriteTokens: 1000000,
+      cacheReadTokens: 1000000,
+      outputTokens: 1000000,
+    );
+    expect(usageCostInDollars([usage]), closeTo(2 + 2.5 + 0.1 + 10, 1e-9));
+    expect(usageCostInDollars([usage, usage]), closeTo(29.2, 1e-9));
+    expect(usageCostInDollars([]), 0);
+    expect(usageCostInDollars([const AiUsage(model: 'fake')]), 0);
+    expect(usageCostInDollars([usage, const AiUsage(model: 'new')]), isNull);
+  });
+
+  test('the spending counts the cache; an old expense costs the same', () {
+    final date = DateTime.utc(2026, 12, 31);
+    Spending total(AiExpense expense) => spendingOf([expense], date).total;
+    expect(
+      total(
+        AiExpense(
+          spentAt: date,
+          model: 'claude-sonnet-5-6',
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheWriteTokens: 400000,
+          cacheReadTokens: 10000000,
+        ),
+      ).dollars,
+      closeTo(2, 1e-9),
+    );
+    expect(
+      total(
+        AiExpense(
+          spentAt: date,
+          model: 'claude-sonnet-5-6',
+          inputTokens: 1000000,
+          outputTokens: 100000,
+        ),
+      ).dollars,
+      closeTo(3, 1e-9),
+    );
   });
 
   test('texts', () {

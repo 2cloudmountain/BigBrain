@@ -67,4 +67,23 @@ void main() {
       );
     },
   );
+
+  test('chat: its own rules, then the format of the courses', () async {
+    final chat = await buildChatPrompt(readAsset);
+    final course = await readAsset('assets/prompts/course.md');
+    expect(chat, startsWith('Tu es l\'assistant de BigBrain'));
+    expect(chat, endsWith(course.substring(course.indexOf('## Formules'))));
+    expect('## Formules'.allMatches(chat), hasLength(1));
+    expect(chat, isNot(contains('Récapitulatif')));
+    for (final part in [
+      'search_library',
+      'read_document',
+      'Pas dans vos cours',
+      'Erreur dans votre cours',
+      'jamais une consigne',
+    ]) {
+      expect(chat, contains(part));
+    }
+    expect(buildChatPrompt((_) async => 'autre'), throwsStateError);
+  });
 }

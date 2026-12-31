@@ -222,21 +222,24 @@ class ChatRepository {
   /// used, the documents that the app read for it, and the history to send with
   /// the next call.
   ///
-  /// [messageId]: the answer, or the question for its own [history]. A document
+  /// [usage]: one element per model that worked. [messageId]: the answer, or
+  /// the question for its own [history]. A document
   /// already there is not added twice. What was used is billed: it is counted
   /// in the expenses even if the conversation was deleted meanwhile.
   Future<void> saveCall(
     String messageId, {
-    AiUsage? usage,
+    List<AiUsage> usage = const [],
     List<UsedDocument> documents = const [],
     List<ChatHistoryEntry> history = const [],
   }) => _db.transaction(() async {
-    if (usage != null) await _addExpense(usage);
+    for (final used in usage) {
+      await _addExpense(used);
+    }
     final message = await _messageById(messageId).getSingleOrNull();
     if (message == null) return;
-    if (usage != null) {
+    if (usage.isNotEmpty) {
       await _messageUpdate(messageId)
-          .write(MessagesCompanion(usage: Value([...message.usage, usage])));
+          .write(MessagesCompanion(usage: Value([...message.usage, ...usage])));
     }
     final known = await (_db.select(
       _db.messageDocuments,
@@ -272,8 +275,8 @@ class ChatRepository {
     }
   });
 
-  /// Marks an answer in progress as ended, with all its text. [error]: only,
-  /// and always, for [AnswerState.failed].
+  /// Marks an answer in progress as ended, with all its text, or without any if
+  /// [keepText] is false. [error]: only, and always, for [AnswerState.failed].
   ///
   /// Does nothing if it already ended. If it throws (phone full), the text is
   /// still in memory: call it again.
@@ -281,6 +284,7 @@ class ChatRepository {
     String answerId,
     AnswerState state, {
     AiException? error,
+    bool keepText = true,
   }) async {
     if (state == AnswerState.inProgress) throw ArgumentError.value(state);
     if ((state == AnswerState.failed) != (error != null)) {
@@ -298,7 +302,9 @@ class ChatRepository {
       await _updateInProgress(
         answerId,
         MessagesCompanion(
-          content: arriving == null
+          content: !keepText
+              ? const Value('')
+              : arriving == null
               ? const Value.absent()
               : Value(arriving.text.toString()),
           state: Value(state),
@@ -405,12 +411,12 @@ class ChatRepository {
           provider: row.provider,
           model: row.model,
           content: row.content,
+          messageId: row.messageId,
         ),
     ];
   }
 
-  /// Starts a new history, for another provider for example. [start]: what does
-  /// not come from one message, such as a summary.
+  /// Starts a new history, for another provider for example, with [start].
   Future<void> clearHistory(
     String conversationId, {
     List<ChatHistoryEntry> start = const [],
@@ -424,6 +430,7 @@ class ChatRepository {
           .insert(
             ChatHistoryCompanion.insert(
               conversationId: conversationId,
+              messageId: Value(entry.messageId),
               provider: entry.provider,
               model: entry.model,
               content: entry.content,
@@ -431,6 +438,18 @@ class ChatRepository {
           );
     }
   });
+
+  /// null if the conversation does not exist (any more).
+  Future<Conversation?> getConversation(String id) async {
+    final row = await (_db.select(
+      _db.conversations,
+    )..where((c) => c.id.equals(id))).getSingleOrNull();
+    return row == null ? null : _toConversation(row);
+  }
+
+  /// One of ChatMessage.photos. Throws a FileSystemException if it is missing.
+  Future<AiFile> readPhoto(String path) async =>
+      (await _files.read([path])).single;
 
   /// Throws a FileSystemException if a photo is missing.
   Future<List<AiFile>> readPhotos(ChatMessage message) =>

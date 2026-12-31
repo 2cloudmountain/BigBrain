@@ -19,4 +19,16 @@ class AiUsage {
   /// than [inputTokens], and read from it, much cheaper.
   final int cacheWriteTokens;
   final int cacheReadTokens;
+
+  /// Everything the model had in front of it at the end of the call.
+  int get contextTokens =>
+      inputTokens + cacheWriteTokens + cacheReadTokens + outputTokens;
+
+  AiUsage withOutputTokens(int outputTokens) => AiUsage(
+    model: model,
+    inputTokens: inputTokens,
+    outputTokens: outputTokens,
+    cacheWriteTokens: cacheWriteTokens,
+    cacheReadTokens: cacheReadTokens,
+  );
 }

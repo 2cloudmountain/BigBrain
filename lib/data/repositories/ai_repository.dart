@@ -2,7 +2,9 @@ import '../../domain/models/ai_provider.dart';
 import '../../domain/models/ai_request.dart';
 import '../services/ai/ai_service.dart';
 import '../services/ai/ai_settings_storage.dart';
+import '../services/ai/chat_service.dart';
 import '../services/ai/claude_api_service.dart';
+import '../services/ai/claude_client.dart';
 
 /// Thrown when the text given as an API key cannot be one.
 class MalformedKeyException implements Exception {
@@ -16,12 +18,16 @@ class AiRepository {
     required this._storage,
     required this._fake,
     required this._claude,
+    required this._fakeChat,
+    required this._claudeChat,
     required this.canChooseProvider,
   });
 
   final AiSettingsStorage _storage;
   final AiService _fake;
   final ClaudeApiService _claude;
+  final ChatService _fakeChat;
+  final ChatService _claudeChat;
 
   /// True in debug mode only. Otherwise a choice saved earlier is ignored:
   /// the setting that shows it would not be visible.
@@ -37,6 +43,12 @@ class AiRepository {
     };
     return service.ask(request);
   }
+
+  /// The AI of the chat: same choice as for the courses.
+  Future<ChatService> getChatService() async => switch (await getProvider()) {
+    AiProvider.fake => _fakeChat,
+    AiProvider.claude => _claudeChat,
+  };
 
   Future<AiProvider> getProvider() async {
     if (!canChooseProvider) return _defaultProvider;
@@ -59,7 +71,7 @@ class AiRepository {
   /// Throws a MalformedKeyException if it does not look like a Claude key.
   Future<void> saveClaudeKey(String key) async {
     final cleanKey = key.trim();
-    if (!ClaudeApiService.isWellFormedKey(cleanKey)) {
+    if (!ClaudeClient.isWellFormedKey(cleanKey)) {
       throw const MalformedKeyException();
     }
     await _storage.writeClaudeKey(cleanKey);

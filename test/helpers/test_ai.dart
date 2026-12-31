@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:big_brain/data/repositories/ai_repository.dart';
 import 'package:big_brain/data/services/ai/ai_settings_storage.dart';
 import 'package:big_brain/data/services/ai/claude_api_service.dart';
+import 'package:big_brain/data/services/ai/claude_chat_service.dart';
 import 'package:big_brain/data/services/ai/fake_ai_service.dart';
+import 'package:big_brain/data/services/ai/fake_chat_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -23,6 +25,9 @@ AiRepository testAiRepository({
 }) {
   FlutterSecureStorage.setMockInitialValues({...saved});
   const storage = AiSettingsStorage();
+  final client = MockClient(
+    onSend ?? (_) => throw StateError('Unexpected network call'),
+  );
   return AiRepository(
     storage: storage,
     fake: FakeAiService(
@@ -30,9 +35,13 @@ AiRepository testAiRepository({
       delay: Duration.zero,
     ),
     claude: ClaudeApiService(
-      client: MockClient(
-        onSend ?? (_) => throw StateError('Unexpected network call'),
-      ),
+      client: client,
+      readKey: storage.readClaudeKey,
+      wait: (_) async {},
+    ),
+    fakeChat: const FakeChatService(delay: Duration.zero),
+    claudeChat: ClaudeChatService(
+      client: client,
       readKey: storage.readClaudeKey,
       wait: (_) async {},
     ),

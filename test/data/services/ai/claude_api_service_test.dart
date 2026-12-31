@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:big_brain/data/services/ai/claude_api_service.dart';
+import 'package:big_brain/data/services/ai/claude_client.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -318,7 +319,7 @@ void main() {
     });
 
     test('isWellFormedKey', () {
-      expect(ClaudeApiService.isWellFormedKey(testKey), isTrue);
+      expect(ClaudeClient.isWellFormedKey(testKey), isTrue);
       for (final wrong in [
         '',
         'sk-ant-',
@@ -327,7 +328,7 @@ void main() {
         '$testKey\n',
         testKey.replaceFirst('test', 'te st'),
       ]) {
-        expect(ClaudeApiService.isWellFormedKey(wrong), isFalse, reason: wrong);
+        expect(ClaudeClient.isWellFormedKey(wrong), isFalse, reason: wrong);
       }
     });
 

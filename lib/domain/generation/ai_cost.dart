@@ -1,13 +1,22 @@
 import '../models/ai_call.dart';
 import '../models/ai_expense.dart';
+import '../models/ai_usage.dart';
 
-/// Dollars per million tokens read (input) and written (output).
+typedef _Price = ({
+  double input,
+  double cacheWrite,
+  double cacheRead,
+  double output,
+});
+
+/// Dollars per million tokens: read (input), saved in the cache for 5 minutes,
+/// read from the cache, and written (output).
 ///
-/// From platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-25.
-const _prices = <String, ({double input, double output})>{
-  'claude-sonnet-5-6': (input: 2, output: 10),
+/// From platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-31.
+const _prices = <String, _Price>{
+  'claude-sonnet-5-6': (input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10),
   // The examples of the app.
-  'fake': (input: 0, output: 0),
+  'fake': (input: 0, cacheWrite: 0, cacheRead: 0, output: 0),
 };
 
 /// What [calls] cost in dollars, before taxes. null if the price of one of
@@ -16,7 +25,24 @@ const _prices = <String, ({double input, double output})>{
 double? costInDollars(Iterable<AiCall> calls) {
   var total = 0.0;
   for (final call in calls) {
-    final cost = _cost(call.model, call.inputTokens, call.outputTokens);
+    final cost = _cost(
+      AiUsage(
+        model: call.model,
+        inputTokens: call.inputTokens,
+        outputTokens: call.outputTokens,
+      ),
+    );
+    if (cost == null) return null;
+    total += cost;
+  }
+  return total;
+}
+
+/// Same as [costInDollars], for the answers of the chat.
+double? usageCostInDollars(Iterable<AiUsage> usage) {
+  var total = 0.0;
+  for (final used in usage) {
+    final cost = _cost(used);
     if (cost == null) return null;
     total += cost;
   }
@@ -47,9 +73,13 @@ Spending _sum(Iterable<AiExpense> expenses) {
   var isComplete = true;
   for (final expense in expenses) {
     final cost = _cost(
-      expense.model,
-      expense.inputTokens,
-      expense.outputTokens,
+      AiUsage(
+        model: expense.model,
+        inputTokens: expense.inputTokens,
+        outputTokens: expense.outputTokens,
+        cacheWriteTokens: expense.cacheWriteTokens,
+        cacheReadTokens: expense.cacheReadTokens,
+      ),
     );
     if (cost == null) {
       isComplete = false;
@@ -60,11 +90,15 @@ Spending _sum(Iterable<AiExpense> expenses) {
   return (dollars: dollars, isComplete: isComplete);
 }
 
-/// null if the price of [model] is unknown.
-double? _cost(String model, int inputTokens, int outputTokens) {
-  final price = _prices[model];
+/// null if the price of the model is unknown.
+double? _cost(AiUsage usage) {
+  final price = _prices[usage.model];
   if (price == null) return null;
-  return (inputTokens * price.input + outputTokens * price.output) / 1000000;
+  return (usage.inputTokens * price.input +
+          usage.cacheWriteTokens * price.cacheWrite +
+          usage.cacheReadTokens * price.cacheRead +
+          usage.outputTokens * price.output) /
+      1000000;
 }
 
 /// The time spent waiting for the answers of [calls].

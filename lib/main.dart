@@ -24,7 +24,9 @@ import 'data/repositories/subject_repository.dart';
 import 'data/sample_data_seeder.dart';
 import 'data/services/ai/ai_settings_storage.dart';
 import 'data/services/ai/claude_api_service.dart';
+import 'data/services/ai/claude_chat_service.dart';
 import 'data/services/ai/fake_ai_service.dart';
+import 'data/services/ai/fake_chat_service.dart';
 import 'data/services/background/android_generation_background.dart';
 import 'data/services/background/generation_background.dart';
 import 'data/services/backup/backup_files.dart';
@@ -36,7 +38,9 @@ import 'data/services/notes/note_picker.dart';
 import 'data/services/notes/note_writer.dart';
 import 'domain/scheduling/fsrs_scheduler.dart';
 import 'domain/scheduling/scheduler.dart';
+import 'domain/use_cases/chat_engine.dart';
 import 'domain/use_cases/course_generator.dart';
+import 'domain/use_cases/library_tools.dart';
 import 'routing/notification_taps.dart';
 import 'routing/router.dart';
 import 'ui/generation/generation_step_label.dart';
@@ -64,6 +68,7 @@ Future<void> main() async {
   final courses = CourseRepository(database);
   final cards = CardRepository(database);
   const aiSettings = AiSettingsStorage();
+  final httpClient = http.Client();
   final ai = AiRepository(
     storage: aiSettings,
     fake: FakeAiService(
@@ -75,7 +80,12 @@ Future<void> main() async {
       ),
     ),
     claude: ClaudeApiService(
-      client: http.Client(),
+      client: httpClient,
+      readKey: aiSettings.readClaudeKey,
+    ),
+    fakeChat: const FakeChatService(),
+    claudeChat: ClaudeChatService(
+      client: httpClient,
       readKey: aiSettings.readClaudeKey,
     ),
     canChooseProvider: kDebugMode,
@@ -92,6 +102,12 @@ Future<void> main() async {
       getApplicationSupportDirectory,
       folder: 'conversations',
     ),
+  );
+  final chatEngine = ChatEngine(
+    chats: chats,
+    tools: LibraryTools(courses: courses, subjects: subjects),
+    chooseService: ai.getChatService,
+    loadPrompt: rootBundle.loadString,
   );
   final importLock = ImportLock();
   final background = AndroidGenerationBackground(
@@ -149,6 +165,7 @@ Future<void> main() async {
         Provider<CourseRepository>.value(value: courses),
         Provider<CardRepository>.value(value: cards),
         Provider<ChatRepository>.value(value: chats),
+        Provider<ChatEngine>.value(value: chatEngine),
         Provider<AiRepository>.value(value: ai),
         Provider<GenerationRepository>.value(value: generations),
         Provider<SettingsRepository>.value(value: SettingsRepository(database)),

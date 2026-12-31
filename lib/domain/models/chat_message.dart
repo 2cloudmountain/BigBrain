@@ -16,7 +16,7 @@ enum AnswerState {
   /// The user stopped it.
   stopped,
 
-  /// The app was closed during the answer.
+  /// The connection was cut, or the app was closed, during the answer.
   interrupted,
 
   /// See ChatMessage.error.
@@ -79,7 +79,7 @@ class ChatMessage {
   /// What the AI read to answer, in order.
   final List<UsedDocument> documents;
 
-  /// One element per call to the AI.
+  /// One element per call to the AI, or more if several models worked on it.
   final List<AiUsage> usage;
 
   /// Summary, for the AI, of the conversation up to this message included. null
