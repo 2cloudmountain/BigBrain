@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
@@ -168,6 +169,29 @@ void main() {
     final course = await repository.getCourse(id);
     expect((course.subjectId, course.content), (analysis, 'x'));
     expect((await db.select(db.generations).getSingle()).subjectId, analysis);
+  });
+
+  test('setCourseKind changes only the kind, and the lists know it', () async {
+    final id = await repository.addCourse(
+      subjectId: algebra,
+      title: 'Examen',
+      content: '# Examen',
+    );
+    final before = await repository.getCourse(id);
+    expect(before.kind, DocumentKind.course);
+    final seen = expectLater(
+      repository.watchCoursesOfSubject(algebra).map((list) => list.single.kind),
+      emitsInOrder([DocumentKind.course, DocumentKind.exam]),
+    );
+    await pumpEventQueue();
+    await repository.setCourseKind(id, DocumentKind.exam);
+    await seen;
+    final after = await repository.getCourse(id);
+    expect(after.kind, DocumentKind.exam);
+    expect(
+      (after.title, after.content, after.createdAt),
+      (before.title, before.content, before.createdAt),
+    );
   });
 
   test('findCoursesByTitle: only this folder, without capitals', () async {

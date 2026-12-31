@@ -49,12 +49,13 @@ class Generation {
   /// In UTC.
   final DateTime createdAt;
 
-  /// What the [files] are.
+  /// What the [files] are or, if [isCardsOnly], the course that receives the
+  /// cards.
   final DocumentKind kind;
 
   /// True if it writes the correction of an exam or of exercises. It is then
   /// saved like any other course.
-  bool get isCorrection => kind.isCorrection;
+  bool get isCorrection => kind.isCorrection && !isCardsOnly;
 
   /// The answers of the AI, null until received.
   final String? draft;

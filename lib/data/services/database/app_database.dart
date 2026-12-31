@@ -3,15 +3,18 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../../domain/models/ai_call.dart';
 import '../../../domain/models/ai_exception.dart';
+import '../../../domain/models/ai_provider.dart';
+import '../../../domain/models/ai_usage.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
+import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/document_kind.dart';
 import 'tables.dart';
 
 // "part" glues the generated file to this one: they form a single library,
 // so the generated class _$AppDatabase can be used below.
-// The generated file needs the enums, and AiCall, hence the imports above.
+// The generated file needs the enums, AiCall and AiUsage: hence the imports.
 part 'app_database.g.dart';
 
 /// The local SQLite database of the app.
@@ -24,6 +27,10 @@ part 'app_database.g.dart';
     Generations,
     AiExpenses,
     Settings,
+    Conversations,
+    Messages,
+    MessageDocuments,
+    ChatHistory,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -36,7 +43,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -111,6 +118,32 @@ class AppDatabase extends _$AppDatabase {
         // generations already there were all made from courses: the default.
         if (from >= 2 && from < 8) {
           await m.addColumn(generations, generations.kind);
+        }
+        if (from < 9) {
+          await m.addColumn(courses, courses.kind);
+          // The corrections already written. Not from the generations that only
+          // made the cards of a course: they never said what it was.
+          await customStatement('''
+          UPDATE courses SET kind = (
+            SELECT g.kind FROM generations g
+            WHERE g.course_id = courses.id AND g.cards_for_course_id IS NULL
+          )
+          WHERE id IN (
+            SELECT course_id FROM generations
+            WHERE cards_for_course_id IS NULL
+          )
+        ''');
+          // Before version 4, createTable above already made these columns.
+          if (from >= 4) {
+            await m.addColumn(aiExpenses, aiExpenses.cacheWriteTokens);
+            await m.addColumn(aiExpenses, aiExpenses.cacheReadTokens);
+          }
+          await m.createTable(conversations);
+          await m.createTable(messages);
+          await m.createTable(messageDocuments);
+          await m.createTable(chatHistory);
+          await m.createIndex(chatHistoryConversationId);
+          await m.createIndex(chatHistoryMessageId);
         }
         // Drift also writes the version, but after the transaction: stopped just
         // between the two, the app would try to create the same table again.

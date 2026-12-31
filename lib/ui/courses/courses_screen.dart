@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/course_summary.dart';
+import '../../domain/models/document_kind.dart';
 import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
 import '../core/design/action_block.dart';
@@ -18,16 +19,26 @@ import '../core/design/folder_row.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
+import '../core/document_kind_name.dart';
 import '../core/snack_bars.dart';
 import '../generation/create_cards.dart';
 import '../note_export/course_export.dart';
 import '../subjects/subject_name_dialog.dart';
 import '../subjects/subject_options_menu.dart';
 import '../subjects/subject_picker_screen.dart';
+import 'course_kind_dialog.dart';
 import 'courses_view_model.dart';
 
 /// Choices of the menu of a course.
-enum _CourseAction { review, createCards, export, rename, move, delete }
+enum _CourseAction {
+  review,
+  createCards,
+  export,
+  rename,
+  move,
+  changeKind,
+  delete,
+}
 
 /// One folder: the folders inside it, then its courses. The path at the top
 /// leads to the folders that contain it, and "back" to its parent.
@@ -280,6 +291,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
   Widget _buildCourseRow(CourseSummary course) {
     return ReadingRow(
       title: course.title,
+      // Most documents are courses: only the others say what they are.
+      subtitle: course.kind.isCorrection ? documentKindName(course.kind) : null,
       trailing: _buildOptionsMenu(course),
       backgroundColor: AppColors.of(context).paper,
       showBottomHairline: true,
@@ -305,6 +318,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
             _renameCourse(course);
           case _CourseAction.move:
             _moveCourse(course);
+          case _CourseAction.changeKind:
+            _changeKind(course);
           case _CourseAction.delete:
             _deleteCourse(course);
         }
@@ -328,6 +343,10 @@ class _CoursesScreenState extends State<CoursesScreen> {
           child: Text('Renommer'),
         ),
         const PopupMenuItem(value: _CourseAction.move, child: Text('Déplacer')),
+        const PopupMenuItem(
+          value: _CourseAction.changeKind,
+          child: Text('Changer le type'),
+        ),
         const PopupMenuItem(
           value: _CourseAction.delete,
           child: Text('Supprimer'),
@@ -361,6 +380,17 @@ class _CoursesScreenState extends State<CoursesScreen> {
       onConfirm: (id) => _viewModel.moveCourse(course, id!),
     ),
   );
+
+  Future<void> _changeKind(CourseSummary course) async {
+    final kind = await showDialog<DocumentKind>(
+      context: context,
+      builder: (context) => CourseKindDialog(course),
+    );
+    if (kind == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await _viewModel.changeKind(course, kind);
+    if (error != null) showMessage(messenger, error);
+  }
 
   /// Asks for confirmation, then deletes.
   Future<void> _deleteCourse(CourseSummary course) async {

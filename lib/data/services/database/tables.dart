@@ -4,10 +4,13 @@ import 'package:drift/drift.dart';
 
 import '../../../domain/models/ai_call.dart';
 import '../../../domain/models/ai_exception.dart';
+import '../../../domain/models/ai_provider.dart';
 import '../../../domain/models/ai_request.dart';
+import '../../../domain/models/ai_usage.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
+import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/document_kind.dart';
 
 // Each class below describes one SQL table. Drift reads these classes and
@@ -58,6 +61,12 @@ class Courses extends Table {
 
   /// Full course in Markdown with Obsidian callouts and LaTeX.
   TextColumn get content => text()();
+
+  /// What the document is: a course, or the correction of an exam or of
+  /// exercises. The user can change it.
+  TextColumn get kind => textEnum<DocumentKind>().withDefault(
+    Constant(DocumentKind.course.name),
+  )();
 
   /// Creation date, always given in UTC.
   DateTimeColumn get createdAt => dateTime()();
@@ -230,8 +239,159 @@ class AiExpenses extends Table {
 
   /// The price is not saved: it is computed from the model and the tokens.
   TextColumn get model => text()();
+
+  /// Without the tokens of the cache, counted below: their prices differ.
   IntColumn get inputTokens => integer()();
   IntColumn get outputTokens => integer()();
+  IntColumn get cacheWriteTokens => integer().withDefault(const Constant(0))();
+  IntColumn get cacheReadTokens => integer().withDefault(const Constant(0))();
+}
+
+// --- The chat. The ids are UUIDs made on the device, not numbers: two devices
+// can then create conversations without ever giving them the same id. ---
+
+/// One conversation with the AI.
+@DataClassName('ConversationRow')
+class Conversations extends Table {
+  TextColumn get id => text()();
+
+  /// null until the AI, or the user, gives one.
+  TextColumn get title => text().nullable()();
+
+  DateTimeColumn get createdAt => dateTime()();
+
+  /// Date (UTC) of the last question: the order of the list.
+  DateTimeColumn get lastMessageAt => dateTime()();
+
+  /// The card the conversation started from, with its course. The texts are
+  /// copied: they stay when the card or the course is deleted, and only the
+  /// link is lost. [cardFront] is null if there is no card.
+  IntColumn get cardId => integer().nullable().references(
+    Cards,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+  TextColumn get cardContext => text().nullable()();
+  TextColumn get cardFront => text().nullable()();
+  TextColumn get cardBack => text().nullable()();
+  IntColumn get courseId => integer().nullable().references(
+    Courses,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+  TextColumn get courseTitle => text().nullable()();
+
+  /// What the AI used outside the answers: to write the title and the
+  /// summaries.
+  TextColumn get usage => text()
+      .map(const AiUsageListConverter())
+      .withDefault(const Constant('[]'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// One message of a conversation, in a format that names no AI provider.
+@DataClassName('MessageRow')
+class Messages extends Table {
+  TextColumn get id => text()();
+  TextColumn get conversationId =>
+      text().references(Conversations, #id, onDelete: KeyAction.cascade)();
+
+  /// Order in the conversation, from 0. Not the date: the clock of the phone
+  /// can go back.
+  IntColumn get position => integer()();
+  TextColumn get role => textEnum<ChatRole>()();
+
+  /// Markdown + LaTeX. For an answer that did not end: what was received.
+  TextColumn get content => text()();
+
+  /// Paths inside the folder of the photos of the chat.
+  TextColumn get photos => text()
+      .map(const StringListConverter())
+      .withDefault(const Constant('[]'))();
+
+  /// How many photos were sent. More than [photos] after a backup is restored:
+  /// it does not contain them, but the message must still say it had some.
+  IntColumn get photoCount => integer().withDefault(const Constant(0))();
+
+  DateTimeColumn get createdAt => dateTime()();
+
+  /// Always complete for a question.
+  TextColumn get state => textEnum<AnswerState>()();
+
+  /// Why the answer failed; null unless [state] is failed.
+  TextColumn get errorKind => textEnum<AiErrorKind>().nullable()();
+  TextColumn get errorDetail => text().nullable()();
+
+  /// One element per call to the AI: an answer can need several, and they are
+  /// not always answered by the same model.
+  TextColumn get usage => text()
+      .map(const AiUsageListConverter())
+      .withDefault(const Constant('[]'))();
+
+  /// Summary, for the AI, of the conversation from its start to this message
+  /// included. The last one of the conversation is the useful one.
+  TextColumn get summary => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {conversationId, position},
+  ];
+}
+
+/// One document that the app gave to the AI for an answer.
+@DataClassName('MessageDocumentRow')
+class MessageDocuments extends Table {
+  TextColumn get messageId =>
+      text().references(Messages, #id, onDelete: KeyAction.cascade)();
+
+  /// Order under the answer, from 0.
+  IntColumn get position => integer()();
+
+  /// null once the document is deleted.
+  IntColumn get courseId => integer().nullable().references(
+    Courses,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
+
+  /// Its title when it was used.
+  TextColumn get title => text()();
+
+  @override
+  Set<Column> get primaryKey => {messageId, position};
+}
+
+/// What was exchanged with the provider, exactly as it wants it back. Never
+/// needed to show a conversation, so it is apart from the messages. Rows are
+/// only added, or all deleted to start a new history.
+@DataClassName('ChatHistoryRow')
+@TableIndex(name: 'chat_history_conversation_id', columns: {#conversationId})
+@TableIndex(name: 'chat_history_message_id', columns: {#messageId})
+class ChatHistory extends Table {
+  /// Also the order.
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get conversationId =>
+      text().references(Conversations, #id, onDelete: KeyAction.cascade)();
+
+  /// The question or the answer it belongs to: asking for an answer again
+  /// deletes the history of the first attempt. null for what comes from no
+  /// message, such as a summary.
+  TextColumn get messageId => text().nullable().references(
+    Messages,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  TextColumn get provider => textEnum<AiProvider>()();
+  TextColumn get model => text()();
+
+  /// Only the service of [provider] can read it.
+  TextColumn get content => text()();
 }
 
 /// The settings of the app: a single row, with one column per setting. The API
@@ -287,6 +447,37 @@ class AiCallListConverter extends TypeConverter<List<AiCall>, String> {
         'inputTokens': call.inputTokens,
         'outputTokens': call.outputTokens,
         'durationMs': call.duration.inMilliseconds,
+      },
+  ]);
+}
+
+/// Saves what several calls to the AI used in one column, as JSON.
+///
+/// The keys below are in the databases already on phones: do not rename them.
+class AiUsageListConverter extends TypeConverter<List<AiUsage>, String> {
+  const AiUsageListConverter();
+
+  @override
+  List<AiUsage> fromSql(String fromDb) => [
+    for (final usage in (jsonDecode(fromDb) as List).cast<Map>())
+      AiUsage(
+        model: usage['model'] as String,
+        inputTokens: usage['inputTokens'] as int,
+        outputTokens: usage['outputTokens'] as int,
+        cacheWriteTokens: usage['cacheWriteTokens'] as int,
+        cacheReadTokens: usage['cacheReadTokens'] as int,
+      ),
+  ];
+
+  @override
+  String toSql(List<AiUsage> value) => jsonEncode([
+    for (final usage in value)
+      {
+        'model': usage.model,
+        'inputTokens': usage.inputTokens,
+        'outputTokens': usage.outputTokens,
+        'cacheWriteTokens': usage.cacheWriteTokens,
+        'cacheReadTokens': usage.cacheReadTokens,
       },
   ]);
 }

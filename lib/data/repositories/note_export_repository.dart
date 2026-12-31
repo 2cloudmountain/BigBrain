@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/course_summary.dart';
+import '../../domain/models/document_kind.dart';
 import '../../domain/notes/note_export.dart';
 import '../../domain/notes/obsidian_exporter.dart';
 import '../services/database/app_database.dart';
@@ -165,6 +166,7 @@ class NoteExportRepository {
             title: texts[note.courseId]!.title,
             content: texts[note.courseId]!.content,
             courseKey: note.courseKey,
+            kind: texts[note.courseId]!.kind,
           ),
       ]);
       for (final (index, note) in found.indexed) {
@@ -178,14 +180,14 @@ class NoteExportRepository {
     return done;
   }
 
-  Future<Map<int, ({String title, String content})>> _readTexts(
-    List<int> ids,
-  ) async {
+  Future<Map<int, ({String title, String content, DocumentKind kind})>>
+  _readTexts(List<int> ids) async {
     final rows = await (_db.select(
       _db.courses,
     )..where((c) => c.id.isIn(ids))).get();
     return {
-      for (final row in rows) row.id: (title: row.title, content: row.content),
+      for (final row in rows)
+        row.id: (title: row.title, content: row.content, kind: row.kind),
     };
   }
 
@@ -216,14 +218,24 @@ class NoteExportRepository {
     return (
       fileName: note.fileName,
       bytes: (await _convertAll([
-        (title: row.title, content: row.content, courseKey: note.courseKey),
+        (
+          title: row.title,
+          content: row.content,
+          courseKey: note.courseKey,
+          kind: row.kind,
+        ),
       ])).single,
     );
   }
 }
 
 /// A course to convert.
-typedef CourseText = ({String title, String content, String? courseKey});
+typedef CourseText = ({
+  String title,
+  String content,
+  String? courseKey,
+  DocumentKind kind,
+});
 
 Future<List<Uint8List>> _convertInBackground(List<CourseText> courses) =>
     // An isolate is a thread with its own memory: the screens stay smooth.
@@ -231,8 +243,13 @@ Future<List<Uint8List>> _convertInBackground(List<CourseText> courses) =>
 
 /// The .md file of each course, in UTF-8.
 List<Uint8List> convertCourses(List<CourseText> courses) => [
-  for (final (:title, :content, :courseKey) in courses)
+  for (final (:title, :content, :courseKey, :kind) in courses)
     utf8.encode(
-      exportObsidianNote(title: title, content: content, courseKey: courseKey),
+      exportObsidianNote(
+        title: title,
+        content: content,
+        courseKey: courseKey,
+        kind: kind,
+      ),
     ),
 ];

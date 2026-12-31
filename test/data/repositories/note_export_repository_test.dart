@@ -11,6 +11,7 @@ import 'package:big_brain/domain/notes/note_export.dart';
 import 'package:big_brain/domain/notes/note_import.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/test_files.dart';
@@ -123,6 +124,23 @@ void main() {
       },
     );
   }
+
+  test(
+    'an exam says so in its note, exported with its folder or alone',
+    () async {
+      final folder = await addFolder('Analyse');
+      final id = await addCourse(folder, 'Examen');
+      await db
+          .update(db.courses)
+          .write(const CoursesCompanion(kind: Value(DocumentKind.exam)));
+      const note =
+          '---\nbigbrain-kind: exam\n---\n\n# Examen\n\nTexte de Examen\n';
+      await export();
+      expect(exported().notes, {'Analyse/Examen.md': note});
+      await repository.saveCourse(id);
+      expect(writer.saved, {'Examen.md': note});
+    },
+  );
 
   group('plan', () {
     List<String> notesOf(ExportPlan plan) => [

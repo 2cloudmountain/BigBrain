@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../domain/generation/ai_answers.dart';
 import '../../domain/models/course.dart';
 import '../../domain/models/course_summary.dart';
+import '../../domain/models/document_kind.dart';
 import '../../domain/text/french_order.dart';
 import '../../domain/text/name_key.dart';
 import '../services/database/app_database.dart';
@@ -59,14 +60,16 @@ class CourseRepository {
 
   Selectable<CourseSummary> _summaries({Expression<bool>? where}) {
     final courses = _db.courses;
-    final query = _db.selectOnly(courses)
-      ..addColumns([courses.id, courses.subjectId, courses.title]);
+    final query = _db.selectOnly(
+      courses,
+    )..addColumns([courses.id, courses.subjectId, courses.title, courses.kind]);
     if (where != null) query.where(where);
     return query.map(
       (row) => CourseSummary(
         id: row.read(courses.id)!,
         subjectId: row.read(courses.subjectId)!,
         title: row.read(courses.title)!,
+        kind: row.readWithConverter(courses.kind)!,
       ),
     );
   }
@@ -107,6 +110,7 @@ class CourseRepository {
     required int subjectId,
     required String title,
     required String content,
+    DocumentKind kind = DocumentKind.course,
   }) {
     return _db
         .into(_db.courses)
@@ -115,6 +119,7 @@ class CourseRepository {
             subjectId: subjectId,
             title: title,
             content: content,
+            kind: Value(kind),
             createdAt: DateTime.now().toUtc(),
           ),
         );
@@ -130,6 +135,21 @@ class CourseRepository {
       ),
     );
   });
+
+  /// Changes what a course is said to be. Its text and its cards stay.
+  ///
+  /// If its cards are being made, or wait after an error, the next attempt
+  /// follows: it asks for the cards that suit the new kind.
+  Future<void> setCourseKind(int id, DocumentKind kind) => _db.transaction(
+    () async {
+      await (_db.update(_db.courses)..where((c) => c.id.equals(id))).write(
+        CoursesCompanion(kind: Value(kind)),
+      );
+      await (_db.update(_db.generations)
+            ..where((g) => g.cardsForCourseId.equals(id) & g.courseId.isNull()))
+          .write(GenerationsCompanion(kind: Value(kind)));
+    },
+  );
 
   /// Moves a course, with its cards, to another subject.
   ///
@@ -156,6 +176,7 @@ class CourseRepository {
       title: row.title,
       content: row.content,
       createdAt: row.createdAt,
+      kind: row.kind,
     );
   }
 }

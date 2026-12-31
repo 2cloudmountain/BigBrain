@@ -143,6 +143,9 @@ class _ConfirmImportDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final date = backup.exportedAt.toLocal();
     String twoDigits(int number) => number.toString().padLeft(2, '0');
+    final conversations = backup.conversations.isEmpty
+        ? ''
+        : ', ${_count(backup.conversations.length, 'conversation', 'conversations')}';
     return AlertDialog(
       scrollable: true,
       title: const Text('Remplacer toutes les données ?'),
@@ -152,7 +155,8 @@ class _ConfirmImportDialog extends StatelessWidget {
         '${_count(backup.subjects.length, 'dossier', 'dossiers')}, '
         '${backup.courses.length} cours, '
         '${_count(backup.cards.length, 'fiche', 'fiches')}, '
-        '${_count(backup.reviews.length, 'révision', 'révisions')}.\n\n'
+        '${_count(backup.reviews.length, 'révision', 'révisions')}'
+        '$conversations.\n\n'
         'Tout ce qui est dans l’app sera effacé et remplacé. Pour le garder, '
         'annulez et exportez d’abord une sauvegarde.',
       ),

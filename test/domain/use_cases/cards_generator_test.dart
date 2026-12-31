@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:big_brain/domain/generation/ai_answers.dart';
+import 'package:big_brain/domain/generation/ai_prompts.dart';
 import 'package:big_brain/domain/models/ai_call.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/card_type.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
 import 'package:big_brain/data/services/ai/claude_api_service.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -79,6 +82,77 @@ void main() {
     // Finished: there are cards now, so there is nothing to do any more.
     expect(await app.generator.startCards(course), isNull);
     expect(requests, hasLength(1));
+  });
+
+  group('a document that is not a course:', () {
+    for (final kind in [DocumentKind.exam, DocumentKind.exercises]) {
+      test('${kind.name}: the request for method cards', () async {
+        await app.courses.setCourseKind(course, kind);
+        final id = (await app.generator.startCards(course))!;
+        await app.generator.run(id);
+
+        final request = requests.single;
+        expect((request.kind, request.text), (kind, 'Texte de Suites'));
+        expect(
+          request.instructions,
+          await buildPrompt(AiTask.cards, kind, readAsset),
+        );
+        final cards = await app.db.select(app.db.cards).get();
+        expect([
+          for (final card in cards) card.type,
+        ], everyElement(CardType.method));
+        expect(cards, isNotEmpty);
+        // They are cards, not a correction being written.
+        expect(app.background.log, [
+          'progress {$id: cards}',
+          'progress {$id: save}',
+          'cards ready $id Suites',
+          'progress {}',
+        ]);
+      });
+    }
+
+    test('course again: the request is what it always was', () async {
+      await app.generator.run((await app.generator.startCards(course))!);
+      expect(requests.single.kind, DocumentKind.course);
+      expect(
+        requests.single.instructions,
+        await readAsset('assets/prompts/cards.md'),
+      );
+    });
+
+    test('changed after an error: the next attempt follows', () async {
+      duringCall = () => throw const AiException(AiErrorKind.network);
+      final id = (await app.generator.startCards(course))!;
+      await app.generator.run(id);
+      expect(requests.last.kind, DocumentKind.course);
+
+      duringCall = () {};
+      await app.courses.setCourseKind(course, DocumentKind.exam);
+      await app.generator.retry(id);
+      expect(requests.last.kind, DocumentKind.exam);
+      expect(await cardCount(), greaterThan(0));
+    });
+
+    test('no card to make, and changed during the call: finished all the '
+        'same', () async {
+      final empty = TestApp(
+        ask: (request) async {
+          await duringCall();
+          return const AiResponse(text: '{"cards": []}', model: 'test');
+        },
+      );
+      addTearDown(empty.db.close);
+      final folder = await empty.subjects.addSubject('Analyse');
+      final exam = await empty.addCourse(folder, 'Examen');
+      await empty.courses.setCourseKind(exam, DocumentKind.exam);
+      duringCall = () => empty.courses.setCourseKind(exam, DocumentKind.course);
+      final id = (await empty.generator.startCards(exam))!;
+      await empty.generator.run(id);
+      final generation = (await empty.generations.getGeneration(id))!;
+      expect((generation.error, generation.courseId), (null, exam));
+      expect(await empty.db.select(empty.db.cards).get(), isEmpty);
+    });
   });
 
   test('a double tap pays once', () async {

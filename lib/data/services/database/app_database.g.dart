@@ -313,6 +313,16 @@ class $CoursesTable extends Courses with TableInfo<$CoursesTable, CourseRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<DocumentKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(DocumentKind.course.name),
+      ).withConverter<DocumentKind>($CoursesTable.$converterkind);
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -330,6 +340,7 @@ class $CoursesTable extends Courses with TableInfo<$CoursesTable, CourseRow> {
     subjectId,
     title,
     content,
+    kind,
     createdAt,
   ];
   @override
@@ -404,6 +415,12 @@ class $CoursesTable extends Courses with TableInfo<$CoursesTable, CourseRow> {
         DriftSqlType.string,
         data['${effectivePrefix}content'],
       )!,
+      kind: $CoursesTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -415,6 +432,9 @@ class $CoursesTable extends Courses with TableInfo<$CoursesTable, CourseRow> {
   $CoursesTable createAlias(String alias) {
     return $CoursesTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<DocumentKind, String, String> $converterkind =
+      const EnumNameConverter<DocumentKind>(DocumentKind.values);
 }
 
 class CourseRow extends DataClass implements Insertable<CourseRow> {
@@ -429,6 +449,10 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
   /// Full course in Markdown with Obsidian callouts and LaTeX.
   final String content;
 
+  /// What the document is: a course, or the correction of an exam or of
+  /// exercises. The user can change it.
+  final DocumentKind kind;
+
   /// Creation date, always given in UTC.
   final DateTime createdAt;
   const CourseRow({
@@ -436,6 +460,7 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
     required this.subjectId,
     required this.title,
     required this.content,
+    required this.kind,
     required this.createdAt,
   });
   @override
@@ -445,6 +470,9 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
     map['subject_id'] = Variable<int>(subjectId);
     map['title'] = Variable<String>(title);
     map['content'] = Variable<String>(content);
+    {
+      map['kind'] = Variable<String>($CoursesTable.$converterkind.toSql(kind));
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -455,6 +483,7 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
       subjectId: Value(subjectId),
       title: Value(title),
       content: Value(content),
+      kind: Value(kind),
       createdAt: Value(createdAt),
     );
   }
@@ -469,6 +498,9 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
       subjectId: serializer.fromJson<int>(json['subjectId']),
       title: serializer.fromJson<String>(json['title']),
       content: serializer.fromJson<String>(json['content']),
+      kind: $CoursesTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -480,6 +512,9 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
       'subjectId': serializer.toJson<int>(subjectId),
       'title': serializer.toJson<String>(title),
       'content': serializer.toJson<String>(content),
+      'kind': serializer.toJson<String>(
+        $CoursesTable.$converterkind.toJson(kind),
+      ),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -489,12 +524,14 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
     int? subjectId,
     String? title,
     String? content,
+    DocumentKind? kind,
     DateTime? createdAt,
   }) => CourseRow(
     id: id ?? this.id,
     subjectId: subjectId ?? this.subjectId,
     title: title ?? this.title,
     content: content ?? this.content,
+    kind: kind ?? this.kind,
     createdAt: createdAt ?? this.createdAt,
   );
   CourseRow copyWithCompanion(CoursesCompanion data) {
@@ -503,6 +540,7 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
       subjectId: data.subjectId.present ? data.subjectId.value : this.subjectId,
       title: data.title.present ? data.title.value : this.title,
       content: data.content.present ? data.content.value : this.content,
+      kind: data.kind.present ? data.kind.value : this.kind,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -514,13 +552,15 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
           ..write('subjectId: $subjectId, ')
           ..write('title: $title, ')
           ..write('content: $content, ')
+          ..write('kind: $kind, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, subjectId, title, content, createdAt);
+  int get hashCode =>
+      Object.hash(id, subjectId, title, content, kind, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -529,6 +569,7 @@ class CourseRow extends DataClass implements Insertable<CourseRow> {
           other.subjectId == this.subjectId &&
           other.title == this.title &&
           other.content == this.content &&
+          other.kind == this.kind &&
           other.createdAt == this.createdAt);
 }
 
@@ -537,12 +578,14 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
   final Value<int> subjectId;
   final Value<String> title;
   final Value<String> content;
+  final Value<DocumentKind> kind;
   final Value<DateTime> createdAt;
   const CoursesCompanion({
     this.id = const Value.absent(),
     this.subjectId = const Value.absent(),
     this.title = const Value.absent(),
     this.content = const Value.absent(),
+    this.kind = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   CoursesCompanion.insert({
@@ -550,6 +593,7 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
     required int subjectId,
     required String title,
     required String content,
+    this.kind = const Value.absent(),
     required DateTime createdAt,
   }) : subjectId = Value(subjectId),
        title = Value(title),
@@ -560,6 +604,7 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
     Expression<int>? subjectId,
     Expression<String>? title,
     Expression<String>? content,
+    Expression<String>? kind,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -567,6 +612,7 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
       if (subjectId != null) 'subject_id': subjectId,
       if (title != null) 'title': title,
       if (content != null) 'content': content,
+      if (kind != null) 'kind': kind,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -576,6 +622,7 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
     Value<int>? subjectId,
     Value<String>? title,
     Value<String>? content,
+    Value<DocumentKind>? kind,
     Value<DateTime>? createdAt,
   }) {
     return CoursesCompanion(
@@ -583,6 +630,7 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
       subjectId: subjectId ?? this.subjectId,
       title: title ?? this.title,
       content: content ?? this.content,
+      kind: kind ?? this.kind,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -602,6 +650,11 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
     if (content.present) {
       map['content'] = Variable<String>(content.value);
     }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $CoursesTable.$converterkind.toSql(kind.value),
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -615,6 +668,7 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
           ..write('subjectId: $subjectId, ')
           ..write('title: $title, ')
           ..write('content: $content, ')
+          ..write('kind: $kind, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -3105,6 +3159,30 @@ class $AiExpensesTable extends AiExpenses
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _cacheWriteTokensMeta = const VerificationMeta(
+    'cacheWriteTokens',
+  );
+  @override
+  late final GeneratedColumn<int> cacheWriteTokens = GeneratedColumn<int>(
+    'cache_write_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _cacheReadTokensMeta = const VerificationMeta(
+    'cacheReadTokens',
+  );
+  @override
+  late final GeneratedColumn<int> cacheReadTokens = GeneratedColumn<int>(
+    'cache_read_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3112,6 +3190,8 @@ class $AiExpensesTable extends AiExpenses
     model,
     inputTokens,
     outputTokens,
+    cacheWriteTokens,
+    cacheReadTokens,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3166,6 +3246,24 @@ class $AiExpensesTable extends AiExpenses
     } else if (isInserting) {
       context.missing(_outputTokensMeta);
     }
+    if (data.containsKey('cache_write_tokens')) {
+      context.handle(
+        _cacheWriteTokensMeta,
+        cacheWriteTokens.isAcceptableOrUnknown(
+          data['cache_write_tokens']!,
+          _cacheWriteTokensMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cache_read_tokens')) {
+      context.handle(
+        _cacheReadTokensMeta,
+        cacheReadTokens.isAcceptableOrUnknown(
+          data['cache_read_tokens']!,
+          _cacheReadTokensMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3195,6 +3293,14 @@ class $AiExpensesTable extends AiExpenses
         DriftSqlType.int,
         data['${effectivePrefix}output_tokens'],
       )!,
+      cacheWriteTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cache_write_tokens'],
+      )!,
+      cacheReadTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cache_read_tokens'],
+      )!,
     );
   }
 
@@ -3212,14 +3318,20 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
 
   /// The price is not saved: it is computed from the model and the tokens.
   final String model;
+
+  /// Without the tokens of the cache, counted below: their prices differ.
   final int inputTokens;
   final int outputTokens;
+  final int cacheWriteTokens;
+  final int cacheReadTokens;
   const AiExpenseRow({
     required this.id,
     required this.spentAt,
     required this.model,
     required this.inputTokens,
     required this.outputTokens,
+    required this.cacheWriteTokens,
+    required this.cacheReadTokens,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3229,6 +3341,8 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
     map['model'] = Variable<String>(model);
     map['input_tokens'] = Variable<int>(inputTokens);
     map['output_tokens'] = Variable<int>(outputTokens);
+    map['cache_write_tokens'] = Variable<int>(cacheWriteTokens);
+    map['cache_read_tokens'] = Variable<int>(cacheReadTokens);
     return map;
   }
 
@@ -3239,6 +3353,8 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
       model: Value(model),
       inputTokens: Value(inputTokens),
       outputTokens: Value(outputTokens),
+      cacheWriteTokens: Value(cacheWriteTokens),
+      cacheReadTokens: Value(cacheReadTokens),
     );
   }
 
@@ -3253,6 +3369,8 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
       model: serializer.fromJson<String>(json['model']),
       inputTokens: serializer.fromJson<int>(json['inputTokens']),
       outputTokens: serializer.fromJson<int>(json['outputTokens']),
+      cacheWriteTokens: serializer.fromJson<int>(json['cacheWriteTokens']),
+      cacheReadTokens: serializer.fromJson<int>(json['cacheReadTokens']),
     );
   }
   @override
@@ -3264,6 +3382,8 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
       'model': serializer.toJson<String>(model),
       'inputTokens': serializer.toJson<int>(inputTokens),
       'outputTokens': serializer.toJson<int>(outputTokens),
+      'cacheWriteTokens': serializer.toJson<int>(cacheWriteTokens),
+      'cacheReadTokens': serializer.toJson<int>(cacheReadTokens),
     };
   }
 
@@ -3273,12 +3393,16 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
     String? model,
     int? inputTokens,
     int? outputTokens,
+    int? cacheWriteTokens,
+    int? cacheReadTokens,
   }) => AiExpenseRow(
     id: id ?? this.id,
     spentAt: spentAt ?? this.spentAt,
     model: model ?? this.model,
     inputTokens: inputTokens ?? this.inputTokens,
     outputTokens: outputTokens ?? this.outputTokens,
+    cacheWriteTokens: cacheWriteTokens ?? this.cacheWriteTokens,
+    cacheReadTokens: cacheReadTokens ?? this.cacheReadTokens,
   );
   AiExpenseRow copyWithCompanion(AiExpensesCompanion data) {
     return AiExpenseRow(
@@ -3291,6 +3415,12 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
       outputTokens: data.outputTokens.present
           ? data.outputTokens.value
           : this.outputTokens,
+      cacheWriteTokens: data.cacheWriteTokens.present
+          ? data.cacheWriteTokens.value
+          : this.cacheWriteTokens,
+      cacheReadTokens: data.cacheReadTokens.present
+          ? data.cacheReadTokens.value
+          : this.cacheReadTokens,
     );
   }
 
@@ -3301,14 +3431,23 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
           ..write('spentAt: $spentAt, ')
           ..write('model: $model, ')
           ..write('inputTokens: $inputTokens, ')
-          ..write('outputTokens: $outputTokens')
+          ..write('outputTokens: $outputTokens, ')
+          ..write('cacheWriteTokens: $cacheWriteTokens, ')
+          ..write('cacheReadTokens: $cacheReadTokens')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, spentAt, model, inputTokens, outputTokens);
+  int get hashCode => Object.hash(
+    id,
+    spentAt,
+    model,
+    inputTokens,
+    outputTokens,
+    cacheWriteTokens,
+    cacheReadTokens,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3317,7 +3456,9 @@ class AiExpenseRow extends DataClass implements Insertable<AiExpenseRow> {
           other.spentAt == this.spentAt &&
           other.model == this.model &&
           other.inputTokens == this.inputTokens &&
-          other.outputTokens == this.outputTokens);
+          other.outputTokens == this.outputTokens &&
+          other.cacheWriteTokens == this.cacheWriteTokens &&
+          other.cacheReadTokens == this.cacheReadTokens);
 }
 
 class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
@@ -3326,12 +3467,16 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
   final Value<String> model;
   final Value<int> inputTokens;
   final Value<int> outputTokens;
+  final Value<int> cacheWriteTokens;
+  final Value<int> cacheReadTokens;
   const AiExpensesCompanion({
     this.id = const Value.absent(),
     this.spentAt = const Value.absent(),
     this.model = const Value.absent(),
     this.inputTokens = const Value.absent(),
     this.outputTokens = const Value.absent(),
+    this.cacheWriteTokens = const Value.absent(),
+    this.cacheReadTokens = const Value.absent(),
   });
   AiExpensesCompanion.insert({
     this.id = const Value.absent(),
@@ -3339,6 +3484,8 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
     required String model,
     required int inputTokens,
     required int outputTokens,
+    this.cacheWriteTokens = const Value.absent(),
+    this.cacheReadTokens = const Value.absent(),
   }) : spentAt = Value(spentAt),
        model = Value(model),
        inputTokens = Value(inputTokens),
@@ -3349,6 +3496,8 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
     Expression<String>? model,
     Expression<int>? inputTokens,
     Expression<int>? outputTokens,
+    Expression<int>? cacheWriteTokens,
+    Expression<int>? cacheReadTokens,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3356,6 +3505,8 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
       if (model != null) 'model': model,
       if (inputTokens != null) 'input_tokens': inputTokens,
       if (outputTokens != null) 'output_tokens': outputTokens,
+      if (cacheWriteTokens != null) 'cache_write_tokens': cacheWriteTokens,
+      if (cacheReadTokens != null) 'cache_read_tokens': cacheReadTokens,
     });
   }
 
@@ -3365,6 +3516,8 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
     Value<String>? model,
     Value<int>? inputTokens,
     Value<int>? outputTokens,
+    Value<int>? cacheWriteTokens,
+    Value<int>? cacheReadTokens,
   }) {
     return AiExpensesCompanion(
       id: id ?? this.id,
@@ -3372,6 +3525,8 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
       model: model ?? this.model,
       inputTokens: inputTokens ?? this.inputTokens,
       outputTokens: outputTokens ?? this.outputTokens,
+      cacheWriteTokens: cacheWriteTokens ?? this.cacheWriteTokens,
+      cacheReadTokens: cacheReadTokens ?? this.cacheReadTokens,
     );
   }
 
@@ -3393,6 +3548,12 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
     if (outputTokens.present) {
       map['output_tokens'] = Variable<int>(outputTokens.value);
     }
+    if (cacheWriteTokens.present) {
+      map['cache_write_tokens'] = Variable<int>(cacheWriteTokens.value);
+    }
+    if (cacheReadTokens.present) {
+      map['cache_read_tokens'] = Variable<int>(cacheReadTokens.value);
+    }
     return map;
   }
 
@@ -3403,7 +3564,9 @@ class AiExpensesCompanion extends UpdateCompanion<AiExpenseRow> {
           ..write('spentAt: $spentAt, ')
           ..write('model: $model, ')
           ..write('inputTokens: $inputTokens, ')
-          ..write('outputTokens: $outputTokens')
+          ..write('outputTokens: $outputTokens, ')
+          ..write('cacheWriteTokens: $cacheWriteTokens, ')
+          ..write('cacheReadTokens: $cacheReadTokens')
           ..write(')'))
         .toString();
   }
@@ -3611,6 +3774,2253 @@ class SettingsCompanion extends UpdateCompanion<SettingsRow> {
   }
 }
 
+class $ConversationsTable extends Conversations
+    with TableInfo<$ConversationsTable, ConversationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ConversationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastMessageAtMeta = const VerificationMeta(
+    'lastMessageAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastMessageAt =
+      GeneratedColumn<DateTime>(
+        'last_message_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<int> cardId = GeneratedColumn<int>(
+    'card_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES cards (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _cardContextMeta = const VerificationMeta(
+    'cardContext',
+  );
+  @override
+  late final GeneratedColumn<String> cardContext = GeneratedColumn<String>(
+    'card_context',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cardFrontMeta = const VerificationMeta(
+    'cardFront',
+  );
+  @override
+  late final GeneratedColumn<String> cardFront = GeneratedColumn<String>(
+    'card_front',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cardBackMeta = const VerificationMeta(
+    'cardBack',
+  );
+  @override
+  late final GeneratedColumn<String> cardBack = GeneratedColumn<String>(
+    'card_back',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _courseIdMeta = const VerificationMeta(
+    'courseId',
+  );
+  @override
+  late final GeneratedColumn<int> courseId = GeneratedColumn<int>(
+    'course_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES courses (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _courseTitleMeta = const VerificationMeta(
+    'courseTitle',
+  );
+  @override
+  late final GeneratedColumn<String> courseTitle = GeneratedColumn<String>(
+    'course_title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<AiUsage>, String> usage =
+      GeneratedColumn<String>(
+        'usage',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<AiUsage>>($ConversationsTable.$converterusage);
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    createdAt,
+    lastMessageAt,
+    cardId,
+    cardContext,
+    cardFront,
+    cardBack,
+    courseId,
+    courseTitle,
+    usage,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'conversations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ConversationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('last_message_at')) {
+      context.handle(
+        _lastMessageAtMeta,
+        lastMessageAt.isAcceptableOrUnknown(
+          data['last_message_at']!,
+          _lastMessageAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastMessageAtMeta);
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    }
+    if (data.containsKey('card_context')) {
+      context.handle(
+        _cardContextMeta,
+        cardContext.isAcceptableOrUnknown(
+          data['card_context']!,
+          _cardContextMeta,
+        ),
+      );
+    }
+    if (data.containsKey('card_front')) {
+      context.handle(
+        _cardFrontMeta,
+        cardFront.isAcceptableOrUnknown(data['card_front']!, _cardFrontMeta),
+      );
+    }
+    if (data.containsKey('card_back')) {
+      context.handle(
+        _cardBackMeta,
+        cardBack.isAcceptableOrUnknown(data['card_back']!, _cardBackMeta),
+      );
+    }
+    if (data.containsKey('course_id')) {
+      context.handle(
+        _courseIdMeta,
+        courseId.isAcceptableOrUnknown(data['course_id']!, _courseIdMeta),
+      );
+    }
+    if (data.containsKey('course_title')) {
+      context.handle(
+        _courseTitleMeta,
+        courseTitle.isAcceptableOrUnknown(
+          data['course_title']!,
+          _courseTitleMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ConversationRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ConversationRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      lastMessageAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_message_at'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}card_id'],
+      ),
+      cardContext: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_context'],
+      ),
+      cardFront: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_front'],
+      ),
+      cardBack: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}card_back'],
+      ),
+      courseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}course_id'],
+      ),
+      courseTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}course_title'],
+      ),
+      usage: $ConversationsTable.$converterusage.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}usage'],
+        )!,
+      ),
+    );
+  }
+
+  @override
+  $ConversationsTable createAlias(String alias) {
+    return $ConversationsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<List<AiUsage>, String> $converterusage =
+      const AiUsageListConverter();
+}
+
+class ConversationRow extends DataClass implements Insertable<ConversationRow> {
+  final String id;
+
+  /// null until the AI, or the user, gives one.
+  final String? title;
+  final DateTime createdAt;
+
+  /// Date (UTC) of the last question: the order of the list.
+  final DateTime lastMessageAt;
+
+  /// The card the conversation started from, with its course. The texts are
+  /// copied: they stay when the card or the course is deleted, and only the
+  /// link is lost. [cardFront] is null if there is no card.
+  final int? cardId;
+  final String? cardContext;
+  final String? cardFront;
+  final String? cardBack;
+  final int? courseId;
+  final String? courseTitle;
+
+  /// What the AI used outside the answers: to write the title and the
+  /// summaries.
+  final List<AiUsage> usage;
+  const ConversationRow({
+    required this.id,
+    this.title,
+    required this.createdAt,
+    required this.lastMessageAt,
+    this.cardId,
+    this.cardContext,
+    this.cardFront,
+    this.cardBack,
+    this.courseId,
+    this.courseTitle,
+    required this.usage,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || title != null) {
+      map['title'] = Variable<String>(title);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['last_message_at'] = Variable<DateTime>(lastMessageAt);
+    if (!nullToAbsent || cardId != null) {
+      map['card_id'] = Variable<int>(cardId);
+    }
+    if (!nullToAbsent || cardContext != null) {
+      map['card_context'] = Variable<String>(cardContext);
+    }
+    if (!nullToAbsent || cardFront != null) {
+      map['card_front'] = Variable<String>(cardFront);
+    }
+    if (!nullToAbsent || cardBack != null) {
+      map['card_back'] = Variable<String>(cardBack);
+    }
+    if (!nullToAbsent || courseId != null) {
+      map['course_id'] = Variable<int>(courseId);
+    }
+    if (!nullToAbsent || courseTitle != null) {
+      map['course_title'] = Variable<String>(courseTitle);
+    }
+    {
+      map['usage'] = Variable<String>(
+        $ConversationsTable.$converterusage.toSql(usage),
+      );
+    }
+    return map;
+  }
+
+  ConversationsCompanion toCompanion(bool nullToAbsent) {
+    return ConversationsCompanion(
+      id: Value(id),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
+      createdAt: Value(createdAt),
+      lastMessageAt: Value(lastMessageAt),
+      cardId: cardId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardId),
+      cardContext: cardContext == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardContext),
+      cardFront: cardFront == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardFront),
+      cardBack: cardBack == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardBack),
+      courseId: courseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(courseId),
+      courseTitle: courseTitle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(courseTitle),
+      usage: Value(usage),
+    );
+  }
+
+  factory ConversationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ConversationRow(
+      id: serializer.fromJson<String>(json['id']),
+      title: serializer.fromJson<String?>(json['title']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      lastMessageAt: serializer.fromJson<DateTime>(json['lastMessageAt']),
+      cardId: serializer.fromJson<int?>(json['cardId']),
+      cardContext: serializer.fromJson<String?>(json['cardContext']),
+      cardFront: serializer.fromJson<String?>(json['cardFront']),
+      cardBack: serializer.fromJson<String?>(json['cardBack']),
+      courseId: serializer.fromJson<int?>(json['courseId']),
+      courseTitle: serializer.fromJson<String?>(json['courseTitle']),
+      usage: serializer.fromJson<List<AiUsage>>(json['usage']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'title': serializer.toJson<String?>(title),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'lastMessageAt': serializer.toJson<DateTime>(lastMessageAt),
+      'cardId': serializer.toJson<int?>(cardId),
+      'cardContext': serializer.toJson<String?>(cardContext),
+      'cardFront': serializer.toJson<String?>(cardFront),
+      'cardBack': serializer.toJson<String?>(cardBack),
+      'courseId': serializer.toJson<int?>(courseId),
+      'courseTitle': serializer.toJson<String?>(courseTitle),
+      'usage': serializer.toJson<List<AiUsage>>(usage),
+    };
+  }
+
+  ConversationRow copyWith({
+    String? id,
+    Value<String?> title = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? lastMessageAt,
+    Value<int?> cardId = const Value.absent(),
+    Value<String?> cardContext = const Value.absent(),
+    Value<String?> cardFront = const Value.absent(),
+    Value<String?> cardBack = const Value.absent(),
+    Value<int?> courseId = const Value.absent(),
+    Value<String?> courseTitle = const Value.absent(),
+    List<AiUsage>? usage,
+  }) => ConversationRow(
+    id: id ?? this.id,
+    title: title.present ? title.value : this.title,
+    createdAt: createdAt ?? this.createdAt,
+    lastMessageAt: lastMessageAt ?? this.lastMessageAt,
+    cardId: cardId.present ? cardId.value : this.cardId,
+    cardContext: cardContext.present ? cardContext.value : this.cardContext,
+    cardFront: cardFront.present ? cardFront.value : this.cardFront,
+    cardBack: cardBack.present ? cardBack.value : this.cardBack,
+    courseId: courseId.present ? courseId.value : this.courseId,
+    courseTitle: courseTitle.present ? courseTitle.value : this.courseTitle,
+    usage: usage ?? this.usage,
+  );
+  ConversationRow copyWithCompanion(ConversationsCompanion data) {
+    return ConversationRow(
+      id: data.id.present ? data.id.value : this.id,
+      title: data.title.present ? data.title.value : this.title,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      lastMessageAt: data.lastMessageAt.present
+          ? data.lastMessageAt.value
+          : this.lastMessageAt,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      cardContext: data.cardContext.present
+          ? data.cardContext.value
+          : this.cardContext,
+      cardFront: data.cardFront.present ? data.cardFront.value : this.cardFront,
+      cardBack: data.cardBack.present ? data.cardBack.value : this.cardBack,
+      courseId: data.courseId.present ? data.courseId.value : this.courseId,
+      courseTitle: data.courseTitle.present
+          ? data.courseTitle.value
+          : this.courseTitle,
+      usage: data.usage.present ? data.usage.value : this.usage,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConversationRow(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastMessageAt: $lastMessageAt, ')
+          ..write('cardId: $cardId, ')
+          ..write('cardContext: $cardContext, ')
+          ..write('cardFront: $cardFront, ')
+          ..write('cardBack: $cardBack, ')
+          ..write('courseId: $courseId, ')
+          ..write('courseTitle: $courseTitle, ')
+          ..write('usage: $usage')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    createdAt,
+    lastMessageAt,
+    cardId,
+    cardContext,
+    cardFront,
+    cardBack,
+    courseId,
+    courseTitle,
+    usage,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ConversationRow &&
+          other.id == this.id &&
+          other.title == this.title &&
+          other.createdAt == this.createdAt &&
+          other.lastMessageAt == this.lastMessageAt &&
+          other.cardId == this.cardId &&
+          other.cardContext == this.cardContext &&
+          other.cardFront == this.cardFront &&
+          other.cardBack == this.cardBack &&
+          other.courseId == this.courseId &&
+          other.courseTitle == this.courseTitle &&
+          other.usage == this.usage);
+}
+
+class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
+  final Value<String> id;
+  final Value<String?> title;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> lastMessageAt;
+  final Value<int?> cardId;
+  final Value<String?> cardContext;
+  final Value<String?> cardFront;
+  final Value<String?> cardBack;
+  final Value<int?> courseId;
+  final Value<String?> courseTitle;
+  final Value<List<AiUsage>> usage;
+  final Value<int> rowid;
+  const ConversationsCompanion({
+    this.id = const Value.absent(),
+    this.title = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.lastMessageAt = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.cardContext = const Value.absent(),
+    this.cardFront = const Value.absent(),
+    this.cardBack = const Value.absent(),
+    this.courseId = const Value.absent(),
+    this.courseTitle = const Value.absent(),
+    this.usage = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ConversationsCompanion.insert({
+    required String id,
+    this.title = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime lastMessageAt,
+    this.cardId = const Value.absent(),
+    this.cardContext = const Value.absent(),
+    this.cardFront = const Value.absent(),
+    this.cardBack = const Value.absent(),
+    this.courseId = const Value.absent(),
+    this.courseTitle = const Value.absent(),
+    this.usage = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       createdAt = Value(createdAt),
+       lastMessageAt = Value(lastMessageAt);
+  static Insertable<ConversationRow> custom({
+    Expression<String>? id,
+    Expression<String>? title,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? lastMessageAt,
+    Expression<int>? cardId,
+    Expression<String>? cardContext,
+    Expression<String>? cardFront,
+    Expression<String>? cardBack,
+    Expression<int>? courseId,
+    Expression<String>? courseTitle,
+    Expression<String>? usage,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (title != null) 'title': title,
+      if (createdAt != null) 'created_at': createdAt,
+      if (lastMessageAt != null) 'last_message_at': lastMessageAt,
+      if (cardId != null) 'card_id': cardId,
+      if (cardContext != null) 'card_context': cardContext,
+      if (cardFront != null) 'card_front': cardFront,
+      if (cardBack != null) 'card_back': cardBack,
+      if (courseId != null) 'course_id': courseId,
+      if (courseTitle != null) 'course_title': courseTitle,
+      if (usage != null) 'usage': usage,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ConversationsCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? title,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? lastMessageAt,
+    Value<int?>? cardId,
+    Value<String?>? cardContext,
+    Value<String?>? cardFront,
+    Value<String?>? cardBack,
+    Value<int?>? courseId,
+    Value<String?>? courseTitle,
+    Value<List<AiUsage>>? usage,
+    Value<int>? rowid,
+  }) {
+    return ConversationsCompanion(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      createdAt: createdAt ?? this.createdAt,
+      lastMessageAt: lastMessageAt ?? this.lastMessageAt,
+      cardId: cardId ?? this.cardId,
+      cardContext: cardContext ?? this.cardContext,
+      cardFront: cardFront ?? this.cardFront,
+      cardBack: cardBack ?? this.cardBack,
+      courseId: courseId ?? this.courseId,
+      courseTitle: courseTitle ?? this.courseTitle,
+      usage: usage ?? this.usage,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (lastMessageAt.present) {
+      map['last_message_at'] = Variable<DateTime>(lastMessageAt.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<int>(cardId.value);
+    }
+    if (cardContext.present) {
+      map['card_context'] = Variable<String>(cardContext.value);
+    }
+    if (cardFront.present) {
+      map['card_front'] = Variable<String>(cardFront.value);
+    }
+    if (cardBack.present) {
+      map['card_back'] = Variable<String>(cardBack.value);
+    }
+    if (courseId.present) {
+      map['course_id'] = Variable<int>(courseId.value);
+    }
+    if (courseTitle.present) {
+      map['course_title'] = Variable<String>(courseTitle.value);
+    }
+    if (usage.present) {
+      map['usage'] = Variable<String>(
+        $ConversationsTable.$converterusage.toSql(usage.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConversationsCompanion(')
+          ..write('id: $id, ')
+          ..write('title: $title, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('lastMessageAt: $lastMessageAt, ')
+          ..write('cardId: $cardId, ')
+          ..write('cardContext: $cardContext, ')
+          ..write('cardFront: $cardFront, ')
+          ..write('cardBack: $cardBack, ')
+          ..write('courseId: $courseId, ')
+          ..write('courseTitle: $courseTitle, ')
+          ..write('usage: $usage, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MessagesTable extends Messages
+    with TableInfo<$MessagesTable, MessageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MessagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _conversationIdMeta = const VerificationMeta(
+    'conversationId',
+  );
+  @override
+  late final GeneratedColumn<String> conversationId = GeneratedColumn<String>(
+    'conversation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES conversations (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<ChatRole, String> role =
+      GeneratedColumn<String>(
+        'role',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<ChatRole>($MessagesTable.$converterrole);
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<String>, String> photos =
+      GeneratedColumn<String>(
+        'photos',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<String>>($MessagesTable.$converterphotos);
+  static const VerificationMeta _photoCountMeta = const VerificationMeta(
+    'photoCount',
+  );
+  @override
+  late final GeneratedColumn<int> photoCount = GeneratedColumn<int>(
+    'photo_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AnswerState, String> state =
+      GeneratedColumn<String>(
+        'state',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<AnswerState>($MessagesTable.$converterstate);
+  @override
+  late final GeneratedColumnWithTypeConverter<AiErrorKind?, String> errorKind =
+      GeneratedColumn<String>(
+        'error_kind',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<AiErrorKind?>($MessagesTable.$convertererrorKindn);
+  static const VerificationMeta _errorDetailMeta = const VerificationMeta(
+    'errorDetail',
+  );
+  @override
+  late final GeneratedColumn<String> errorDetail = GeneratedColumn<String>(
+    'error_detail',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<AiUsage>, String> usage =
+      GeneratedColumn<String>(
+        'usage',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<AiUsage>>($MessagesTable.$converterusage);
+  static const VerificationMeta _summaryMeta = const VerificationMeta(
+    'summary',
+  );
+  @override
+  late final GeneratedColumn<String> summary = GeneratedColumn<String>(
+    'summary',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    conversationId,
+    position,
+    role,
+    content,
+    photos,
+    photoCount,
+    createdAt,
+    state,
+    errorKind,
+    errorDetail,
+    usage,
+    summary,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'messages';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MessageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('conversation_id')) {
+      context.handle(
+        _conversationIdMeta,
+        conversationId.isAcceptableOrUnknown(
+          data['conversation_id']!,
+          _conversationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_conversationIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('photo_count')) {
+      context.handle(
+        _photoCountMeta,
+        photoCount.isAcceptableOrUnknown(data['photo_count']!, _photoCountMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('error_detail')) {
+      context.handle(
+        _errorDetailMeta,
+        errorDetail.isAcceptableOrUnknown(
+          data['error_detail']!,
+          _errorDetailMeta,
+        ),
+      );
+    }
+    if (data.containsKey('summary')) {
+      context.handle(
+        _summaryMeta,
+        summary.isAcceptableOrUnknown(data['summary']!, _summaryMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {conversationId, position},
+  ];
+  @override
+  MessageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MessageRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      conversationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversation_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      role: $MessagesTable.$converterrole.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}role'],
+        )!,
+      ),
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      )!,
+      photos: $MessagesTable.$converterphotos.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}photos'],
+        )!,
+      ),
+      photoCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}photo_count'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      state: $MessagesTable.$converterstate.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}state'],
+        )!,
+      ),
+      errorKind: $MessagesTable.$convertererrorKindn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}error_kind'],
+        ),
+      ),
+      errorDetail: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error_detail'],
+      ),
+      usage: $MessagesTable.$converterusage.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}usage'],
+        )!,
+      ),
+      summary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary'],
+      ),
+    );
+  }
+
+  @override
+  $MessagesTable createAlias(String alias) {
+    return $MessagesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<ChatRole, String, String> $converterrole =
+      const EnumNameConverter<ChatRole>(ChatRole.values);
+  static TypeConverter<List<String>, String> $converterphotos =
+      const StringListConverter();
+  static JsonTypeConverter2<AnswerState, String, String> $converterstate =
+      const EnumNameConverter<AnswerState>(AnswerState.values);
+  static JsonTypeConverter2<AiErrorKind, String, String> $convertererrorKind =
+      const EnumNameConverter<AiErrorKind>(AiErrorKind.values);
+  static JsonTypeConverter2<AiErrorKind?, String?, String?>
+  $convertererrorKindn = JsonTypeConverter2.asNullable($convertererrorKind);
+  static TypeConverter<List<AiUsage>, String> $converterusage =
+      const AiUsageListConverter();
+}
+
+class MessageRow extends DataClass implements Insertable<MessageRow> {
+  final String id;
+  final String conversationId;
+
+  /// Order in the conversation, from 0. Not the date: the clock of the phone
+  /// can go back.
+  final int position;
+  final ChatRole role;
+
+  /// Markdown + LaTeX. For an answer that did not end: what was received.
+  final String content;
+
+  /// Paths inside the folder of the photos of the chat.
+  final List<String> photos;
+
+  /// How many photos were sent. More than [photos] after a backup is restored:
+  /// it does not contain them, but the message must still say it had some.
+  final int photoCount;
+  final DateTime createdAt;
+
+  /// Always complete for a question.
+  final AnswerState state;
+
+  /// Why the answer failed; null unless [state] is failed.
+  final AiErrorKind? errorKind;
+  final String? errorDetail;
+
+  /// One element per call to the AI: an answer can need several, and they are
+  /// not always answered by the same model.
+  final List<AiUsage> usage;
+
+  /// Summary, for the AI, of the conversation from its start to this message
+  /// included. The last one of the conversation is the useful one.
+  final String? summary;
+  const MessageRow({
+    required this.id,
+    required this.conversationId,
+    required this.position,
+    required this.role,
+    required this.content,
+    required this.photos,
+    required this.photoCount,
+    required this.createdAt,
+    required this.state,
+    this.errorKind,
+    this.errorDetail,
+    required this.usage,
+    this.summary,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['conversation_id'] = Variable<String>(conversationId);
+    map['position'] = Variable<int>(position);
+    {
+      map['role'] = Variable<String>($MessagesTable.$converterrole.toSql(role));
+    }
+    map['content'] = Variable<String>(content);
+    {
+      map['photos'] = Variable<String>(
+        $MessagesTable.$converterphotos.toSql(photos),
+      );
+    }
+    map['photo_count'] = Variable<int>(photoCount);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    {
+      map['state'] = Variable<String>(
+        $MessagesTable.$converterstate.toSql(state),
+      );
+    }
+    if (!nullToAbsent || errorKind != null) {
+      map['error_kind'] = Variable<String>(
+        $MessagesTable.$convertererrorKindn.toSql(errorKind),
+      );
+    }
+    if (!nullToAbsent || errorDetail != null) {
+      map['error_detail'] = Variable<String>(errorDetail);
+    }
+    {
+      map['usage'] = Variable<String>(
+        $MessagesTable.$converterusage.toSql(usage),
+      );
+    }
+    if (!nullToAbsent || summary != null) {
+      map['summary'] = Variable<String>(summary);
+    }
+    return map;
+  }
+
+  MessagesCompanion toCompanion(bool nullToAbsent) {
+    return MessagesCompanion(
+      id: Value(id),
+      conversationId: Value(conversationId),
+      position: Value(position),
+      role: Value(role),
+      content: Value(content),
+      photos: Value(photos),
+      photoCount: Value(photoCount),
+      createdAt: Value(createdAt),
+      state: Value(state),
+      errorKind: errorKind == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorKind),
+      errorDetail: errorDetail == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorDetail),
+      usage: Value(usage),
+      summary: summary == null && nullToAbsent
+          ? const Value.absent()
+          : Value(summary),
+    );
+  }
+
+  factory MessageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MessageRow(
+      id: serializer.fromJson<String>(json['id']),
+      conversationId: serializer.fromJson<String>(json['conversationId']),
+      position: serializer.fromJson<int>(json['position']),
+      role: $MessagesTable.$converterrole.fromJson(
+        serializer.fromJson<String>(json['role']),
+      ),
+      content: serializer.fromJson<String>(json['content']),
+      photos: serializer.fromJson<List<String>>(json['photos']),
+      photoCount: serializer.fromJson<int>(json['photoCount']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      state: $MessagesTable.$converterstate.fromJson(
+        serializer.fromJson<String>(json['state']),
+      ),
+      errorKind: $MessagesTable.$convertererrorKindn.fromJson(
+        serializer.fromJson<String?>(json['errorKind']),
+      ),
+      errorDetail: serializer.fromJson<String?>(json['errorDetail']),
+      usage: serializer.fromJson<List<AiUsage>>(json['usage']),
+      summary: serializer.fromJson<String?>(json['summary']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'conversationId': serializer.toJson<String>(conversationId),
+      'position': serializer.toJson<int>(position),
+      'role': serializer.toJson<String>(
+        $MessagesTable.$converterrole.toJson(role),
+      ),
+      'content': serializer.toJson<String>(content),
+      'photos': serializer.toJson<List<String>>(photos),
+      'photoCount': serializer.toJson<int>(photoCount),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'state': serializer.toJson<String>(
+        $MessagesTable.$converterstate.toJson(state),
+      ),
+      'errorKind': serializer.toJson<String?>(
+        $MessagesTable.$convertererrorKindn.toJson(errorKind),
+      ),
+      'errorDetail': serializer.toJson<String?>(errorDetail),
+      'usage': serializer.toJson<List<AiUsage>>(usage),
+      'summary': serializer.toJson<String?>(summary),
+    };
+  }
+
+  MessageRow copyWith({
+    String? id,
+    String? conversationId,
+    int? position,
+    ChatRole? role,
+    String? content,
+    List<String>? photos,
+    int? photoCount,
+    DateTime? createdAt,
+    AnswerState? state,
+    Value<AiErrorKind?> errorKind = const Value.absent(),
+    Value<String?> errorDetail = const Value.absent(),
+    List<AiUsage>? usage,
+    Value<String?> summary = const Value.absent(),
+  }) => MessageRow(
+    id: id ?? this.id,
+    conversationId: conversationId ?? this.conversationId,
+    position: position ?? this.position,
+    role: role ?? this.role,
+    content: content ?? this.content,
+    photos: photos ?? this.photos,
+    photoCount: photoCount ?? this.photoCount,
+    createdAt: createdAt ?? this.createdAt,
+    state: state ?? this.state,
+    errorKind: errorKind.present ? errorKind.value : this.errorKind,
+    errorDetail: errorDetail.present ? errorDetail.value : this.errorDetail,
+    usage: usage ?? this.usage,
+    summary: summary.present ? summary.value : this.summary,
+  );
+  MessageRow copyWithCompanion(MessagesCompanion data) {
+    return MessageRow(
+      id: data.id.present ? data.id.value : this.id,
+      conversationId: data.conversationId.present
+          ? data.conversationId.value
+          : this.conversationId,
+      position: data.position.present ? data.position.value : this.position,
+      role: data.role.present ? data.role.value : this.role,
+      content: data.content.present ? data.content.value : this.content,
+      photos: data.photos.present ? data.photos.value : this.photos,
+      photoCount: data.photoCount.present
+          ? data.photoCount.value
+          : this.photoCount,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      state: data.state.present ? data.state.value : this.state,
+      errorKind: data.errorKind.present ? data.errorKind.value : this.errorKind,
+      errorDetail: data.errorDetail.present
+          ? data.errorDetail.value
+          : this.errorDetail,
+      usage: data.usage.present ? data.usage.value : this.usage,
+      summary: data.summary.present ? data.summary.value : this.summary,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessageRow(')
+          ..write('id: $id, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('position: $position, ')
+          ..write('role: $role, ')
+          ..write('content: $content, ')
+          ..write('photos: $photos, ')
+          ..write('photoCount: $photoCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('state: $state, ')
+          ..write('errorKind: $errorKind, ')
+          ..write('errorDetail: $errorDetail, ')
+          ..write('usage: $usage, ')
+          ..write('summary: $summary')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    conversationId,
+    position,
+    role,
+    content,
+    photos,
+    photoCount,
+    createdAt,
+    state,
+    errorKind,
+    errorDetail,
+    usage,
+    summary,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MessageRow &&
+          other.id == this.id &&
+          other.conversationId == this.conversationId &&
+          other.position == this.position &&
+          other.role == this.role &&
+          other.content == this.content &&
+          other.photos == this.photos &&
+          other.photoCount == this.photoCount &&
+          other.createdAt == this.createdAt &&
+          other.state == this.state &&
+          other.errorKind == this.errorKind &&
+          other.errorDetail == this.errorDetail &&
+          other.usage == this.usage &&
+          other.summary == this.summary);
+}
+
+class MessagesCompanion extends UpdateCompanion<MessageRow> {
+  final Value<String> id;
+  final Value<String> conversationId;
+  final Value<int> position;
+  final Value<ChatRole> role;
+  final Value<String> content;
+  final Value<List<String>> photos;
+  final Value<int> photoCount;
+  final Value<DateTime> createdAt;
+  final Value<AnswerState> state;
+  final Value<AiErrorKind?> errorKind;
+  final Value<String?> errorDetail;
+  final Value<List<AiUsage>> usage;
+  final Value<String?> summary;
+  final Value<int> rowid;
+  const MessagesCompanion({
+    this.id = const Value.absent(),
+    this.conversationId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.role = const Value.absent(),
+    this.content = const Value.absent(),
+    this.photos = const Value.absent(),
+    this.photoCount = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.state = const Value.absent(),
+    this.errorKind = const Value.absent(),
+    this.errorDetail = const Value.absent(),
+    this.usage = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MessagesCompanion.insert({
+    required String id,
+    required String conversationId,
+    required int position,
+    required ChatRole role,
+    required String content,
+    this.photos = const Value.absent(),
+    this.photoCount = const Value.absent(),
+    required DateTime createdAt,
+    required AnswerState state,
+    this.errorKind = const Value.absent(),
+    this.errorDetail = const Value.absent(),
+    this.usage = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       conversationId = Value(conversationId),
+       position = Value(position),
+       role = Value(role),
+       content = Value(content),
+       createdAt = Value(createdAt),
+       state = Value(state);
+  static Insertable<MessageRow> custom({
+    Expression<String>? id,
+    Expression<String>? conversationId,
+    Expression<int>? position,
+    Expression<String>? role,
+    Expression<String>? content,
+    Expression<String>? photos,
+    Expression<int>? photoCount,
+    Expression<DateTime>? createdAt,
+    Expression<String>? state,
+    Expression<String>? errorKind,
+    Expression<String>? errorDetail,
+    Expression<String>? usage,
+    Expression<String>? summary,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (position != null) 'position': position,
+      if (role != null) 'role': role,
+      if (content != null) 'content': content,
+      if (photos != null) 'photos': photos,
+      if (photoCount != null) 'photo_count': photoCount,
+      if (createdAt != null) 'created_at': createdAt,
+      if (state != null) 'state': state,
+      if (errorKind != null) 'error_kind': errorKind,
+      if (errorDetail != null) 'error_detail': errorDetail,
+      if (usage != null) 'usage': usage,
+      if (summary != null) 'summary': summary,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MessagesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? conversationId,
+    Value<int>? position,
+    Value<ChatRole>? role,
+    Value<String>? content,
+    Value<List<String>>? photos,
+    Value<int>? photoCount,
+    Value<DateTime>? createdAt,
+    Value<AnswerState>? state,
+    Value<AiErrorKind?>? errorKind,
+    Value<String?>? errorDetail,
+    Value<List<AiUsage>>? usage,
+    Value<String?>? summary,
+    Value<int>? rowid,
+  }) {
+    return MessagesCompanion(
+      id: id ?? this.id,
+      conversationId: conversationId ?? this.conversationId,
+      position: position ?? this.position,
+      role: role ?? this.role,
+      content: content ?? this.content,
+      photos: photos ?? this.photos,
+      photoCount: photoCount ?? this.photoCount,
+      createdAt: createdAt ?? this.createdAt,
+      state: state ?? this.state,
+      errorKind: errorKind ?? this.errorKind,
+      errorDetail: errorDetail ?? this.errorDetail,
+      usage: usage ?? this.usage,
+      summary: summary ?? this.summary,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (conversationId.present) {
+      map['conversation_id'] = Variable<String>(conversationId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(
+        $MessagesTable.$converterrole.toSql(role.value),
+      );
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (photos.present) {
+      map['photos'] = Variable<String>(
+        $MessagesTable.$converterphotos.toSql(photos.value),
+      );
+    }
+    if (photoCount.present) {
+      map['photo_count'] = Variable<int>(photoCount.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(
+        $MessagesTable.$converterstate.toSql(state.value),
+      );
+    }
+    if (errorKind.present) {
+      map['error_kind'] = Variable<String>(
+        $MessagesTable.$convertererrorKindn.toSql(errorKind.value),
+      );
+    }
+    if (errorDetail.present) {
+      map['error_detail'] = Variable<String>(errorDetail.value);
+    }
+    if (usage.present) {
+      map['usage'] = Variable<String>(
+        $MessagesTable.$converterusage.toSql(usage.value),
+      );
+    }
+    if (summary.present) {
+      map['summary'] = Variable<String>(summary.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessagesCompanion(')
+          ..write('id: $id, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('position: $position, ')
+          ..write('role: $role, ')
+          ..write('content: $content, ')
+          ..write('photos: $photos, ')
+          ..write('photoCount: $photoCount, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('state: $state, ')
+          ..write('errorKind: $errorKind, ')
+          ..write('errorDetail: $errorDetail, ')
+          ..write('usage: $usage, ')
+          ..write('summary: $summary, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MessageDocumentsTable extends MessageDocuments
+    with TableInfo<$MessageDocumentsTable, MessageDocumentRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MessageDocumentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES messages (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _courseIdMeta = const VerificationMeta(
+    'courseId',
+  );
+  @override
+  late final GeneratedColumn<int> courseId = GeneratedColumn<int>(
+    'course_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES courses (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [messageId, position, courseId, title];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'message_documents';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MessageDocumentRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('course_id')) {
+      context.handle(
+        _courseIdMeta,
+        courseId.isAcceptableOrUnknown(data['course_id']!, _courseIdMeta),
+      );
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {messageId, position};
+  @override
+  MessageDocumentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MessageDocumentRow(
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      courseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}course_id'],
+      ),
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+    );
+  }
+
+  @override
+  $MessageDocumentsTable createAlias(String alias) {
+    return $MessageDocumentsTable(attachedDatabase, alias);
+  }
+}
+
+class MessageDocumentRow extends DataClass
+    implements Insertable<MessageDocumentRow> {
+  final String messageId;
+
+  /// Order under the answer, from 0.
+  final int position;
+
+  /// null once the document is deleted.
+  final int? courseId;
+
+  /// Its title when it was used.
+  final String title;
+  const MessageDocumentRow({
+    required this.messageId,
+    required this.position,
+    this.courseId,
+    required this.title,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['message_id'] = Variable<String>(messageId);
+    map['position'] = Variable<int>(position);
+    if (!nullToAbsent || courseId != null) {
+      map['course_id'] = Variable<int>(courseId);
+    }
+    map['title'] = Variable<String>(title);
+    return map;
+  }
+
+  MessageDocumentsCompanion toCompanion(bool nullToAbsent) {
+    return MessageDocumentsCompanion(
+      messageId: Value(messageId),
+      position: Value(position),
+      courseId: courseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(courseId),
+      title: Value(title),
+    );
+  }
+
+  factory MessageDocumentRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MessageDocumentRow(
+      messageId: serializer.fromJson<String>(json['messageId']),
+      position: serializer.fromJson<int>(json['position']),
+      courseId: serializer.fromJson<int?>(json['courseId']),
+      title: serializer.fromJson<String>(json['title']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'messageId': serializer.toJson<String>(messageId),
+      'position': serializer.toJson<int>(position),
+      'courseId': serializer.toJson<int?>(courseId),
+      'title': serializer.toJson<String>(title),
+    };
+  }
+
+  MessageDocumentRow copyWith({
+    String? messageId,
+    int? position,
+    Value<int?> courseId = const Value.absent(),
+    String? title,
+  }) => MessageDocumentRow(
+    messageId: messageId ?? this.messageId,
+    position: position ?? this.position,
+    courseId: courseId.present ? courseId.value : this.courseId,
+    title: title ?? this.title,
+  );
+  MessageDocumentRow copyWithCompanion(MessageDocumentsCompanion data) {
+    return MessageDocumentRow(
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      position: data.position.present ? data.position.value : this.position,
+      courseId: data.courseId.present ? data.courseId.value : this.courseId,
+      title: data.title.present ? data.title.value : this.title,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessageDocumentRow(')
+          ..write('messageId: $messageId, ')
+          ..write('position: $position, ')
+          ..write('courseId: $courseId, ')
+          ..write('title: $title')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(messageId, position, courseId, title);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MessageDocumentRow &&
+          other.messageId == this.messageId &&
+          other.position == this.position &&
+          other.courseId == this.courseId &&
+          other.title == this.title);
+}
+
+class MessageDocumentsCompanion extends UpdateCompanion<MessageDocumentRow> {
+  final Value<String> messageId;
+  final Value<int> position;
+  final Value<int?> courseId;
+  final Value<String> title;
+  final Value<int> rowid;
+  const MessageDocumentsCompanion({
+    this.messageId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.courseId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MessageDocumentsCompanion.insert({
+    required String messageId,
+    required int position,
+    this.courseId = const Value.absent(),
+    required String title,
+    this.rowid = const Value.absent(),
+  }) : messageId = Value(messageId),
+       position = Value(position),
+       title = Value(title);
+  static Insertable<MessageDocumentRow> custom({
+    Expression<String>? messageId,
+    Expression<int>? position,
+    Expression<int>? courseId,
+    Expression<String>? title,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (messageId != null) 'message_id': messageId,
+      if (position != null) 'position': position,
+      if (courseId != null) 'course_id': courseId,
+      if (title != null) 'title': title,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MessageDocumentsCompanion copyWith({
+    Value<String>? messageId,
+    Value<int>? position,
+    Value<int?>? courseId,
+    Value<String>? title,
+    Value<int>? rowid,
+  }) {
+    return MessageDocumentsCompanion(
+      messageId: messageId ?? this.messageId,
+      position: position ?? this.position,
+      courseId: courseId ?? this.courseId,
+      title: title ?? this.title,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (courseId.present) {
+      map['course_id'] = Variable<int>(courseId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MessageDocumentsCompanion(')
+          ..write('messageId: $messageId, ')
+          ..write('position: $position, ')
+          ..write('courseId: $courseId, ')
+          ..write('title: $title, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ChatHistoryTable extends ChatHistory
+    with TableInfo<$ChatHistoryTable, ChatHistoryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChatHistoryTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _conversationIdMeta = const VerificationMeta(
+    'conversationId',
+  );
+  @override
+  late final GeneratedColumn<String> conversationId = GeneratedColumn<String>(
+    'conversation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES conversations (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+    'message_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES messages (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AiProvider, String> provider =
+      GeneratedColumn<String>(
+        'provider',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<AiProvider>($ChatHistoryTable.$converterprovider);
+  static const VerificationMeta _modelMeta = const VerificationMeta('model');
+  @override
+  late final GeneratedColumn<String> model = GeneratedColumn<String>(
+    'model',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    conversationId,
+    messageId,
+    provider,
+    model,
+    content,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'chat_history';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ChatHistoryRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('conversation_id')) {
+      context.handle(
+        _conversationIdMeta,
+        conversationId.isAcceptableOrUnknown(
+          data['conversation_id']!,
+          _conversationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_conversationIdMeta);
+    }
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    }
+    if (data.containsKey('model')) {
+      context.handle(
+        _modelMeta,
+        model.isAcceptableOrUnknown(data['model']!, _modelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_modelMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ChatHistoryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ChatHistoryRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      conversationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversation_id'],
+      )!,
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}message_id'],
+      ),
+      provider: $ChatHistoryTable.$converterprovider.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}provider'],
+        )!,
+      ),
+      model: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      )!,
+    );
+  }
+
+  @override
+  $ChatHistoryTable createAlias(String alias) {
+    return $ChatHistoryTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<AiProvider, String, String> $converterprovider =
+      const EnumNameConverter<AiProvider>(AiProvider.values);
+}
+
+class ChatHistoryRow extends DataClass implements Insertable<ChatHistoryRow> {
+  /// Also the order.
+  final int id;
+  final String conversationId;
+
+  /// The question or the answer it belongs to: asking for an answer again
+  /// deletes the history of the first attempt. null for what comes from no
+  /// message, such as a summary.
+  final String? messageId;
+  final AiProvider provider;
+  final String model;
+
+  /// Only the service of [provider] can read it.
+  final String content;
+  const ChatHistoryRow({
+    required this.id,
+    required this.conversationId,
+    this.messageId,
+    required this.provider,
+    required this.model,
+    required this.content,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['conversation_id'] = Variable<String>(conversationId);
+    if (!nullToAbsent || messageId != null) {
+      map['message_id'] = Variable<String>(messageId);
+    }
+    {
+      map['provider'] = Variable<String>(
+        $ChatHistoryTable.$converterprovider.toSql(provider),
+      );
+    }
+    map['model'] = Variable<String>(model);
+    map['content'] = Variable<String>(content);
+    return map;
+  }
+
+  ChatHistoryCompanion toCompanion(bool nullToAbsent) {
+    return ChatHistoryCompanion(
+      id: Value(id),
+      conversationId: Value(conversationId),
+      messageId: messageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(messageId),
+      provider: Value(provider),
+      model: Value(model),
+      content: Value(content),
+    );
+  }
+
+  factory ChatHistoryRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ChatHistoryRow(
+      id: serializer.fromJson<int>(json['id']),
+      conversationId: serializer.fromJson<String>(json['conversationId']),
+      messageId: serializer.fromJson<String?>(json['messageId']),
+      provider: $ChatHistoryTable.$converterprovider.fromJson(
+        serializer.fromJson<String>(json['provider']),
+      ),
+      model: serializer.fromJson<String>(json['model']),
+      content: serializer.fromJson<String>(json['content']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'conversationId': serializer.toJson<String>(conversationId),
+      'messageId': serializer.toJson<String?>(messageId),
+      'provider': serializer.toJson<String>(
+        $ChatHistoryTable.$converterprovider.toJson(provider),
+      ),
+      'model': serializer.toJson<String>(model),
+      'content': serializer.toJson<String>(content),
+    };
+  }
+
+  ChatHistoryRow copyWith({
+    int? id,
+    String? conversationId,
+    Value<String?> messageId = const Value.absent(),
+    AiProvider? provider,
+    String? model,
+    String? content,
+  }) => ChatHistoryRow(
+    id: id ?? this.id,
+    conversationId: conversationId ?? this.conversationId,
+    messageId: messageId.present ? messageId.value : this.messageId,
+    provider: provider ?? this.provider,
+    model: model ?? this.model,
+    content: content ?? this.content,
+  );
+  ChatHistoryRow copyWithCompanion(ChatHistoryCompanion data) {
+    return ChatHistoryRow(
+      id: data.id.present ? data.id.value : this.id,
+      conversationId: data.conversationId.present
+          ? data.conversationId.value
+          : this.conversationId,
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      provider: data.provider.present ? data.provider.value : this.provider,
+      model: data.model.present ? data.model.value : this.model,
+      content: data.content.present ? data.content.value : this.content,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChatHistoryRow(')
+          ..write('id: $id, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('messageId: $messageId, ')
+          ..write('provider: $provider, ')
+          ..write('model: $model, ')
+          ..write('content: $content')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, conversationId, messageId, provider, model, content);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChatHistoryRow &&
+          other.id == this.id &&
+          other.conversationId == this.conversationId &&
+          other.messageId == this.messageId &&
+          other.provider == this.provider &&
+          other.model == this.model &&
+          other.content == this.content);
+}
+
+class ChatHistoryCompanion extends UpdateCompanion<ChatHistoryRow> {
+  final Value<int> id;
+  final Value<String> conversationId;
+  final Value<String?> messageId;
+  final Value<AiProvider> provider;
+  final Value<String> model;
+  final Value<String> content;
+  const ChatHistoryCompanion({
+    this.id = const Value.absent(),
+    this.conversationId = const Value.absent(),
+    this.messageId = const Value.absent(),
+    this.provider = const Value.absent(),
+    this.model = const Value.absent(),
+    this.content = const Value.absent(),
+  });
+  ChatHistoryCompanion.insert({
+    this.id = const Value.absent(),
+    required String conversationId,
+    this.messageId = const Value.absent(),
+    required AiProvider provider,
+    required String model,
+    required String content,
+  }) : conversationId = Value(conversationId),
+       provider = Value(provider),
+       model = Value(model),
+       content = Value(content);
+  static Insertable<ChatHistoryRow> custom({
+    Expression<int>? id,
+    Expression<String>? conversationId,
+    Expression<String>? messageId,
+    Expression<String>? provider,
+    Expression<String>? model,
+    Expression<String>? content,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (messageId != null) 'message_id': messageId,
+      if (provider != null) 'provider': provider,
+      if (model != null) 'model': model,
+      if (content != null) 'content': content,
+    });
+  }
+
+  ChatHistoryCompanion copyWith({
+    Value<int>? id,
+    Value<String>? conversationId,
+    Value<String?>? messageId,
+    Value<AiProvider>? provider,
+    Value<String>? model,
+    Value<String>? content,
+  }) {
+    return ChatHistoryCompanion(
+      id: id ?? this.id,
+      conversationId: conversationId ?? this.conversationId,
+      messageId: messageId ?? this.messageId,
+      provider: provider ?? this.provider,
+      model: model ?? this.model,
+      content: content ?? this.content,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (conversationId.present) {
+      map['conversation_id'] = Variable<String>(conversationId.value);
+    }
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (provider.present) {
+      map['provider'] = Variable<String>(
+        $ChatHistoryTable.$converterprovider.toSql(provider.value),
+      );
+    }
+    if (model.present) {
+      map['model'] = Variable<String>(model.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChatHistoryCompanion(')
+          ..write('id: $id, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('messageId: $messageId, ')
+          ..write('provider: $provider, ')
+          ..write('model: $model, ')
+          ..write('content: $content')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3621,6 +6031,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $GenerationsTable generations = $GenerationsTable(this);
   late final $AiExpensesTable aiExpenses = $AiExpensesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $ConversationsTable conversations = $ConversationsTable(this);
+  late final $MessagesTable messages = $MessagesTable(this);
+  late final $MessageDocumentsTable messageDocuments = $MessageDocumentsTable(
+    this,
+  );
+  late final $ChatHistoryTable chatHistory = $ChatHistoryTable(this);
   late final Index subjectsParentId = Index(
     'subjects_parent_id',
     'CREATE INDEX subjects_parent_id ON subjects (parent_id)',
@@ -3649,6 +6065,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'generations_cards_for_course_id',
     'CREATE INDEX generations_cards_for_course_id ON generations (cards_for_course_id)',
   );
+  late final Index chatHistoryConversationId = Index(
+    'chat_history_conversation_id',
+    'CREATE INDEX chat_history_conversation_id ON chat_history (conversation_id)',
+  );
+  late final Index chatHistoryMessageId = Index(
+    'chat_history_message_id',
+    'CREATE INDEX chat_history_message_id ON chat_history (message_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3661,6 +6085,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     generations,
     aiExpenses,
     settings,
+    conversations,
+    messages,
+    messageDocuments,
+    chatHistory,
     subjectsParentId,
     coursesSubjectId,
     cardsCourseId,
@@ -3668,6 +6096,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     generationsSubjectId,
     generationsCourseId,
     generationsCardsForCourseId,
+    chatHistoryConversationId,
+    chatHistoryMessageId,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3719,6 +6149,55 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('generations', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'cards',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('conversations', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'courses',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('conversations', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'conversations',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('messages', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'messages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('message_documents', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'courses',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('message_documents', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'conversations',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('chat_history', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'messages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('chat_history', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -4189,6 +6668,7 @@ typedef $$CoursesTableCreateCompanionBuilder = CoursesCompanion Function({
   required int subjectId,
   required String title,
   required String content,
+  Value<DocumentKind> kind,
   required DateTime createdAt,
 });
 typedef $$CoursesTableUpdateCompanionBuilder = CoursesCompanion Function({
@@ -4196,6 +6676,7 @@ typedef $$CoursesTableUpdateCompanionBuilder = CoursesCompanion Function({
   Value<int> subjectId,
   Value<String> title,
   Value<String> content,
+  Value<DocumentKind> kind,
   Value<DateTime> createdAt,
 });
 
@@ -4238,6 +6719,44 @@ final class $$CoursesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$ConversationsTable, List<ConversationRow>>
+  _conversationsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.conversations,
+    aliasName: 'courses__id__conversations__course_id',
+  );
+
+  $$ConversationsTableProcessedTableManager get conversationsRefs {
+    final manager = $$ConversationsTableTableManager(
+      $_db,
+      $_db.conversations,
+    ).filter((f) => f.courseId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_conversationsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$MessageDocumentsTable, List<MessageDocumentRow>>
+  _messageDocumentsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.messageDocuments,
+    aliasName: 'courses__id__message_documents__course_id',
+  );
+
+  $$MessageDocumentsTableProcessedTableManager get messageDocumentsRefs {
+    final manager = $$MessageDocumentsTableTableManager(
+      $_db,
+      $_db.messageDocuments,
+    ).filter((f) => f.courseId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _messageDocumentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$CoursesTableFilterComposer
@@ -4263,6 +6782,12 @@ class $$CoursesTableFilterComposer
     column: $table.content,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<DocumentKind, DocumentKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
@@ -4316,6 +6841,56 @@ class $$CoursesTableFilterComposer
     );
     return f(composer);
   }
+
+  Expression<bool> conversationsRefs(
+    Expression<bool> Function($$ConversationsTableFilterComposer f) f,
+  ) {
+    final $$ConversationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.courseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableFilterComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> messageDocumentsRefs(
+    Expression<bool> Function($$MessageDocumentsTableFilterComposer f) f,
+  ) {
+    final $$MessageDocumentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messageDocuments,
+      getReferencedColumn: (t) => t.courseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessageDocumentsTableFilterComposer(
+            $db: $db,
+            $table: $db.messageDocuments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CoursesTableOrderingComposer
@@ -4339,6 +6914,11 @@ class $$CoursesTableOrderingComposer
 
   ColumnOrderings<String> get content => $composableBuilder(
     column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4388,6 +6968,9 @@ class $$CoursesTableAnnotationComposer
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DocumentKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -4439,6 +7022,56 @@ class $$CoursesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> conversationsRefs<T extends Object>(
+    Expression<T> Function($$ConversationsTableAnnotationComposer a) f,
+  ) {
+    final $$ConversationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.courseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> messageDocumentsRefs<T extends Object>(
+    Expression<T> Function($$MessageDocumentsTableAnnotationComposer a) f,
+  ) {
+    final $$MessageDocumentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messageDocuments,
+      getReferencedColumn: (t) => t.courseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessageDocumentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messageDocuments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CoursesTableTableManager
@@ -4454,7 +7087,12 @@ class $$CoursesTableTableManager
           $$CoursesTableUpdateCompanionBuilder,
           (CourseRow, $$CoursesTableReferences),
           CourseRow,
-          PrefetchHooks Function({bool subjectId, bool cardsRefs})
+          PrefetchHooks Function({
+            bool subjectId,
+            bool cardsRefs,
+            bool conversationsRefs,
+            bool messageDocumentsRefs,
+          })
         > {
   $$CoursesTableTableManager(_$AppDatabase db, $CoursesTable table)
     : super(
@@ -4473,12 +7111,14 @@ class $$CoursesTableTableManager
                 Value<int> subjectId = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String> content = const Value.absent(),
+                Value<DocumentKind> kind = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CoursesCompanion(
                 id: id,
                 subjectId: subjectId,
                 title: title,
                 content: content,
+                kind: kind,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -4487,12 +7127,14 @@ class $$CoursesTableTableManager
                 required int subjectId,
                 required String title,
                 required String content,
+                Value<DocumentKind> kind = const Value.absent(),
                 required DateTime createdAt,
               }) => CoursesCompanion.insert(
                 id: id,
                 subjectId: subjectId,
                 title: title,
                 content: content,
+                kind: kind,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -4503,63 +7145,112 @@ class $$CoursesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({subjectId = false, cardsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (cardsRefs) db.cards],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (subjectId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.subjectId,
-                        referencedTable: $$CoursesTableReferences
-                            ._subjectIdTable(db),
-                        referencedColumn: $$CoursesTableReferences
-                            ._subjectIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                subjectId = false,
+                cardsRefs = false,
+                conversationsRefs = false,
+                messageDocumentsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (cardsRefs) db.cards,
+                    if (conversationsRefs) db.conversations,
+                    if (messageDocumentsRefs) db.messageDocuments,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (subjectId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.subjectId,
+                            referencedTable: $$CoursesTableReferences
+                                ._subjectIdTable(db),
+                            referencedColumn: $$CoursesTableReferences
+                                ._subjectIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (cardsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CourseRow,
+                          $CoursesTable,
+                          CardRow,
+                          $CardsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CoursesTableReferences
+                              ._cardsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CoursesTableReferences(db, table, p0).cardsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'course_id',
+                          typedResults: items,
+                        ),
+                      if (conversationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CourseRow,
+                          $CoursesTable,
+                          ConversationRow,
+                          $ConversationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CoursesTableReferences
+                              ._conversationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CoursesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).conversationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'course_id',
+                          typedResults: items,
+                        ),
+                      if (messageDocumentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CourseRow,
+                          $CoursesTable,
+                          MessageDocumentRow,
+                          $MessageDocumentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CoursesTableReferences
+                              ._messageDocumentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CoursesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).messageDocumentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'course_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (cardsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      CourseRow,
-                      $CoursesTable,
-                      CardRow,
-                      $CardsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CoursesTableReferences._cardsRefsTable(
-                        db,
-                      ),
-                      managerFromTypedResult: (p0) =>
-                          $$CoursesTableReferences(db, table, p0).cardsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'course_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -4576,7 +7267,12 @@ typedef $$CoursesTableProcessedTableManager =
       $$CoursesTableUpdateCompanionBuilder,
       (CourseRow, $$CoursesTableReferences),
       CourseRow,
-      PrefetchHooks Function({bool subjectId, bool cardsRefs})
+      PrefetchHooks Function({
+        bool subjectId,
+        bool cardsRefs,
+        bool conversationsRefs,
+        bool messageDocumentsRefs,
+      })
     >;
 typedef $$CardsTableCreateCompanionBuilder = CardsCompanion Function({
   Value<int> id,
@@ -4654,6 +7350,24 @@ final class $$CardsTableReferences
     ).filter((f) => f.cardId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_reviewsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ConversationsTable, List<ConversationRow>>
+  _conversationsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.conversations,
+    aliasName: 'cards__id__conversations__card_id',
+  );
+
+  $$ConversationsTableProcessedTableManager get conversationsRefs {
+    final manager = $$ConversationsTableTableManager(
+      $_db,
+      $_db.conversations,
+    ).filter((f) => f.cardId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_conversationsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4795,6 +7509,31 @@ class $$CardsTableFilterComposer extends Composer<_$AppDatabase, $CardsTable> {
           }) => $$ReviewsTableFilterComposer(
             $db: $db,
             $table: $db.reviews,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> conversationsRefs(
+    Expression<bool> Function($$ConversationsTableFilterComposer f) f,
+  ) {
+    final $$ConversationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableFilterComposer(
+            $db: $db,
+            $table: $db.conversations,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -5042,6 +7781,31 @@ class $$CardsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> conversationsRefs<T extends Object>(
+    Expression<T> Function($$ConversationsTableAnnotationComposer a) f,
+  ) {
+    final $$ConversationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CardsTableTableManager
@@ -5057,7 +7821,11 @@ class $$CardsTableTableManager
           $$CardsTableUpdateCompanionBuilder,
           (CardRow, $$CardsTableReferences),
           CardRow,
-          PrefetchHooks Function({bool courseId, bool reviewsRefs})
+          PrefetchHooks Function({
+            bool courseId,
+            bool reviewsRefs,
+            bool conversationsRefs,
+          })
         > {
   $$CardsTableTableManager(_$AppDatabase db, $CardsTable table)
     : super(
@@ -5158,64 +7926,90 @@ class $$CardsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({courseId = false, reviewsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (reviewsRefs) db.reviews],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (courseId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.courseId,
-                        referencedTable: $$CardsTableReferences._courseIdTable(
-                          db,
-                        ),
-                        referencedColumn: $$CardsTableReferences
-                            ._courseIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                courseId = false,
+                reviewsRefs = false,
+                conversationsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (reviewsRefs) db.reviews,
+                    if (conversationsRefs) db.conversations,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (courseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.courseId,
+                            referencedTable: $$CardsTableReferences
+                                ._courseIdTable(db),
+                            referencedColumn: $$CardsTableReferences
+                                ._courseIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (reviewsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CardRow,
+                          $CardsTable,
+                          ReviewRow,
+                          $ReviewsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CardsTableReferences
+                              ._reviewsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CardsTableReferences(db, table, p0).reviewsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'card_id',
+                          typedResults: items,
+                        ),
+                      if (conversationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CardRow,
+                          $CardsTable,
+                          ConversationRow,
+                          $ConversationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CardsTableReferences
+                              ._conversationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CardsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).conversationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'card_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (reviewsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      CardRow,
-                      $CardsTable,
-                      ReviewRow,
-                      $ReviewsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CardsTableReferences._reviewsRefsTable(
-                        db,
-                      ),
-                      managerFromTypedResult: (p0) =>
-                          $$CardsTableReferences(db, table, p0).reviewsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'card_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -5232,7 +8026,11 @@ typedef $$CardsTableProcessedTableManager =
       $$CardsTableUpdateCompanionBuilder,
       (CardRow, $$CardsTableReferences),
       CardRow,
-      PrefetchHooks Function({bool courseId, bool reviewsRefs})
+      PrefetchHooks Function({
+        bool courseId,
+        bool reviewsRefs,
+        bool conversationsRefs,
+      })
     >;
 typedef $$ReviewsTableCreateCompanionBuilder = ReviewsCompanion Function({
   Value<int> id,
@@ -6288,6 +9086,8 @@ typedef $$AiExpensesTableCreateCompanionBuilder = AiExpensesCompanion Function({
   required String model,
   required int inputTokens,
   required int outputTokens,
+  Value<int> cacheWriteTokens,
+  Value<int> cacheReadTokens,
 });
 typedef $$AiExpensesTableUpdateCompanionBuilder = AiExpensesCompanion Function({
   Value<int> id,
@@ -6295,6 +9095,8 @@ typedef $$AiExpensesTableUpdateCompanionBuilder = AiExpensesCompanion Function({
   Value<String> model,
   Value<int> inputTokens,
   Value<int> outputTokens,
+  Value<int> cacheWriteTokens,
+  Value<int> cacheReadTokens,
 });
 
 class $$AiExpensesTableFilterComposer
@@ -6328,6 +9130,16 @@ class $$AiExpensesTableFilterComposer
 
   ColumnFilters<int> get outputTokens => $composableBuilder(
     column: $table.outputTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cacheWriteTokens => $composableBuilder(
+    column: $table.cacheWriteTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cacheReadTokens => $composableBuilder(
+    column: $table.cacheReadTokens,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6365,6 +9177,16 @@ class $$AiExpensesTableOrderingComposer
     column: $table.outputTokens,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get cacheWriteTokens => $composableBuilder(
+    column: $table.cacheWriteTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cacheReadTokens => $composableBuilder(
+    column: $table.cacheReadTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AiExpensesTableAnnotationComposer
@@ -6392,6 +9214,16 @@ class $$AiExpensesTableAnnotationComposer
 
   GeneratedColumn<int> get outputTokens => $composableBuilder(
     column: $table.outputTokens,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cacheWriteTokens => $composableBuilder(
+    column: $table.cacheWriteTokens,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cacheReadTokens => $composableBuilder(
+    column: $table.cacheReadTokens,
     builder: (column) => column,
   );
 }
@@ -6432,12 +9264,16 @@ class $$AiExpensesTableTableManager
                 Value<String> model = const Value.absent(),
                 Value<int> inputTokens = const Value.absent(),
                 Value<int> outputTokens = const Value.absent(),
+                Value<int> cacheWriteTokens = const Value.absent(),
+                Value<int> cacheReadTokens = const Value.absent(),
               }) => AiExpensesCompanion(
                 id: id,
                 spentAt: spentAt,
                 model: model,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
+                cacheWriteTokens: cacheWriteTokens,
+                cacheReadTokens: cacheReadTokens,
               ),
           createCompanionCallback:
               ({
@@ -6446,12 +9282,16 @@ class $$AiExpensesTableTableManager
                 required String model,
                 required int inputTokens,
                 required int outputTokens,
+                Value<int> cacheWriteTokens = const Value.absent(),
+                Value<int> cacheReadTokens = const Value.absent(),
               }) => AiExpensesCompanion.insert(
                 id: id,
                 spentAt: spentAt,
                 model: model,
                 inputTokens: inputTokens,
                 outputTokens: outputTokens,
+                cacheWriteTokens: cacheWriteTokens,
+                cacheReadTokens: cacheReadTokens,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -6626,6 +9466,2204 @@ typedef $$SettingsTableProcessedTableManager =
       SettingsRow,
       PrefetchHooks Function()
     >;
+typedef $$ConversationsTableCreateCompanionBuilder =
+    ConversationsCompanion Function({
+      required String id,
+      Value<String?> title,
+      required DateTime createdAt,
+      required DateTime lastMessageAt,
+      Value<int?> cardId,
+      Value<String?> cardContext,
+      Value<String?> cardFront,
+      Value<String?> cardBack,
+      Value<int?> courseId,
+      Value<String?> courseTitle,
+      Value<List<AiUsage>> usage,
+      Value<int> rowid,
+    });
+typedef $$ConversationsTableUpdateCompanionBuilder =
+    ConversationsCompanion Function({
+      Value<String> id,
+      Value<String?> title,
+      Value<DateTime> createdAt,
+      Value<DateTime> lastMessageAt,
+      Value<int?> cardId,
+      Value<String?> cardContext,
+      Value<String?> cardFront,
+      Value<String?> cardBack,
+      Value<int?> courseId,
+      Value<String?> courseTitle,
+      Value<List<AiUsage>> usage,
+      Value<int> rowid,
+    });
+
+final class $$ConversationsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $ConversationsTable, ConversationRow> {
+  $$ConversationsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CardsTable _cardIdTable(_$AppDatabase db) =>
+      db.cards.createAlias('conversations__card_id__cards__id');
+
+  $$CardsTableProcessedTableManager? get cardId {
+    final $_column = $_itemColumn<int>('card_id');
+    if ($_column == null) return null;
+    final manager = $$CardsTableTableManager(
+      $_db,
+      $_db.cards,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_cardIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CoursesTable _courseIdTable(_$AppDatabase db) =>
+      db.courses.createAlias('conversations__course_id__courses__id');
+
+  $$CoursesTableProcessedTableManager? get courseId {
+    final $_column = $_itemColumn<int>('course_id');
+    if ($_column == null) return null;
+    final manager = $$CoursesTableTableManager(
+      $_db,
+      $_db.courses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_courseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$MessagesTable, List<MessageRow>>
+  _messagesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.messages,
+    aliasName: 'conversations__id__messages__conversation_id',
+  );
+
+  $$MessagesTableProcessedTableManager get messagesRefs {
+    final manager = $$MessagesTableTableManager(
+      $_db,
+      $_db.messages,
+    ).filter((f) => f.conversationId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_messagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ChatHistoryTable, List<ChatHistoryRow>>
+  _chatHistoryRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.chatHistory,
+    aliasName: 'conversations__id__chat_history__conversation_id',
+  );
+
+  $$ChatHistoryTableProcessedTableManager get chatHistoryRefs {
+    final manager = $$ChatHistoryTableTableManager(
+      $_db,
+      $_db.chatHistory,
+    ).filter((f) => f.conversationId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_chatHistoryRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ConversationsTableFilterComposer
+    extends Composer<_$AppDatabase, $ConversationsTable> {
+  $$ConversationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastMessageAt => $composableBuilder(
+    column: $table.lastMessageAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardContext => $composableBuilder(
+    column: $table.cardContext,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardFront => $composableBuilder(
+    column: $table.cardFront,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cardBack => $composableBuilder(
+    column: $table.cardBack,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get courseTitle => $composableBuilder(
+    column: $table.courseTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<AiUsage>, List<AiUsage>, String>
+  get usage => $composableBuilder(
+    column: $table.usage,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  $$CardsTableFilterComposer get cardId {
+    final $$CardsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.cards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardsTableFilterComposer(
+            $db: $db,
+            $table: $db.cards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableFilterComposer get courseId {
+    final $$CoursesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableFilterComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> messagesRefs(
+    Expression<bool> Function($$MessagesTableFilterComposer f) f,
+  ) {
+    final $$MessagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.conversationId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableFilterComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> chatHistoryRefs(
+    Expression<bool> Function($$ChatHistoryTableFilterComposer f) f,
+  ) {
+    final $$ChatHistoryTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.chatHistory,
+      getReferencedColumn: (t) => t.conversationId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChatHistoryTableFilterComposer(
+            $db: $db,
+            $table: $db.chatHistory,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ConversationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ConversationsTable> {
+  $$ConversationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastMessageAt => $composableBuilder(
+    column: $table.lastMessageAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cardContext => $composableBuilder(
+    column: $table.cardContext,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cardFront => $composableBuilder(
+    column: $table.cardFront,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cardBack => $composableBuilder(
+    column: $table.cardBack,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get courseTitle => $composableBuilder(
+    column: $table.courseTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get usage => $composableBuilder(
+    column: $table.usage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CardsTableOrderingComposer get cardId {
+    final $$CardsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.cards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardsTableOrderingComposer(
+            $db: $db,
+            $table: $db.cards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableOrderingComposer get courseId {
+    final $$CoursesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableOrderingComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ConversationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ConversationsTable> {
+  $$ConversationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastMessageAt => $composableBuilder(
+    column: $table.lastMessageAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cardContext => $composableBuilder(
+    column: $table.cardContext,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cardFront =>
+      $composableBuilder(column: $table.cardFront, builder: (column) => column);
+
+  GeneratedColumn<String> get cardBack =>
+      $composableBuilder(column: $table.cardBack, builder: (column) => column);
+
+  GeneratedColumn<String> get courseTitle => $composableBuilder(
+    column: $table.courseTitle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<List<AiUsage>, String> get usage =>
+      $composableBuilder(column: $table.usage, builder: (column) => column);
+
+  $$CardsTableAnnotationComposer get cardId {
+    final $$CardsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.cards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableAnnotationComposer get courseId {
+    final $$CoursesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> messagesRefs<T extends Object>(
+    Expression<T> Function($$MessagesTableAnnotationComposer a) f,
+  ) {
+    final $$MessagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.conversationId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> chatHistoryRefs<T extends Object>(
+    Expression<T> Function($$ChatHistoryTableAnnotationComposer a) f,
+  ) {
+    final $$ChatHistoryTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.chatHistory,
+      getReferencedColumn: (t) => t.conversationId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChatHistoryTableAnnotationComposer(
+            $db: $db,
+            $table: $db.chatHistory,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ConversationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ConversationsTable,
+          ConversationRow,
+          $$ConversationsTableFilterComposer,
+          $$ConversationsTableOrderingComposer,
+          $$ConversationsTableAnnotationComposer,
+          $$ConversationsTableCreateCompanionBuilder,
+          $$ConversationsTableUpdateCompanionBuilder,
+          (ConversationRow, $$ConversationsTableReferences),
+          ConversationRow,
+          PrefetchHooks Function({
+            bool cardId,
+            bool courseId,
+            bool messagesRefs,
+            bool chatHistoryRefs,
+          })
+        > {
+  $$ConversationsTableTableManager(_$AppDatabase db, $ConversationsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ConversationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ConversationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ConversationsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> title = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> lastMessageAt = const Value.absent(),
+                Value<int?> cardId = const Value.absent(),
+                Value<String?> cardContext = const Value.absent(),
+                Value<String?> cardFront = const Value.absent(),
+                Value<String?> cardBack = const Value.absent(),
+                Value<int?> courseId = const Value.absent(),
+                Value<String?> courseTitle = const Value.absent(),
+                Value<List<AiUsage>> usage = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConversationsCompanion(
+                id: id,
+                title: title,
+                createdAt: createdAt,
+                lastMessageAt: lastMessageAt,
+                cardId: cardId,
+                cardContext: cardContext,
+                cardFront: cardFront,
+                cardBack: cardBack,
+                courseId: courseId,
+                courseTitle: courseTitle,
+                usage: usage,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> title = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime lastMessageAt,
+                Value<int?> cardId = const Value.absent(),
+                Value<String?> cardContext = const Value.absent(),
+                Value<String?> cardFront = const Value.absent(),
+                Value<String?> cardBack = const Value.absent(),
+                Value<int?> courseId = const Value.absent(),
+                Value<String?> courseTitle = const Value.absent(),
+                Value<List<AiUsage>> usage = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConversationsCompanion.insert(
+                id: id,
+                title: title,
+                createdAt: createdAt,
+                lastMessageAt: lastMessageAt,
+                cardId: cardId,
+                cardContext: cardContext,
+                cardFront: cardFront,
+                cardBack: cardBack,
+                courseId: courseId,
+                courseTitle: courseTitle,
+                usage: usage,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ConversationsTable, ConversationRow>(table),
+                  $$ConversationsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                cardId = false,
+                courseId = false,
+                messagesRefs = false,
+                chatHistoryRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (messagesRefs) db.messages,
+                    if (chatHistoryRefs) db.chatHistory,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (cardId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.cardId,
+                            referencedTable: $$ConversationsTableReferences
+                                ._cardIdTable(db),
+                            referencedColumn: $$ConversationsTableReferences
+                                ._cardIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (courseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.courseId,
+                            referencedTable: $$ConversationsTableReferences
+                                ._courseIdTable(db),
+                            referencedColumn: $$ConversationsTableReferences
+                                ._courseIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (messagesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConversationRow,
+                          $ConversationsTable,
+                          MessageRow,
+                          $MessagesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConversationsTableReferences
+                              ._messagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConversationsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).messagesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'conversation_id',
+                          typedResults: items,
+                        ),
+                      if (chatHistoryRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConversationRow,
+                          $ConversationsTable,
+                          ChatHistoryRow,
+                          $ChatHistoryTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConversationsTableReferences
+                              ._chatHistoryRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConversationsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).chatHistoryRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'conversation_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ConversationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ConversationsTable,
+      ConversationRow,
+      $$ConversationsTableFilterComposer,
+      $$ConversationsTableOrderingComposer,
+      $$ConversationsTableAnnotationComposer,
+      $$ConversationsTableCreateCompanionBuilder,
+      $$ConversationsTableUpdateCompanionBuilder,
+      (ConversationRow, $$ConversationsTableReferences),
+      ConversationRow,
+      PrefetchHooks Function({
+        bool cardId,
+        bool courseId,
+        bool messagesRefs,
+        bool chatHistoryRefs,
+      })
+    >;
+typedef $$MessagesTableCreateCompanionBuilder = MessagesCompanion Function({
+  required String id,
+  required String conversationId,
+  required int position,
+  required ChatRole role,
+  required String content,
+  Value<List<String>> photos,
+  Value<int> photoCount,
+  required DateTime createdAt,
+  required AnswerState state,
+  Value<AiErrorKind?> errorKind,
+  Value<String?> errorDetail,
+  Value<List<AiUsage>> usage,
+  Value<String?> summary,
+  Value<int> rowid,
+});
+typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
+  Value<String> id,
+  Value<String> conversationId,
+  Value<int> position,
+  Value<ChatRole> role,
+  Value<String> content,
+  Value<List<String>> photos,
+  Value<int> photoCount,
+  Value<DateTime> createdAt,
+  Value<AnswerState> state,
+  Value<AiErrorKind?> errorKind,
+  Value<String?> errorDetail,
+  Value<List<AiUsage>> usage,
+  Value<String?> summary,
+  Value<int> rowid,
+});
+
+final class $$MessagesTableReferences
+    extends BaseReferences<_$AppDatabase, $MessagesTable, MessageRow> {
+  $$MessagesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ConversationsTable _conversationIdTable(_$AppDatabase db) => db
+      .conversations
+      .createAlias('messages__conversation_id__conversations__id');
+
+  $$ConversationsTableProcessedTableManager get conversationId {
+    final $_column = $_itemColumn<String>('conversation_id')!;
+
+    final manager = $$ConversationsTableTableManager(
+      $_db,
+      $_db.conversations,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_conversationIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$MessageDocumentsTable, List<MessageDocumentRow>>
+  _messageDocumentsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.messageDocuments,
+    aliasName: 'messages__id__message_documents__message_id',
+  );
+
+  $$MessageDocumentsTableProcessedTableManager get messageDocumentsRefs {
+    final manager = $$MessageDocumentsTableTableManager(
+      $_db,
+      $_db.messageDocuments,
+    ).filter((f) => f.messageId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _messageDocumentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ChatHistoryTable, List<ChatHistoryRow>>
+  _chatHistoryRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.chatHistory,
+    aliasName: 'messages__id__chat_history__message_id',
+  );
+
+  $$ChatHistoryTableProcessedTableManager get chatHistoryRefs {
+    final manager = $$ChatHistoryTableTableManager(
+      $_db,
+      $_db.chatHistory,
+    ).filter((f) => f.messageId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_chatHistoryRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$MessagesTableFilterComposer
+    extends Composer<_$AppDatabase, $MessagesTable> {
+  $$MessagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ChatRole, ChatRole, String> get role =>
+      $composableBuilder(
+        column: $table.role,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<String>, List<String>, String>
+  get photos => $composableBuilder(
+    column: $table.photos,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<int> get photoCount => $composableBuilder(
+    column: $table.photoCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<AnswerState, AnswerState, String> get state =>
+      $composableBuilder(
+        column: $table.state,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnWithTypeConverterFilters<AiErrorKind?, AiErrorKind, String>
+  get errorKind => $composableBuilder(
+    column: $table.errorKind,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get errorDetail => $composableBuilder(
+    column: $table.errorDetail,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<AiUsage>, List<AiUsage>, String>
+  get usage => $composableBuilder(
+    column: $table.usage,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ConversationsTableFilterComposer get conversationId {
+    final $$ConversationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableFilterComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> messageDocumentsRefs(
+    Expression<bool> Function($$MessageDocumentsTableFilterComposer f) f,
+  ) {
+    final $$MessageDocumentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messageDocuments,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessageDocumentsTableFilterComposer(
+            $db: $db,
+            $table: $db.messageDocuments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> chatHistoryRefs(
+    Expression<bool> Function($$ChatHistoryTableFilterComposer f) f,
+  ) {
+    final $$ChatHistoryTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.chatHistory,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChatHistoryTableFilterComposer(
+            $db: $db,
+            $table: $db.chatHistory,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$MessagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $MessagesTable> {
+  $$MessagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get photos => $composableBuilder(
+    column: $table.photos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get photoCount => $composableBuilder(
+    column: $table.photoCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorKind => $composableBuilder(
+    column: $table.errorKind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get errorDetail => $composableBuilder(
+    column: $table.errorDetail,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get usage => $composableBuilder(
+    column: $table.usage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ConversationsTableOrderingComposer get conversationId {
+    final $$ConversationsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableOrderingComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MessagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MessagesTable> {
+  $$MessagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<ChatRole, String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<String>, String> get photos =>
+      $composableBuilder(column: $table.photos, builder: (column) => column);
+
+  GeneratedColumn<int> get photoCount => $composableBuilder(
+    column: $table.photoCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AnswerState, String> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AiErrorKind?, String> get errorKind =>
+      $composableBuilder(column: $table.errorKind, builder: (column) => column);
+
+  GeneratedColumn<String> get errorDetail => $composableBuilder(
+    column: $table.errorDetail,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<List<AiUsage>, String> get usage =>
+      $composableBuilder(column: $table.usage, builder: (column) => column);
+
+  GeneratedColumn<String> get summary =>
+      $composableBuilder(column: $table.summary, builder: (column) => column);
+
+  $$ConversationsTableAnnotationComposer get conversationId {
+    final $$ConversationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> messageDocumentsRefs<T extends Object>(
+    Expression<T> Function($$MessageDocumentsTableAnnotationComposer a) f,
+  ) {
+    final $$MessageDocumentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.messageDocuments,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessageDocumentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messageDocuments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> chatHistoryRefs<T extends Object>(
+    Expression<T> Function($$ChatHistoryTableAnnotationComposer a) f,
+  ) {
+    final $$ChatHistoryTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.chatHistory,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChatHistoryTableAnnotationComposer(
+            $db: $db,
+            $table: $db.chatHistory,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$MessagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MessagesTable,
+          MessageRow,
+          $$MessagesTableFilterComposer,
+          $$MessagesTableOrderingComposer,
+          $$MessagesTableAnnotationComposer,
+          $$MessagesTableCreateCompanionBuilder,
+          $$MessagesTableUpdateCompanionBuilder,
+          (MessageRow, $$MessagesTableReferences),
+          MessageRow,
+          PrefetchHooks Function({
+            bool conversationId,
+            bool messageDocumentsRefs,
+            bool chatHistoryRefs,
+          })
+        > {
+  $$MessagesTableTableManager(_$AppDatabase db, $MessagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MessagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MessagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MessagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> conversationId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<ChatRole> role = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<List<String>> photos = const Value.absent(),
+                Value<int> photoCount = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<AnswerState> state = const Value.absent(),
+                Value<AiErrorKind?> errorKind = const Value.absent(),
+                Value<String?> errorDetail = const Value.absent(),
+                Value<List<AiUsage>> usage = const Value.absent(),
+                Value<String?> summary = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MessagesCompanion(
+                id: id,
+                conversationId: conversationId,
+                position: position,
+                role: role,
+                content: content,
+                photos: photos,
+                photoCount: photoCount,
+                createdAt: createdAt,
+                state: state,
+                errorKind: errorKind,
+                errorDetail: errorDetail,
+                usage: usage,
+                summary: summary,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String conversationId,
+                required int position,
+                required ChatRole role,
+                required String content,
+                Value<List<String>> photos = const Value.absent(),
+                Value<int> photoCount = const Value.absent(),
+                required DateTime createdAt,
+                required AnswerState state,
+                Value<AiErrorKind?> errorKind = const Value.absent(),
+                Value<String?> errorDetail = const Value.absent(),
+                Value<List<AiUsage>> usage = const Value.absent(),
+                Value<String?> summary = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MessagesCompanion.insert(
+                id: id,
+                conversationId: conversationId,
+                position: position,
+                role: role,
+                content: content,
+                photos: photos,
+                photoCount: photoCount,
+                createdAt: createdAt,
+                state: state,
+                errorKind: errorKind,
+                errorDetail: errorDetail,
+                usage: usage,
+                summary: summary,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MessagesTable, MessageRow>(table),
+                  $$MessagesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                conversationId = false,
+                messageDocumentsRefs = false,
+                chatHistoryRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (messageDocumentsRefs) db.messageDocuments,
+                    if (chatHistoryRefs) db.chatHistory,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (conversationId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.conversationId,
+                            referencedTable: $$MessagesTableReferences
+                                ._conversationIdTable(db),
+                            referencedColumn: $$MessagesTableReferences
+                                ._conversationIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (messageDocumentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MessageRow,
+                          $MessagesTable,
+                          MessageDocumentRow,
+                          $MessageDocumentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MessagesTableReferences
+                              ._messageDocumentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MessagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).messageDocumentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'message_id',
+                          typedResults: items,
+                        ),
+                      if (chatHistoryRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MessageRow,
+                          $MessagesTable,
+                          ChatHistoryRow,
+                          $ChatHistoryTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MessagesTableReferences
+                              ._chatHistoryRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MessagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).chatHistoryRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'message_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$MessagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MessagesTable,
+      MessageRow,
+      $$MessagesTableFilterComposer,
+      $$MessagesTableOrderingComposer,
+      $$MessagesTableAnnotationComposer,
+      $$MessagesTableCreateCompanionBuilder,
+      $$MessagesTableUpdateCompanionBuilder,
+      (MessageRow, $$MessagesTableReferences),
+      MessageRow,
+      PrefetchHooks Function({
+        bool conversationId,
+        bool messageDocumentsRefs,
+        bool chatHistoryRefs,
+      })
+    >;
+typedef $$MessageDocumentsTableCreateCompanionBuilder =
+    MessageDocumentsCompanion Function({
+      required String messageId,
+      required int position,
+      Value<int?> courseId,
+      required String title,
+      Value<int> rowid,
+    });
+typedef $$MessageDocumentsTableUpdateCompanionBuilder =
+    MessageDocumentsCompanion Function({
+      Value<String> messageId,
+      Value<int> position,
+      Value<int?> courseId,
+      Value<String> title,
+      Value<int> rowid,
+    });
+
+final class $$MessageDocumentsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $MessageDocumentsTable,
+          MessageDocumentRow
+        > {
+  $$MessageDocumentsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $MessagesTable _messageIdTable(_$AppDatabase db) =>
+      db.messages.createAlias('message_documents__message_id__messages__id');
+
+  $$MessagesTableProcessedTableManager get messageId {
+    final $_column = $_itemColumn<String>('message_id')!;
+
+    final manager = $$MessagesTableTableManager(
+      $_db,
+      $_db.messages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_messageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CoursesTable _courseIdTable(_$AppDatabase db) =>
+      db.courses.createAlias('message_documents__course_id__courses__id');
+
+  $$CoursesTableProcessedTableManager? get courseId {
+    final $_column = $_itemColumn<int>('course_id');
+    if ($_column == null) return null;
+    final manager = $$CoursesTableTableManager(
+      $_db,
+      $_db.courses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_courseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$MessageDocumentsTableFilterComposer
+    extends Composer<_$AppDatabase, $MessageDocumentsTable> {
+  $$MessageDocumentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MessagesTableFilterComposer get messageId {
+    final $$MessagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableFilterComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableFilterComposer get courseId {
+    final $$CoursesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableFilterComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MessageDocumentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $MessageDocumentsTable> {
+  $$MessageDocumentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MessagesTableOrderingComposer get messageId {
+    final $$MessagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableOrderingComposer get courseId {
+    final $$CoursesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableOrderingComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MessageDocumentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MessageDocumentsTable> {
+  $$MessageDocumentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  $$MessagesTableAnnotationComposer get messageId {
+    final $$MessagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CoursesTableAnnotationComposer get courseId {
+    final $$CoursesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.courseId,
+      referencedTable: $db.courses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CoursesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.courses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MessageDocumentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MessageDocumentsTable,
+          MessageDocumentRow,
+          $$MessageDocumentsTableFilterComposer,
+          $$MessageDocumentsTableOrderingComposer,
+          $$MessageDocumentsTableAnnotationComposer,
+          $$MessageDocumentsTableCreateCompanionBuilder,
+          $$MessageDocumentsTableUpdateCompanionBuilder,
+          (MessageDocumentRow, $$MessageDocumentsTableReferences),
+          MessageDocumentRow,
+          PrefetchHooks Function({bool messageId, bool courseId})
+        > {
+  $$MessageDocumentsTableTableManager(
+    _$AppDatabase db,
+    $MessageDocumentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MessageDocumentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MessageDocumentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MessageDocumentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> messageId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int?> courseId = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MessageDocumentsCompanion(
+                messageId: messageId,
+                position: position,
+                courseId: courseId,
+                title: title,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String messageId,
+                required int position,
+                Value<int?> courseId = const Value.absent(),
+                required String title,
+                Value<int> rowid = const Value.absent(),
+              }) => MessageDocumentsCompanion.insert(
+                messageId: messageId,
+                position: position,
+                courseId: courseId,
+                title: title,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MessageDocumentsTable, MessageDocumentRow>(
+                    table,
+                  ),
+                  $$MessageDocumentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({messageId = false, courseId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (messageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.messageId,
+                        referencedTable: $$MessageDocumentsTableReferences
+                            ._messageIdTable(db),
+                        referencedColumn: $$MessageDocumentsTableReferences
+                            ._messageIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (courseId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.courseId,
+                        referencedTable: $$MessageDocumentsTableReferences
+                            ._courseIdTable(db),
+                        referencedColumn: $$MessageDocumentsTableReferences
+                            ._courseIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$MessageDocumentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MessageDocumentsTable,
+      MessageDocumentRow,
+      $$MessageDocumentsTableFilterComposer,
+      $$MessageDocumentsTableOrderingComposer,
+      $$MessageDocumentsTableAnnotationComposer,
+      $$MessageDocumentsTableCreateCompanionBuilder,
+      $$MessageDocumentsTableUpdateCompanionBuilder,
+      (MessageDocumentRow, $$MessageDocumentsTableReferences),
+      MessageDocumentRow,
+      PrefetchHooks Function({bool messageId, bool courseId})
+    >;
+typedef $$ChatHistoryTableCreateCompanionBuilder =
+    ChatHistoryCompanion Function({
+      Value<int> id,
+      required String conversationId,
+      Value<String?> messageId,
+      required AiProvider provider,
+      required String model,
+      required String content,
+    });
+typedef $$ChatHistoryTableUpdateCompanionBuilder =
+    ChatHistoryCompanion Function({
+      Value<int> id,
+      Value<String> conversationId,
+      Value<String?> messageId,
+      Value<AiProvider> provider,
+      Value<String> model,
+      Value<String> content,
+    });
+
+final class $$ChatHistoryTableReferences
+    extends BaseReferences<_$AppDatabase, $ChatHistoryTable, ChatHistoryRow> {
+  $$ChatHistoryTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ConversationsTable _conversationIdTable(_$AppDatabase db) => db
+      .conversations
+      .createAlias('chat_history__conversation_id__conversations__id');
+
+  $$ConversationsTableProcessedTableManager get conversationId {
+    final $_column = $_itemColumn<String>('conversation_id')!;
+
+    final manager = $$ConversationsTableTableManager(
+      $_db,
+      $_db.conversations,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_conversationIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $MessagesTable _messageIdTable(_$AppDatabase db) =>
+      db.messages.createAlias('chat_history__message_id__messages__id');
+
+  $$MessagesTableProcessedTableManager? get messageId {
+    final $_column = $_itemColumn<String>('message_id');
+    if ($_column == null) return null;
+    final manager = $$MessagesTableTableManager(
+      $_db,
+      $_db.messages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_messageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ChatHistoryTableFilterComposer
+    extends Composer<_$AppDatabase, $ChatHistoryTable> {
+  $$ChatHistoryTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<AiProvider, AiProvider, String> get provider =>
+      $composableBuilder(
+        column: $table.provider,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get model => $composableBuilder(
+    column: $table.model,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ConversationsTableFilterComposer get conversationId {
+    final $$ConversationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableFilterComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MessagesTableFilterComposer get messageId {
+    final $$MessagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableFilterComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChatHistoryTableOrderingComposer
+    extends Composer<_$AppDatabase, $ChatHistoryTable> {
+  $$ChatHistoryTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get provider => $composableBuilder(
+    column: $table.provider,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get model => $composableBuilder(
+    column: $table.model,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ConversationsTableOrderingComposer get conversationId {
+    final $$ConversationsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableOrderingComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MessagesTableOrderingComposer get messageId {
+    final $$MessagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChatHistoryTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ChatHistoryTable> {
+  $$ChatHistoryTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AiProvider, String> get provider =>
+      $composableBuilder(column: $table.provider, builder: (column) => column);
+
+  GeneratedColumn<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  $$ConversationsTableAnnotationComposer get conversationId {
+    final $$ConversationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.conversations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MessagesTableAnnotationComposer get messageId {
+    final $$MessagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChatHistoryTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ChatHistoryTable,
+          ChatHistoryRow,
+          $$ChatHistoryTableFilterComposer,
+          $$ChatHistoryTableOrderingComposer,
+          $$ChatHistoryTableAnnotationComposer,
+          $$ChatHistoryTableCreateCompanionBuilder,
+          $$ChatHistoryTableUpdateCompanionBuilder,
+          (ChatHistoryRow, $$ChatHistoryTableReferences),
+          ChatHistoryRow,
+          PrefetchHooks Function({bool conversationId, bool messageId})
+        > {
+  $$ChatHistoryTableTableManager(_$AppDatabase db, $ChatHistoryTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChatHistoryTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChatHistoryTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ChatHistoryTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> conversationId = const Value.absent(),
+                Value<String?> messageId = const Value.absent(),
+                Value<AiProvider> provider = const Value.absent(),
+                Value<String> model = const Value.absent(),
+                Value<String> content = const Value.absent(),
+              }) => ChatHistoryCompanion(
+                id: id,
+                conversationId: conversationId,
+                messageId: messageId,
+                provider: provider,
+                model: model,
+                content: content,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String conversationId,
+                Value<String?> messageId = const Value.absent(),
+                required AiProvider provider,
+                required String model,
+                required String content,
+              }) => ChatHistoryCompanion.insert(
+                id: id,
+                conversationId: conversationId,
+                messageId: messageId,
+                provider: provider,
+                model: model,
+                content: content,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ChatHistoryTable, ChatHistoryRow>(table),
+                  $$ChatHistoryTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({conversationId = false, messageId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (conversationId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.conversationId,
+                        referencedTable: $$ChatHistoryTableReferences
+                            ._conversationIdTable(db),
+                        referencedColumn: $$ChatHistoryTableReferences
+                            ._conversationIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (messageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.messageId,
+                        referencedTable: $$ChatHistoryTableReferences
+                            ._messageIdTable(db),
+                        referencedColumn: $$ChatHistoryTableReferences
+                            ._messageIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ChatHistoryTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ChatHistoryTable,
+      ChatHistoryRow,
+      $$ChatHistoryTableFilterComposer,
+      $$ChatHistoryTableOrderingComposer,
+      $$ChatHistoryTableAnnotationComposer,
+      $$ChatHistoryTableCreateCompanionBuilder,
+      $$ChatHistoryTableUpdateCompanionBuilder,
+      (ChatHistoryRow, $$ChatHistoryTableReferences),
+      ChatHistoryRow,
+      PrefetchHooks Function({bool conversationId, bool messageId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6644,4 +11682,12 @@ class $AppDatabaseManager {
       $$AiExpensesTableTableManager(_db, _db.aiExpenses);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$ConversationsTableTableManager get conversations =>
+      $$ConversationsTableTableManager(_db, _db.conversations);
+  $$MessagesTableTableManager get messages =>
+      $$MessagesTableTableManager(_db, _db.messages);
+  $$MessageDocumentsTableTableManager get messageDocuments =>
+      $$MessageDocumentsTableTableManager(_db, _db.messageDocuments);
+  $$ChatHistoryTableTableManager get chatHistory =>
+      $$ChatHistoryTableTableManager(_db, _db.chatHistory);
 }

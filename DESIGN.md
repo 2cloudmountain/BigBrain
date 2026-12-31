@@ -136,7 +136,7 @@ Une action secondaire (« Nouveau dossier ») se place en haut à droite, au-des
 ### B. Écran ouvert (dossier, parcours des fiches, préparation)
 **En-tête coloré**, puis zone `paper` jusqu'en bas. L'en-tête a l'aplat du dossier. Ligne du haut, 48 : retour à gauche, chemin s'il y en a un, actions à droite. Dessous, le titre `poster` à gauche, sur deux lignes au maximum, calé en bas ; à droite, le tableau, collé au bord droit et au bord bas, sur 35 à 50 % de la largeur. Hauteur totale : 176 environ, 200 avec un titre sur deux lignes. Le titre ne passe jamais sur le tableau.
 
-**Écran d'un dossier** : le chemin en haut, les dossiers qu'il contient (lignes de dossier), puis ses cours (lignes de lecture). Le même ordre, les sous-dossiers d'abord, vaut pour le parcours des fiches et le choix des cours à réviser. « Nouveau dossier » et le menu du dossier ouvert sont en haut à droite ; une nouvelle action sur le dossier s'ajoute dans ce menu (« Importer des notes », « Exporter vers Obsidian »), pour laisser sa place au chemin. Action principale : « Nouveau cours », en bas. Le retour mène au dossier parent.
+**Écran d'un dossier** : le chemin en haut, les dossiers qu'il contient (lignes de dossier), puis ses cours (lignes de lecture). Sous le titre, « Annale » ou « TD » ; rien pour un cours. Le même ordre, les sous-dossiers d'abord, vaut pour le parcours des fiches et le choix des cours à réviser. « Nouveau dossier » et le menu du dossier ouvert sont en haut à droite ; une nouvelle action sur le dossier s'ajoute dans ce menu (« Importer des notes », « Exporter vers Obsidian »), pour laisser sa place au chemin. Action principale : « Nouveau cours », en bas. Le retour mène au dossier parent.
 
 ### C. Formulaire ou tâche (créer, envoyer)
 En-tête de B. Dessous, zone `paper` d'un seul tenant, découpée par des filets, dans l'ordre où on remplit. Les choix de même niveau forment une **rangée de blocs collés**, bord à bord. L'action principale est un bloc `action` pleine largeur, collé en bas de l'écran.
@@ -197,7 +197,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Boîte de dialogue** : fond `paper`, angles droits, marge 24, titre en 26 graisse 500. Bouton de confirmation : rectangle `action`. Annuler : texte seul. Une suppression n'est pas rouge : c'est le titre qui prévient.
 
-**Boîte de choix** : boîte de dialogue où l'on choisit une action parmi deux ou trois. Titre, puis une ligne de lecture par choix (icône, nom, explication), collées aux bords et séparées par un filet, puis Annuler en texte seul en bas à droite. Marge de 20 pour aligner le titre sur les lignes. Toucher une ligne suffit : pas de bouton de confirmation. Largeur maximale 680, comme la boîte de liste (`ChoiceDialog`).
+**Boîte de choix** : boîte de dialogue où l'on choisit une action parmi deux ou trois. Titre, puis une ligne de lecture par choix (icône, nom, explication), collées aux bords et séparées par un filet, puis Annuler en texte seul en bas à droite. Marge de 20 pour aligner le titre sur les lignes. Toucher une ligne suffit : pas de bouton de confirmation. Si un choix est déjà en place (type d'un document), une coche de 24 le montre à droite. Largeur maximale 680, comme la boîte de liste (`ChoiceDialog`).
 
 **Boîte de liste** : boîte de dialogue qui montre une longue liste de noms, ouverte par une ligne de lecture qui en donne le nombre. Titre, noms en `small`, puis Fermer en texte seul en bas à droite. Tout défile ensemble (`NameListDialog`, ouverte par `NameListRow`).
 

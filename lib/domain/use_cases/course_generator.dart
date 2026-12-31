@@ -325,7 +325,9 @@ class CourseGenerator {
 
   Future<void> _save(Generation generation) async {
     try {
-      final cards = _readCards(generation, generation.cardsJson!);
+      // Already checked when it was received. The user may have changed the kind
+      // of the document since: an empty list must not become an error.
+      final cards = readCards(generation.cardsJson!, allowNone: true).cards;
       if (generation.isCardsOnly) {
         await _generations.finishCards(generation.id, cards);
         return;
@@ -348,7 +350,7 @@ class CourseGenerator {
       : courseTitle(content);
 
   static List<CardDraft> _readCards(Generation generation, String json) =>
-      readCards(json, allowNone: generation.isCorrection).cards;
+      readCards(json, allowNone: generation.kind.isCorrection).cards;
 
   static AiException _notSaved(Object error) =>
       AiException(AiErrorKind.notSaved, '${error.runtimeType}');

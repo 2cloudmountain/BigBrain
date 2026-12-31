@@ -1,3 +1,5 @@
+import 'document_kind.dart';
+
 /// A course in a list: everything except its text, which can be long and is
 /// only needed to read the course (see Course).
 class CourseSummary {
@@ -5,6 +7,7 @@ class CourseSummary {
     required this.id,
     required this.subjectId,
     required this.title,
+    this.kind = DocumentKind.course,
     this.createdAt,
   });
 
@@ -14,6 +17,8 @@ class CourseSummary {
   final int subjectId;
 
   final String title;
+
+  final DocumentKind kind;
 
   /// Only read for the exports and the imports of notes: see [exportKey].
   final DateTime? createdAt;

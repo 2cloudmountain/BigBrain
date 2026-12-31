@@ -19,6 +19,7 @@ import '../core/design/colored_header.dart';
 import '../core/design/pick_field.dart';
 import '../core/design/select_field.dart';
 import '../core/design/status_line.dart';
+import '../core/document_kind_name.dart';
 import '../core/leave_guard.dart';
 import '../core/snack_bars.dart';
 import '../subjects/subject_picker_screen.dart';
@@ -289,10 +290,9 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
         const SizedBox(height: AppSizes.spaceM),
         SelectField<DocumentKind>(
           label: 'Type de document',
-          options: const [
-            (DocumentKind.course, 'Cours'),
-            (DocumentKind.exam, 'Annale'),
-            (DocumentKind.exercises, 'TD'),
+          options: [
+            for (final kind in DocumentKind.values)
+              (kind, documentKindName(kind)),
           ],
           selected: _viewModel.kind,
           onChanged: _viewModel.canChooseKind ? _viewModel.selectKind : null,

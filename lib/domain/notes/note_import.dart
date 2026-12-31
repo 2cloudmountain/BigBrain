@@ -1,4 +1,5 @@
 import '../models/course_summary.dart';
+import '../models/document_kind.dart';
 import '../models/subject.dart';
 import '../models/subject_tree.dart';
 import '../text/name_key.dart';
@@ -14,6 +15,7 @@ class ImportedNote {
     required this.content,
     this.missingImages = const [],
     this.courseKey,
+    this.kind = DocumentKind.course,
   });
 
   /// The names of the [folders] are cleaned. trim also removes invisible
@@ -28,7 +30,8 @@ class ImportedNote {
        title = note.title,
        content = note.content,
        missingImages = note.missingImages,
-       courseKey = note.courseKey;
+       courseKey = note.courseKey,
+       kind = note.kind;
 
   final List<String> folders;
   final String title;
@@ -38,6 +41,9 @@ class ImportedNote {
   /// The course that this note was exported from: see CourseSummary.exportKey.
   /// null for most notes, whose title is enough.
   final String? courseKey;
+
+  /// Of the course to create. An existing one keeps its own.
+  final DocumentKind kind;
 }
 
 /// Why a file could not become a course.
@@ -198,8 +204,7 @@ class ImportPlan {
         final isInDoubt = note.courseKey != null || sameTitle > 1;
         do {
           title = freeTitle(note.title, taken);
-        } while ((existing[nameKey(title)]?.length ?? 0) >
-            (isInDoubt ? 0 : 1));
+        } while ((existing[nameKey(title)]?.length ?? 0) > (isInDoubt ? 0 : 1));
         course = existing[nameKey(title)]?.single;
       }
       planned.add((note: note, folder: folder, title: title, existing: course));

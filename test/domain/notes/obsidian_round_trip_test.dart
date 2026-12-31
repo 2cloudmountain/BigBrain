@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:big_brain/domain/generation/ai_answers.dart';
 import 'package:big_brain/domain/models/course_summary.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/domain/models/subject.dart';
 import 'package:big_brain/domain/models/subject_tree.dart';
 import 'package:big_brain/domain/notes/note_export.dart';
@@ -490,6 +491,34 @@ void main() {
       expect(without.courseKey, isNull);
       expect(back.title, title);
       expect(back.content, without.content);
+    }
+  });
+
+  test('the kind of a document comes back; a course says nothing', () {
+    for (final title in ['Examen', 'Examen de C #']) {
+      for (final kind in DocumentKind.values) {
+        for (final key in [null, '12-1000']) {
+          final note = exportObsidianNote(
+            title: title,
+            content: '# $title\n\nTexte',
+            courseKey: key,
+            kind: kind,
+          );
+          expect(note.contains('bigbrain-kind'), kind != DocumentKind.course);
+          final back = convertObsidianNote(note, fileName: 'x.md')!;
+          expect((back.kind, back.courseKey, back.title), (kind, key, title));
+          expect(back.content, '# $title\n\nTexte');
+        }
+      }
+    }
+    // Written by hand, or by a more recent app.
+    for (final (value, kind) in [
+      ('"exercises"', DocumentKind.exercises),
+      ('other', DocumentKind.course),
+      ('', DocumentKind.course),
+    ]) {
+      final note = '---\nbigbrain-kind: $value\n---\n\n# T\n\nTexte';
+      expect(convertObsidianNote(note, fileName: 'x.md')!.kind, kind);
     }
   });
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:big_brain/data/repositories/card_repository.dart';
+import 'package:big_brain/data/repositories/chat_repository.dart';
 import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
 import 'package:big_brain/data/repositories/import_lock.dart';
@@ -9,6 +10,11 @@ import 'package:big_brain/data/repositories/settings_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_type.dart';
+import 'package:big_brain/domain/models/chat_message.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
+import 'package:big_brain/domain/models/ai_exception.dart';
+import 'package:big_brain/domain/models/ai_provider.dart';
+import 'package:big_brain/domain/models/ai_usage.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +60,7 @@ void main() {
           subjectId: 3,
           title: 'Anneaux « A »',
           content: '# Anneaux\n\$\\mathbb{Z}\$ – é 😀',
+          kind: DocumentKind.exam,
           createdAt: DateTime.utc(2026, 12, 25, 17, 54, 34, 791, 951),
         ),
       )
@@ -119,6 +126,82 @@ void main() {
           intervalBeforeDays: 0,
           intervalAfterDays: 1,
         ),
+      )
+      ..insertAll(db.conversations, [
+        ConversationRow(
+          id: _chat,
+          title: 'Anneaux',
+          createdAt: DateTime.utc(2026, 12, 25, 18),
+          lastMessageAt: DateTime.utc(2026, 12, 25, 19),
+          cardId: 7,
+          cardContext: 'c',
+          cardFront: 'f',
+          cardBack: 'b',
+          courseId: 5,
+          courseTitle: 'Anneaux « A »',
+          usage: const [AiUsage(model: 'm', inputTokens: 1, outputTokens: 2)],
+        ),
+        ConversationRow(
+          id: _emptyChat,
+          createdAt: DateTime.utc(2026, 12, 26),
+          lastMessageAt: DateTime.utc(2026, 12, 26),
+          usage: const [],
+        ),
+      ])
+      ..insertAll(db.messages, [
+        MessageRow(
+          id: _question,
+          conversationId: _chat,
+          position: 0,
+          role: ChatRole.user,
+          content: r'Pourquoi $x$ ?',
+          photos: const ['g1/1.jpeg', 'g1/2.jpeg'],
+          photoCount: 2,
+          createdAt: DateTime.utc(2026, 12, 25, 18),
+          state: AnswerState.complete,
+          usage: const [],
+        ),
+        MessageRow(
+          id: _answer,
+          conversationId: _chat,
+          position: 1,
+          role: ChatRole.assistant,
+          content: 'Parce que',
+          photos: const [],
+          photoCount: 0,
+          createdAt: DateTime.utc(2026, 12, 25, 18),
+          state: AnswerState.failed,
+          errorKind: AiErrorKind.network,
+          usage: const [
+            AiUsage(
+              model: 'm',
+              inputTokens: 1,
+              outputTokens: 2,
+              cacheWriteTokens: 3,
+              cacheReadTokens: 4,
+            ),
+          ],
+          summary: 'Résumé',
+        ),
+      ])
+      ..insertAll(db.messageDocuments, const [
+        MessageDocumentRow(
+          messageId: _answer,
+          position: 0,
+          courseId: 5,
+          title: 'Anneaux',
+        ),
+        MessageDocumentRow(messageId: _answer, position: 1, title: 'Supprimé'),
+      ])
+      ..insert(
+        db.chatHistory,
+        ChatHistoryCompanion.insert(
+          conversationId: _chat,
+          messageId: const Value(_answer),
+          provider: AiProvider.claude,
+          model: 'm',
+          content: 'secret of the provider',
+        ),
       );
   });
 
@@ -127,6 +210,12 @@ void main() {
     ...await db.select(db.courses).get(),
     ...await db.select(db.cards).get(),
     ...await db.select(db.reviews).get(),
+    // Read apart from Drift: two lists with the same content are not equal in
+    // Dart. The photos are not in a backup.
+    for (final table in ['conversations', 'messages', 'message_documents'])
+      for (final row
+          in await db.customSelect('SELECT * FROM $table ORDER BY rowid').get())
+        '${Map.of(row.data)..remove('photos')}',
   ];
 
   /// A valid backup, after [change].
@@ -259,6 +348,7 @@ void main() {
           subjectId: 99,
           title: 't',
           content: 'c',
+          kind: DocumentKind.course,
           createdAt: DateTime.utc(2026),
         ),
       ],
@@ -407,6 +497,7 @@ void main() {
     await chooseChanged((json) {
       json['format'] = 1;
       _removeFolders(json);
+      _removeChats(json);
       for (final card in json['cards'] as List) {
         for (final key in [
           'phase',
@@ -441,7 +532,9 @@ void main() {
           row.copyWith(phaseBefore: const Value(null))
         else if (row is SubjectRow)
           row.copyWith(parentId: const Value(null))
-        else
+        else if (row is CourseRow)
+          row.copyWith(kind: DocumentKind.course)
+        else if (row is! String) // Not a conversation.
           row,
     ]);
     // Only the card which is not suspended.
@@ -457,6 +550,7 @@ void main() {
     await chooseChanged((json) {
       json['format'] = 2;
       _removeFolders(json);
+      _removeChats(json);
     });
 
     await backups.restore((await backups.choose())!);
@@ -465,20 +559,75 @@ void main() {
       for (final row in before)
         if (row is SubjectRow)
           row.copyWith(parentId: const Value(null))
-        else
+        else if (row is CourseRow)
+          row.copyWith(kind: DocumentKind.course)
+        else if (row is! String) // Not a conversation.
           row,
     ]);
   });
 
-  test('a file of format 3: read as it is', () async {
+  for (final format in [3, 4]) {
+    test('a file of format $format: the same, with only ordinary courses and '
+        'without conversations', () async {
+      await fill();
+      final before = await contentOf(db);
+      await chooseChanged((json) {
+        json['format'] = format;
+        _removeChats(json);
+      });
+
+      await backups.restore((await backups.choose())!);
+
+      expect(await contentOf(db), [
+        for (final row in before)
+          if (row is CourseRow)
+            row.copyWith(kind: DocumentKind.course)
+          else if (row is! String)
+            row,
+      ]);
+    });
+  }
+
+  test('conversations: without the photos, which are still announced, nor the '
+      'history of the provider', () async {
     await fill();
-    final before = await contentOf(db);
-    await chooseChanged((json) => json['format'] = 3);
+    await backups.export(BackupDestination.otherApp);
+    final text = utf8.decode(files.shared!);
+    expect(text, isNot(contains('secret of the provider')));
+    expect(text, isNot(contains('jpeg')));
 
+    files.toChoose = files.shared;
     await backups.restore((await backups.choose())!);
-
-    expect(await contentOf(db), before);
+    expect(await db.select(db.chatHistory).get(), isEmpty);
+    final chats = ChatRepository(db: db, files: MemoryFiles());
+    final [question, answer] = await chats.getMessages(_chat);
+    expect(question.photos, isEmpty);
+    expect(question.photoCount, 2);
+    expect(question.hasLostPhotos, isTrue);
+    expect(answer.hasLostPhotos, isFalse);
+    expect(answer.error!.kind, AiErrorKind.network);
+    expect(answer.summary, 'Résumé');
+    expect(
+      [for (final d in answer.documents) (d.courseId, d.title)],
+      [(5, 'Anneaux'), (null, 'Supprimé')],
+    );
+    expect(answer.usage.single.cacheReadTokens, 4);
   });
+
+  test(
+    'an answer in progress when the backup was made is interrupted',
+    () async {
+      await fill();
+      await chooseChanged((json) {
+        json['messages'][1]
+          ..['state'] = 'inProgress'
+          ..['errorKind'] = null;
+      });
+      await backups.restore((await backups.choose())!);
+      final row = (await db.select(db.messages).get()).last;
+      expect((row.state, row.content), (AnswerState.interrupted, 'Parce que'));
+    },
+  );
 
   test('method cards come back; the format says that an older app cannot read '
       'them', () async {
@@ -488,7 +637,7 @@ void main() {
     final before = await contentOf(db);
     await backups.export(BackupDestination.otherApp);
     final json = jsonDecode(utf8.decode(files.shared!)) as Json;
-    expect(json['format'], 4);
+    expect(json['format'], 5);
     expect([
       for (final card in json['cards'] as List) (card as Json)['type'],
     ], contains('method'));
@@ -500,7 +649,7 @@ void main() {
   });
 
   test('made by a more recent version', () async {
-    await chooseChanged((json) => json['format'] = 5);
+    await chooseChanged((json) => json['format'] = 6);
     await expectLater(backups.choose(), throwsProblem(BackupProblem.tooRecent));
   });
 
@@ -553,6 +702,30 @@ void main() {
       'course without subject': (j) => j['courses'][0]['subjectId'] = 4,
       'card without course': (j) => j['cards'][0]['courseId'] = 6,
       'review without card': (j) => j['reviews'][0]['cardId'] = 6,
+      'course without a kind': (j) => (j['courses'][0] as Json).remove('kind'),
+      'unknown kind': (j) => j['courses'][0]['kind'] = 'other',
+      'no conversations': (j) => j.remove('conversations'),
+      'conversation with a number as id': (j) =>
+          j['conversations'][1]['id'] = 3,
+      'same conversation twice': (j) =>
+          j['conversations'].add({...j['conversations'][0] as Json}),
+      'card of a conversation missing': (j) =>
+          j['conversations'][0]['card']['cardId'] = 99,
+      'course of a conversation missing': (j) =>
+          j['conversations'][0]['card']['courseId'] = 99,
+      'card of a conversation without text': (j) =>
+          (j['conversations'][0]['card'] as Json).remove('front'),
+      'message without conversation': (j) =>
+          j['messages'][0]['conversationId'] =
+              'aaaaaaaa-0000-4000-8000-000000000000',
+      'two messages at the same place': (j) => j['messages'][1]['position'] = 0,
+      'unknown role': (j) => j['messages'][0]['role'] = 'system',
+      'unknown state': (j) => j['messages'][1]['state'] = 'other',
+      'failed without a reason': (j) => j['messages'][1]['errorKind'] = null,
+      'negative tokens': (j) =>
+          j['messages'][1]['usage'][0]['cacheReadTokens'] = -1,
+      'document missing': (j) =>
+          j['messages'][1]['documents'][0]['courseId'] = 99,
     };
     for (final MapEntry(key: name, value: change) in changes.entries) {
       test(name, () async {
@@ -614,5 +787,20 @@ class _LargeXFile extends XFile {
 void _removeFolders(Json json) {
   for (final subject in json['subjects'] as List) {
     (subject as Json).remove('parentId');
+  }
+}
+
+const _chat = '00000000-0000-4000-8000-000000000001';
+const _emptyChat = '00000000-0000-4000-8000-000000000002';
+const _question = '00000000-0000-4000-8000-000000000003';
+const _answer = '00000000-0000-4000-8000-000000000004';
+
+/// What did not exist before format 5.
+void _removeChats(Json json) {
+  json
+    ..remove('conversations')
+    ..remove('messages');
+  for (final course in json['courses'] as List) {
+    (course as Json).remove('kind');
   }
 }

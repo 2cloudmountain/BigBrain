@@ -16,6 +16,7 @@ class ChoiceDialog<T> extends StatelessWidget {
     required this.title,
     required this.choices,
     this.detail,
+    this.selected,
   });
 
   final String title;
@@ -24,6 +25,9 @@ class ChoiceDialog<T> extends StatelessWidget {
   final String? detail;
 
   final List<Choice<T>> choices;
+
+  /// The present value, shown with a check mark. null: there is none.
+  final T? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -64,12 +68,24 @@ class ChoiceDialog<T> extends StatelessWidget {
                 ),
               ),
             for (final (index, choice) in choices.indexed)
-              ReadingRow(
-                leading: Icon(choice.icon),
-                title: choice.title,
-                subtitle: choice.subtitle,
-                onTap: () => Navigator.pop(context, choice.value),
-                showBottomHairline: index < choices.length - 1,
+              MergeSemantics(
+                child: Semantics(
+                  selected: selected == null ? null : choice.value == selected,
+                  child: ReadingRow(
+                    leading: Icon(choice.icon),
+                    title: choice.title,
+                    subtitle: choice.subtitle,
+                    trailing: selected != null && choice.value == selected
+                        ? Icon(
+                            Icons.check,
+                            size: AppSizes.iconSize,
+                            color: AppColors.of(context).ink,
+                          )
+                        : null,
+                    onTap: () => Navigator.pop(context, choice.value),
+                    showBottomHairline: index < choices.length - 1,
+                  ),
+                ),
               ),
             Align(
               alignment: Alignment.centerRight,

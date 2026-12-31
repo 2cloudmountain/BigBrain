@@ -137,7 +137,10 @@ void main() {
           (GenerationStep.done, kind),
         );
         final course = await courses.getCourse(generation.courseId!);
-        expect((course.subjectId, course.title), (subjectId, title));
+        expect(
+          (course.subjectId, course.title, course.kind),
+          (subjectId, title, kind),
+        );
         final cards = await db.select(db.cards).get();
         expect(cards, isNotEmpty);
         expect([for (final card in cards) card.type], everyElement(type));
@@ -242,6 +245,31 @@ void main() {
       ];
       expect(titles, [startsWith('# Chapitre 2'), '# Suites']);
     });
+  });
+
+  test('what the user says a document is decides if it is described', () async {
+    final suites = await courses.addCourse(
+      subjectId: subjectId,
+      title: 'Suites',
+      content: '',
+    );
+    // As after a backup is restored: no generation says that it is an exam.
+    final exam = await courses.addCourse(
+      subjectId: subjectId,
+      title: 'Examen',
+      content: '',
+      kind: DocumentKind.exam,
+    );
+    Future<List<int>> described() async => [
+      for (final course in await generations.getCoursesWithoutCorrections(
+        subjectId,
+      ))
+        course.id,
+    ];
+    expect(await described(), [suites]);
+    await courses.setCourseKind(suites, DocumentKind.exercises);
+    await courses.setCourseKind(exam, DocumentKind.course);
+    expect(await described(), [exam]);
   });
 
   test('the requests for a course are exactly what they always were', () async {

@@ -1,4 +1,5 @@
-/// What the photos or the PDF sent to the AI are.
+/// What a document is: the pages sent to the AI, and then the course or the
+/// correction written from them.
 ///
 /// The names are saved in the database: do not rename them.
 enum DocumentKind {

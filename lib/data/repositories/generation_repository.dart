@@ -104,6 +104,7 @@ class GenerationRepository {
                 files: const [],
                 createdAt: DateTime.now().toUtc(),
                 cardsForCourseId: Value(courseId),
+                kind: Value(course.kind),
               ),
             );
         return (id: id, isNew: true);
@@ -125,22 +126,14 @@ class GenerationRepository {
       _courses.getCourse(generation.cardsForCourseId!);
 
   /// The courses directly in the folder [subjectId], oldest first, without the
-  /// corrections of exams and exercises written by the AI.
-  ///
-  /// After a backup is restored, the generations are gone: the corrections it
-  /// contained cannot be recognized any more, and are included.
+  /// exams and the exercises.
   Future<List<Course>> getCoursesWithoutCorrections(int subjectId) async {
-    final corrections = _db.select(_db.generations)
-      ..where(
-        (g) =>
-            g.courseId.equalsExp(_db.courses.id) &
-            g.kind.equalsValue(DocumentKind.course).not(),
-      );
     final rows =
         await (_db.select(_db.courses)
               ..where(
                 (c) =>
-                    c.subjectId.equals(subjectId) & notExistsQuery(corrections),
+                    c.subjectId.equals(subjectId) &
+                    c.kind.equalsValue(DocumentKind.course),
               )
               ..orderBy([(c) => OrderingTerm.asc(c.id)]))
             .get();
@@ -152,6 +145,7 @@ class GenerationRepository {
           title: row.title,
           content: row.content,
           createdAt: row.createdAt,
+          kind: row.kind,
         ),
     ];
   }
@@ -216,6 +210,8 @@ class GenerationRepository {
               model: row.model,
               inputTokens: row.inputTokens,
               outputTokens: row.outputTokens,
+              cacheWriteTokens: row.cacheWriteTokens,
+              cacheReadTokens: row.cacheReadTokens,
             ),
         ],
       );
@@ -253,6 +249,7 @@ class GenerationRepository {
       subjectId: row.subjectId,
       title: title,
       content: content,
+      kind: row.kind,
     );
     await _cards.addCards(courseId, cards);
     await _update(id, GenerationsCompanion(courseId: Value(courseId)));

@@ -114,10 +114,8 @@ class GenerationViewModel extends ChangeNotifier {
           generation.reviewJson!,
         ).ignored;
       }
-      final cards = readCards(
-        generation.cardsJson!,
-        allowNone: generation.isCorrection,
-      );
+      // allowNone: checked when it was received, see CourseGenerator.
+      final cards = readCards(generation.cardsJson!, allowNone: true);
       _cardCount = cards.cards.length;
       _ignoredCards = cards.ignored;
       _course = course;

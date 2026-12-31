@@ -39,6 +39,10 @@ class MemoryFiles implements GenerationFiles {
   ];
 
   @override
+  Future<void> delete(Iterable<String> paths) async =>
+      paths.toList().forEach(saved.remove);
+
+  @override
   Future<void> deleteAllExcept(Iterable<String> used) async {
     final kept = used.toSet();
     saved.removeWhere((path, _) => !kept.contains(path));

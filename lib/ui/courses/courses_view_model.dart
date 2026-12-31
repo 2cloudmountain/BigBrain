@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/course_summary.dart';
+import '../../domain/models/document_kind.dart';
 import '../../domain/models/subject.dart';
 import '../../domain/models/subject_tree.dart';
 import '../subjects/subject_actions.dart';
@@ -139,6 +140,19 @@ class CoursesViewModel extends ChangeNotifier with SubjectActions {
     } catch (error) {
       debugPrint('CoursesViewModel.moveCourse: $error');
       return 'Impossible de déplacer le cours.';
+    }
+  }
+
+  /// Changes what [course] is said to be.
+  /// Returns null if it worked, otherwise the message to show.
+  Future<String?> changeKind(CourseSummary course, DocumentKind kind) async {
+    if (kind == course.kind) return null;
+    try {
+      await _courseRepository.setCourseKind(course.id, kind);
+      return null;
+    } catch (error) {
+      debugPrint('CoursesViewModel.changeKind: $error');
+      return 'Impossible de changer le type.';
     }
   }
 

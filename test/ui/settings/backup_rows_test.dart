@@ -1,10 +1,13 @@
 import 'dart:convert';
 
+import 'package:big_brain/data/repositories/chat_repository.dart';
+import 'package:big_brain/domain/models/chat_message.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/test_app.dart';
+import '../../helpers/test_files.dart';
 
 Future<void> tapRow(WidgetTester tester, String title) async {
   await tester.scrollUntilVisible(
@@ -57,6 +60,22 @@ void main() {
     // Back on the Courses tab, with the imported subject.
     expect(find.text('Algèbre'), findsWidgets);
     expect(find.text('Autre nom'), findsNothing);
+    await app.close(tester);
+  });
+
+  testWidgets('import: the conversations are counted, if there are some', (
+    tester,
+  ) async {
+    final app = TestApp();
+    final chats = ChatRepository(db: app.db, files: MemoryFiles());
+    final ids = await chats.addQuestion('Pourquoi ?');
+    await chats.endAnswer(ids.answerId, AnswerState.complete);
+    await app.open(tester, Routes.settings);
+    await tapRow(tester, export);
+    await tapChoice(tester, 'Partager');
+    app.backupFiles.toChoose = app.backupFiles.shared;
+    await tapRow(tester, import);
+    expect(find.textContaining('0 révision, 1 conversation.'), findsOneWidget);
     await app.close(tester);
   });
 

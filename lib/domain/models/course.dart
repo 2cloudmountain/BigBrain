@@ -1,3 +1,5 @@
+import 'document_kind.dart';
+
 /// A course of one subject, written in Markdown (Obsidian callouts + LaTeX).
 class Course {
   const Course({
@@ -6,6 +8,7 @@ class Course {
     required this.title,
     required this.content,
     required this.createdAt,
+    this.kind = DocumentKind.course,
   });
 
   final int id;
@@ -20,4 +23,6 @@ class Course {
 
   /// Creation date, in UTC.
   final DateTime createdAt;
+
+  final DocumentKind kind;
 }

@@ -1,4 +1,5 @@
 import '../generation/ai_answers.dart';
+import '../models/document_kind.dart';
 import '../text/name_key.dart';
 import 'front_matter.dart';
 import 'note_masker.dart';
@@ -11,6 +12,7 @@ class ConvertedNote {
     required this.content,
     required this.missingImages,
     this.courseKey,
+    this.kind = DocumentKind.course,
   });
 
   final String title;
@@ -24,6 +26,9 @@ class ConvertedNote {
 
   /// The course that this note was exported from, if the note says it.
   final String? courseKey;
+
+  /// What the note says it is. A course if it says nothing.
+  final DocumentKind kind;
 }
 
 /// Converts the text of an Obsidian note. [fileName] gives the title if the
@@ -37,7 +42,7 @@ ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
   if (text.startsWith('\uFEFF')) text = text.substring(1);
   text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
-  final (:title, :courseKey, :body) = splitFrontMatter(text);
+  final (:title, :courseKey, :kind, :body) = splitFrontMatter(text);
   final masker = NoteMasker();
   final images = <String>[];
   var note = masker.mask(body);
@@ -58,6 +63,7 @@ ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
     fileName: fileName,
     images: [for (final image in images) masker.unmask(image)],
     courseKey: courseKey,
+    kind: kind ?? DocumentKind.course,
   );
 }
 
@@ -72,6 +78,7 @@ ConvertedNote _withTitle(
   required String fileName,
   required List<String> images,
   required String? courseKey,
+  required DocumentKind kind,
 }) {
   // "# Title #" is another way to write "# Title".
   final heading = RegExp(r'^# +(.*?)(?: +#+)? *(?=\n|$)').firstMatch(note);
@@ -92,13 +99,13 @@ ConvertedNote _withTitle(
       hasHeading &&
       (nameKey(headingTitle) == nameKey(chosen) ||
           // A title with signs: "# C \#".
-          nameKey(headingTitle.replaceAll(_escapeSign, '')) ==
-              nameKey(chosen));
+          nameKey(headingTitle.replaceAll(_escapeSign, '')) == nameKey(chosen));
   return ConvertedNote(
     title: chosen,
     content: isSame ? withTitle(note, chosen) : '# $chosen\n\n$note',
     missingImages: images,
     courseKey: courseKey,
+    kind: kind,
   );
 }
 

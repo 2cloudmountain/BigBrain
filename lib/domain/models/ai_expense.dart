@@ -5,6 +5,8 @@ class AiExpense {
     required this.model,
     required this.inputTokens,
     required this.outputTokens,
+    this.cacheWriteTokens = 0,
+    this.cacheReadTokens = 0,
   });
 
   /// In UTC.
@@ -15,4 +17,8 @@ class AiExpense {
 
   final int inputTokens;
   final int outputTokens;
+
+  /// Not in [inputTokens]: see AiUsage.
+  final int cacheWriteTokens;
+  final int cacheReadTokens;
 }

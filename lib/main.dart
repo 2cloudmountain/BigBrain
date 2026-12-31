@@ -12,6 +12,7 @@ import 'app.dart';
 import 'data/repositories/ai_repository.dart';
 import 'data/repositories/backup_repository.dart';
 import 'data/repositories/card_repository.dart';
+import 'data/repositories/chat_repository.dart';
 import 'data/repositories/course_repository.dart';
 import 'data/repositories/generation_repository.dart';
 import 'data/repositories/import_lock.dart';
@@ -85,6 +86,13 @@ Future<void> main() async {
     courses: courses,
     cards: cards,
   );
+  final chats = ChatRepository(
+    db: database,
+    files: const GenerationFiles(
+      getApplicationSupportDirectory,
+      folder: 'conversations',
+    ),
+  );
   final importLock = ImportLock();
   final background = AndroidGenerationBackground(
     stepLabel: generationStepLabel,
@@ -121,9 +129,12 @@ Future<void> main() async {
 
   try {
     await generations.deleteUnusedFiles();
+    await chats.deleteUnusedFiles();
   } on FileSystemException {
     // Only wasted space: tried again at the next launch.
   }
+  // Before the screens: no answer can be in progress yet.
+  await chats.markInterruptedAnswers();
   // unawaited: the app opens at once, the generations continue behind it.
   unawaited(generator.resumeInterrupted());
 
@@ -137,6 +148,7 @@ Future<void> main() async {
         Provider<SubjectRepository>.value(value: subjects),
         Provider<CourseRepository>.value(value: courses),
         Provider<CardRepository>.value(value: cards),
+        Provider<ChatRepository>.value(value: chats),
         Provider<AiRepository>.value(value: ai),
         Provider<GenerationRepository>.value(value: generations),
         Provider<SettingsRepository>.value(value: SettingsRepository(database)),

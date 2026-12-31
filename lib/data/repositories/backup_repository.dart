@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show TableInfo;
+import 'package:drift/drift.dart' show OrderingTerm, TableInfo;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:image_picker/image_picker.dart' show XFile;
 
@@ -53,7 +53,7 @@ class BackupRepository {
   /// knows what the other app did: false.
   Future<bool> export(BackupDestination destination) async {
     final now = _now();
-    // A transaction: the four lists describe the same moment.
+    // A transaction: the lists describe the same moment.
     final backup = await _db.transaction(
       () async => Backup(
         exportedAt: now.toUtc(),
@@ -61,6 +61,14 @@ class BackupRepository {
         courses: await _db.select(_db.courses).get(),
         cards: await _db.select(_db.cards).get(),
         reviews: await _db.select(_db.reviews).get(),
+        conversations: await _db.select(_db.conversations).get(),
+        messages:
+            await (_db.select(_db.messages)..orderBy([
+                  (m) => OrderingTerm.asc(m.conversationId),
+                  (m) => OrderingTerm.asc(m.position),
+                ]))
+                .get(),
+        messageDocuments: await _db.select(_db.messageDocuments).get(),
       ),
     );
     // The local date: the one the user sees on the phone.
@@ -108,6 +116,8 @@ class BackupRepository {
 
   /// Replaces all the data of the app by [backup].
   ///
+  /// The photos of the replaced conversations are deleted at the next launch.
+  ///
   /// In one transaction: if anything fails, everything stays as it was.
   /// Throws a CourseInPreparationException, or an ImportInProgressException if
   /// notes are being imported.
@@ -126,6 +136,10 @@ class BackupRepository {
     // Deleting the subjects would be enough (cascade), but Drift only updates
     // the screens that show the tables named here.
     for (final table in <TableInfo>[
+      _db.chatHistory,
+      _db.messageDocuments,
+      _db.messages,
+      _db.conversations,
       _db.reviews,
       _db.cards,
       _db.generations,
@@ -141,7 +155,10 @@ class BackupRepository {
         ..insertAll(_db.subjects, parentsFirst(backup.subjects))
         ..insertAll(_db.courses, backup.courses)
         ..insertAll(_db.cards, backup.cards)
-        ..insertAll(_db.reviews, backup.reviews);
+        ..insertAll(_db.reviews, backup.reviews)
+        ..insertAll(_db.conversations, backup.conversations)
+        ..insertAll(_db.messages, backup.messages)
+        ..insertAll(_db.messageDocuments, backup.messageDocuments);
     });
   });
 

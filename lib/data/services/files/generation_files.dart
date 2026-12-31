@@ -2,18 +2,21 @@ import 'dart:io';
 
 import '../../../domain/models/ai_request.dart';
 
-/// Keeps the photos and PDF sent to the AI in the private folder of the app.
+/// Keeps the photos and PDF sent to the AI in the private folder of the app:
+/// those of the generations, or those of the chat, each in their own [_folder].
 ///
 /// They are copied because the original can disappear (photo deleted from the
-/// gallery, temporary file of the camera) before the generation ends.
+/// gallery, temporary file of the camera) while the app still needs it.
 class GenerationFiles {
-  const GenerationFiles(this._appFolder);
+  const GenerationFiles(this._appFolder, {this._folder = 'generations'});
 
   /// getApplicationSupportDirectory in the app, a temporary folder in tests.
   final Future<Directory> Function() _appFolder;
 
+  final String _folder;
+
   Future<Directory> _root() async =>
-      Directory('${(await _appFolder()).path}/generations');
+      Directory('${(await _appFolder()).path}/$_folder');
 
   /// Writes [files] in a new folder. Returns their paths, in the same order.
   ///
@@ -46,6 +49,15 @@ class GenerationFiles {
           await File('${root.path}/$path').readAsBytes(),
         ),
     ];
+  }
+
+  /// Deletes [paths], and the other files saved with them.
+  Future<void> delete(Iterable<String> paths) async {
+    final root = await _root();
+    for (final name in {for (final path in paths) path.split('/').first}) {
+      final folder = Directory('${root.path}/$name');
+      if (await folder.exists()) await folder.delete(recursive: true);
+    }
   }
 
   /// Deletes the folders that contain none of the [used] paths.

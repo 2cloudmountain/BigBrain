@@ -9,6 +9,7 @@ import 'package:big_brain/data/services/notes/note_picker.dart';
 import 'package:big_brain/domain/notes/note_import.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/test_files.dart';
@@ -240,6 +241,22 @@ void main() {
       ));
       expect(await content(), before);
     });
+  });
+
+  test('a note that says it is an exam creates one; an existing course keeps '
+      'its kind', () async {
+    const note = '---\nbigbrain-kind: exam\n---\n\n# Suites\n\nTexte';
+    Future<List<DocumentKind>> kinds() async => [
+      for (final course in await db.select(db.courses).get()) course.kind,
+    ];
+    final (subject, _) = await addExisting();
+    for (final choice in [
+      ConflictChoice.replaceText,
+      ConflictChoice.keepBoth,
+    ]) {
+      await import({'Suites.md': note}, to: subject, choice: choice);
+    }
+    expect(await kinds(), [DocumentKind.course, DocumentKind.exam]);
   });
 
   test('all or nothing', () async {

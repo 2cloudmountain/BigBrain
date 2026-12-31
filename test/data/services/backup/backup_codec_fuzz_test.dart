@@ -14,8 +14,13 @@ import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/domain/models/card_type.dart';
+import 'package:big_brain/domain/models/ai_exception.dart';
+import 'package:big_brain/domain/models/ai_usage.dart';
+import 'package:big_brain/domain/models/chat_message.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/domain/models/review_grade.dart';
 import 'package:big_brain/domain/notes/note_import.dart';
+import 'package:big_brain/domain/text/uuid.dart';
 import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/domain/scheduling/review_queue.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
@@ -123,6 +128,7 @@ Backup _randomBackup(Random rng, {bool flat = false, bool halfEmojis = true}) {
           subjectId: _oneOf(rng, subjects).id,
           title: text(),
           content: text(),
+          kind: _oneOf(rng, DocumentKind.values),
           createdAt: _randomDate(rng),
         ),
   ];
@@ -169,7 +175,79 @@ Backup _randomBackup(Random rng, {bool flat = false, bool halfEmojis = true}) {
               : _oneOf(rng, CardPhase.values),
         ),
   ];
+  int? courseId() =>
+      courses.isEmpty || rng.nextBool() ? null : _oneOf(rng, courses).id;
+  List<AiUsage> usage() => [
+    for (var i = rng.nextInt(3); i > 0; i--)
+      AiUsage(
+        // Saved inside JSON, which keeps the half emojis: no strange text.
+        model: _oneOf(rng, ['claude-sonnet-5-6', 'é "🔥"', '']),
+        inputTokens: _randomCount(rng),
+        outputTokens: _randomCount(rng),
+        cacheWriteTokens: _randomCount(rng),
+        cacheReadTokens: _randomCount(rng),
+      ),
+  ];
+  final conversations = [
+    for (var i = rng.nextInt(4); i > 0; i--)
+      () {
+        final hasCard = rng.nextBool();
+        return ConversationRow(
+          id: newUuid(rng),
+          title: rng.nextBool() ? null : text(),
+          createdAt: _randomDate(rng),
+          lastMessageAt: _randomDate(rng),
+          cardId: hasCard && cards.isNotEmpty && rng.nextBool()
+              ? _oneOf(rng, cards).id
+              : null,
+          cardContext: hasCard ? text() : null,
+          cardFront: hasCard ? text() : null,
+          cardBack: hasCard ? text() : null,
+          courseId: hasCard ? courseId() : null,
+          courseTitle: hasCard ? text() : null,
+          usage: usage(),
+        );
+      }(),
+  ];
+  final messages = [
+    for (final conversation in conversations)
+      for (var position = rng.nextInt(5); position > 0; position--)
+        () {
+          final state = _oneOf(rng, [
+            for (final state in AnswerState.values)
+              if (state != AnswerState.inProgress) state,
+          ]);
+          return MessageRow(
+            id: newUuid(rng),
+            conversationId: conversation.id,
+            position: position,
+            role: _oneOf(rng, ChatRole.values),
+            content: text(),
+            photos: const [],
+            photoCount: rng.nextInt(3),
+            createdAt: _randomDate(rng),
+            state: state,
+            errorKind: state == AnswerState.failed
+                ? _oneOf(rng, AiErrorKind.values)
+                : null,
+            usage: usage(),
+            summary: rng.nextBool() ? null : text(),
+          );
+        }(),
+  ];
   return Backup(
+    conversations: conversations,
+    messages: messages,
+    messageDocuments: [
+      for (final message in messages)
+        for (var i = 0, count = rng.nextInt(3); i < count; i++)
+          MessageDocumentRow(
+            messageId: message.id,
+            position: i,
+            courseId: courseId(),
+            title: text(),
+          ),
+    ],
     exportedAt: _randomDate(rng),
     subjects: subjects..shuffle(rng),
     courses: courses,
@@ -211,6 +289,42 @@ List<Object> _rowsOf(Backup backup) {
       (c) => c.id,
     ),
     ...byId<ReviewRow>(backup.reviews, (r) => r.id),
+    ..._chatsOf(backup, saved),
+  ];
+}
+
+/// The conversations of [backup], in the order of the ids. As texts: two lists
+/// with the same content are not equal in Dart. [saved] is applied to them.
+List<Object> _chatsOf(Backup backup, String Function(String text) saved) {
+  String usage(List<AiUsage> usage) => [
+    for (final u in usage)
+      (
+        u.model,
+        u.inputTokens,
+        u.outputTokens,
+        u.cacheWriteTokens,
+        u.cacheReadTokens,
+      ),
+  ].join();
+  String? savedOrNull(String? text) => text == null ? null : saved(text);
+  return [
+    ...[
+      for (final c in backup.conversations)
+        '${(c.id, savedOrNull(c.title), c.createdAt, c.lastMessageAt)}'
+            '${(c.cardId, savedOrNull(c.cardContext))}'
+            '${(savedOrNull(c.cardFront), savedOrNull(c.cardBack))}'
+            '${(c.courseId, savedOrNull(c.courseTitle), usage(c.usage))}',
+    ]..sort(),
+    ...[
+      for (final m in backup.messages)
+        '${(m.id, m.conversationId, m.position, m.role, saved(m.content))}'
+            '${(m.photos, m.photoCount, m.createdAt, m.state, m.errorKind)}'
+            '${(usage(m.usage), savedOrNull(m.summary))}',
+    ]..sort(),
+    ...[
+      for (final d in backup.messageDocuments)
+        '${(d.messageId, d.position, d.courseId, saved(d.title))}',
+    ]..sort(),
   ];
 }
 
@@ -219,6 +333,7 @@ Future<List<Object>> _rowsIn(AppDatabase db) async => [
   ...await db.select(db.courses).get(),
   ...await db.select(db.cards).get(),
   ...await db.select(db.reviews).get(),
+  ..._chatsOf(await _backupOf(db), (text) => text),
 ];
 
 Future<Backup> _backupOf(AppDatabase db) async => Backup(
@@ -227,6 +342,9 @@ Future<Backup> _backupOf(AppDatabase db) async => Backup(
   courses: await db.select(db.courses).get(),
   cards: await db.select(db.cards).get(),
   reviews: await db.select(db.reviews).get(),
+  conversations: await db.select(db.conversations).get(),
+  messages: await db.select(db.messages).get(),
+  messageDocuments: await db.select(db.messageDocuments).get(),
 );
 
 /// The rules of the data, written again without the code of the app.
@@ -257,6 +375,23 @@ void _checkRules(Backup backup) {
   expect(backup.courses.map((c) => c.subjectId), everyElement(isIn(parents)));
   expect(backup.cards.map((c) => c.courseId), everyElement(isIn(courses)));
   expect(backup.reviews.map((r) => r.cardId), everyElement(isIn(cards)));
+
+  final conversations = {for (final c in backup.conversations) c.id};
+  expect(conversations, hasLength(backup.conversations.length));
+  expect({
+    for (final m in backup.messages) (m.conversationId, m.position),
+  }, hasLength(backup.messages.length));
+  for (final message in backup.messages) {
+    expect(conversations, contains(message.conversationId));
+    expect(message.state, isNot(AnswerState.inProgress));
+    expect(message.errorKind != null, message.state == AnswerState.failed);
+  }
+  for (final id in [
+    ...backup.conversations.map((c) => c.courseId),
+    ...backup.messageDocuments.map((d) => d.courseId),
+  ].nonNulls) {
+    expect(courses, contains(id));
+  }
 
   for (final card in backup.cards) {
     final state = [card.stability, card.difficulty, card.lastReviewedAt];
@@ -381,7 +516,7 @@ void main() {
     );
   }
 
-  test('format 3: any valid data comes back identical', () async {
+  test('format 5: any valid data comes back identical', () async {
     final rng = Random(_roundTripSeed);
     for (var i = 0; i < 300; i++) {
       final backup = _randomBackup(rng);
@@ -393,6 +528,10 @@ void main() {
         expect(decoded.courses, backup.courses);
         expect(decoded.cards, backup.cards);
         expect(decoded.reviews, backup.reviews);
+        expect(
+          _chatsOf(decoded, (text) => text),
+          _chatsOf(backup, (text) => text),
+        );
         _checkRules(decoded);
         // Some programs add this mark at the start of a text file.
         expect(decodeBackup([0xEF, 0xBB, 0xBF, ...bytes]).cards, backup.cards);
@@ -401,14 +540,20 @@ void main() {
     }
   });
 
-  test('formats 1 and 2: same data, without what they do not have', () async {
+  test('formats 1 to 4: same data, without what they do not have', () async {
     final rng = Random(_oldFormatsSeed);
     for (var i = 0; i < 300; i++) {
       final backup = _randomBackup(rng, flat: true);
-      final format = 1 + rng.nextInt(2);
+      final format = 1 + rng.nextInt(4);
       final json = _jsonOf(backup)..['format'] = format;
+      json
+        ..remove('conversations')
+        ..remove('messages');
+      for (final course in json['courses'] as List) {
+        (course as Json).remove('kind');
+      }
       for (final subject in json['subjects'] as List) {
-        (subject as Json).remove('parentId');
+        if (format < 3) (subject as Json).remove('parentId');
       }
       if (format == 1) {
         for (final card in json['cards'] as List) {
@@ -431,10 +576,15 @@ void main() {
         final decoded = decodeBackup(_bytesOf(json));
         _checkRules(decoded);
         expect(decoded.subjects, backup.subjects);
-        expect(decoded.courses, backup.courses);
+        expect(decoded.courses, [
+          for (final course in backup.courses)
+            course.copyWith(kind: DocumentKind.course),
+        ]);
+        expect(decoded.conversations, isEmpty);
+        expect(decoded.messages, isEmpty);
         expect(decoded.cards, [
           for (final card in backup.cards)
-            format == 2
+            format >= 2
                 ? card
                 : card.copyWith(
                     phase: CardPhase.newCard,
@@ -447,7 +597,7 @@ void main() {
         ]);
         expect(decoded.reviews, [
           for (final review in backup.reviews)
-            format == 2
+            format >= 2
                 ? review
                 : review.copyWith(phaseBefore: const Value(null)),
         ]);
@@ -509,7 +659,7 @@ void main() {
     var accepted = 0;
     for (var i = 0; i < 4000; i++) {
       final json = _jsonOf(_randomBackup(rng));
-      if (rng.nextInt(4) == 0) json['format'] = 1 + rng.nextInt(2);
+      if (rng.nextInt(4) == 0) json['format'] = 1 + rng.nextInt(4);
       for (var changes = rng.nextInt(3); changes >= 0; changes--) {
         _changeSomething(rng, json);
       }
@@ -573,7 +723,7 @@ void main() {
   );
 }
 
-/// Breaks one rule of [json], a valid file of format 3. Returns its name, or
+/// Breaks one rule of [json], a valid file of format 5. Returns its name, or
 /// null if there are not enough rows for it.
 String? _breakOneRule(Random rng, Json json) {
   Json? rowOf(String list) {
@@ -589,7 +739,14 @@ String? _breakOneRule(Random rng, Json json) {
     return cards.isEmpty ? null : _oneOf(rng, cards);
   }
 
-  final list = _oneOf(rng, ['subjects', 'courses', 'cards', 'reviews']);
+  final list = _oneOf(rng, [
+    'subjects',
+    'courses',
+    'cards',
+    'reviews',
+    'conversations',
+    'messages',
+  ]);
   switch (rng.nextInt(9)) {
     case 0:
       final row = rowOf(list);
@@ -615,14 +772,17 @@ String? _breakOneRule(Random rng, Json json) {
         ('courses', 'subjectId', 'subjects'),
         ('cards', 'courseId', 'courses'),
         ('reviews', 'cardId', 'cards'),
+        ('messages', 'conversationId', 'conversations'),
       ]);
       final row = rowOf(child);
       if (row == null) return null;
       final ids = {for (final parent in json[parents] as List) parent['id']};
-      row[key] = Iterable<int>.generate(
-        200,
-        (i) => i + 1,
-      ).firstWhere((id) => !ids.contains(id));
+      row[key] = parents == 'conversations'
+          ? newUuid(rng)
+          : Iterable<int>.generate(
+              200,
+              (i) => i + 1,
+            ).firstWhere((id) => !ids.contains(id));
       return '$child.$key of a missing row';
     case 3:
       final row = rowOf('subjects');
@@ -638,7 +798,7 @@ String? _breakOneRule(Random rng, Json json) {
       if (row == null) return null;
       final key = _oneOf(rng, [
         for (final key in row.keys)
-          if (key != 'parentId' && key != 'phaseBefore') key,
+          if (!_canBeNullOrEmpty.contains(key)) key,
       ]);
       // Not read for a new card.
       if (row['phase'] == 'newCard' && _isFsrsKey(key)) return null;
@@ -692,6 +852,18 @@ String? _breakOneRule(Random rng, Json json) {
       return '$list is not a list';
   }
 }
+
+/// The keys that a null, or an empty list, does not break.
+const _canBeNullOrEmpty = {
+  'parentId',
+  'phaseBefore',
+  'title',
+  'card',
+  'usage',
+  'errorKind',
+  'summary',
+  'documents',
+};
 
 bool _isFsrsKey(String key) => const {
   'step',
@@ -756,6 +928,8 @@ Object? _randomValue(Random rng) => switch (rng.nextInt(9)) {
     ...CardPhase.values.map((v) => v.name),
     ...CardType.values.map((v) => v.name),
     ...CardFlag.values.map((v) => v.name),
+    ...AnswerState.values.map((v) => v.name),
+    ...DocumentKind.values.map((v) => v.name),
   ]),
   6 => _oneOf(rng, [
     '2026-12-28T10:00:00.000Z',

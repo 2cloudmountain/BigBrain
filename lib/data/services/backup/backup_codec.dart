@@ -1,15 +1,22 @@
 import 'dart:convert';
 
+import '../../../domain/models/ai_exception.dart';
+import '../../../domain/models/ai_usage.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
+import '../../../domain/models/chat_message.dart';
+import '../../../domain/models/document_kind.dart';
 import '../../../domain/models/review_grade.dart';
+import '../../../domain/text/uuid.dart';
 import '../database/app_database.dart';
 
 /// The content of a backup: every row the user would miss.
 ///
 /// The generations are not in it: they are working data, tied to photos that
-/// stay on the phone. Neither is the API key, which must never leave it.
+/// stay on the phone. Neither is the API key, which must never leave it. The
+/// conversations have neither their photos, only their number, nor the history
+/// in the format of the AI provider: a new one starts from the messages.
 class Backup {
   const Backup({
     required this.exportedAt,
@@ -17,6 +24,9 @@ class Backup {
     required this.courses,
     required this.cards,
     required this.reviews,
+    this.conversations = const [],
+    this.messages = const [],
+    this.messageDocuments = const [],
   });
 
   /// In UTC.
@@ -26,6 +36,9 @@ class Backup {
   final List<CourseRow> courses;
   final List<CardRow> cards;
   final List<ReviewRow> reviews;
+  final List<ConversationRow> conversations;
+  final List<MessageRow> messages;
+  final List<MessageDocumentRow> messageDocuments;
 }
 
 enum BackupProblem {
@@ -64,7 +77,8 @@ class BackupException implements Exception {
 /// - 3: subjects arranged as a tree of folders.
 /// - 4: cards of the type "method". Same structure, but an older app would call
 ///   the file damaged instead of too recent.
-const backupFormat = 4;
+/// - 5: kind of each course, and conversations with the AI.
+const backupFormat = 5;
 
 const _appName = 'big_brain';
 
@@ -90,6 +104,7 @@ List<int> encodeBackup(Backup backup) => utf8.encode(
           'subjectId': c.subjectId,
           'title': c.title,
           'content': c.content,
+          'kind': c.kind.name,
           'createdAt': c.createdAt.toUtc().toIso8601String(),
         },
     ],
@@ -128,8 +143,69 @@ List<int> encodeBackup(Backup backup) => utf8.encode(
           'phaseBefore': r.phaseBefore?.name,
         },
     ],
+    'conversations': [
+      for (final c in backup.conversations)
+        {
+          'id': c.id,
+          'title': c.title,
+          'createdAt': c.createdAt.toUtc().toIso8601String(),
+          'lastMessageAt': c.lastMessageAt.toUtc().toIso8601String(),
+          'card': c.cardFront == null
+              ? null
+              : {
+                  'cardId': c.cardId,
+                  'context': c.cardContext ?? '',
+                  'front': c.cardFront,
+                  'back': c.cardBack ?? '',
+                  'courseId': c.courseId,
+                  'courseTitle': c.courseTitle ?? '',
+                },
+          'usage': _encodeUsage(c.usage),
+        },
+    ],
+    'messages': _encodeMessages(backup),
   }),
 );
+
+List<Object> _encodeMessages(Backup backup) {
+  final documents = <String, List<MessageDocumentRow>>{};
+  for (final document in backup.messageDocuments) {
+    documents.putIfAbsent(document.messageId, () => []).add(document);
+  }
+  return [
+    for (final m in backup.messages)
+      {
+        'id': m.id,
+        'conversationId': m.conversationId,
+        'position': m.position,
+        'role': m.role.name,
+        'content': m.content,
+        'photoCount': m.photoCount,
+        'createdAt': m.createdAt.toUtc().toIso8601String(),
+        'state': m.state.name,
+        'errorKind': m.errorKind?.name,
+        'usage': _encodeUsage(m.usage),
+        'summary': m.summary,
+        'documents': [
+          for (final d in [
+            ...?documents[m.id],
+          ]..sort((a, b) => a.position.compareTo(b.position)))
+            {'courseId': d.courseId, 'title': d.title},
+        ],
+      },
+  ];
+}
+
+List<Object> _encodeUsage(List<AiUsage> usage) => [
+  for (final u in usage)
+    {
+      'model': u.model,
+      'inputTokens': u.inputTokens,
+      'outputTokens': u.outputTokens,
+      'cacheWriteTokens': u.cacheWriteTokens,
+      'cacheReadTokens': u.cacheReadTokens,
+    },
+];
 
 /// Reads a file made by [encodeBackup] and checks everything in it, so that
 /// nothing can go wrong once the current data has been deleted.
@@ -154,6 +230,8 @@ Backup decodeBackup(List<int> bytes) {
   final hasFsrs = format >= 2;
   // The subjects of an older file have no parent: they are all at the root.
   final hasFolders = format >= 3;
+  // An older file does not say what its courses are: ordinary courses.
+  final hasKindsAndChats = format >= 5;
 
   final subjects = _readList(json, 'subjects', (s) {
     final name = s.text('name');
@@ -174,6 +252,9 @@ Backup decodeBackup(List<int> bytes) {
       subjectId: c.id('subjectId'),
       title: c.text('title'),
       content: c.text('content'),
+      kind: hasKindsAndChats
+          ? c.oneOf('kind', DocumentKind.values)
+          : DocumentKind.course,
       createdAt: c.date('createdAt'),
     ),
   );
@@ -222,6 +303,14 @@ Backup decodeBackup(List<int> bytes) {
     );
   });
 
+  final conversations = hasKindsAndChats
+      ? _readList(json, 'conversations', _readConversation)
+      : const <ConversationRow>[];
+  final messageDocuments = <MessageDocumentRow>[];
+  final messages = hasKindsAndChats
+      ? _readList(json, 'messages', (m) => _readMessage(m, messageDocuments))
+      : const <MessageRow>[];
+
   // As in SubjectRepository: only inside the same folder, without capitals.
   _checkUnique(
     'subject names',
@@ -240,6 +329,36 @@ Backup decodeBackup(List<int> bytes) {
   _checkParents('courses', courses.map((c) => c.subjectId), subjectIds);
   _checkParents('cards', cards.map((c) => c.courseId), courseIds);
   _checkParents('reviews', reviews.map((r) => r.cardId), cardIds);
+  final conversationIds = _checkUnique(
+    'conversation ids',
+    conversations.map((c) => c.id),
+  );
+  _checkUnique('message ids', messages.map((m) => m.id));
+  _checkUnique(
+    'message positions',
+    messages.map((m) => (m.conversationId, m.position)),
+  );
+  _checkParents(
+    'messages',
+    messages.map((m) => m.conversationId),
+    conversationIds,
+  );
+  // A deleted card or document has no id any more: the others must exist.
+  _checkParents(
+    'attached cards',
+    conversations.map((c) => c.cardId).nonNulls,
+    cardIds,
+  );
+  _checkParents(
+    'attached courses',
+    conversations.map((c) => c.courseId).nonNulls,
+    courseIds,
+  );
+  _checkParents(
+    'documents',
+    messageDocuments.map((d) => d.courseId).nonNulls,
+    courseIds,
+  );
 
   return Backup(
     exportedAt: _Fields(json, 'file').date('exportedAt'),
@@ -247,8 +366,73 @@ Backup decodeBackup(List<int> bytes) {
     courses: courses,
     cards: cards,
     reviews: reviews,
+    conversations: conversations,
+    messages: messages,
+    messageDocuments: messageDocuments,
   );
 }
+
+ConversationRow _readConversation(_Fields c) {
+  final card = c.object('card');
+  return ConversationRow(
+    id: c.uuid('id'),
+    title: c.value<String?>('title'),
+    createdAt: c.date('createdAt'),
+    lastMessageAt: c.date('lastMessageAt'),
+    cardId: card?.idOrNull('cardId'),
+    cardContext: card?.text('context'),
+    cardFront: card?.text('front'),
+    cardBack: card?.text('back'),
+    courseId: card?.idOrNull('courseId'),
+    courseTitle: card?.text('courseTitle'),
+    usage: c.list('usage', _readUsage),
+  );
+}
+
+/// Adds the documents of the message to [documents].
+MessageRow _readMessage(_Fields m, List<MessageDocumentRow> documents) {
+  final id = m.uuid('id');
+  final state = m.oneOf('state', AnswerState.values);
+  final used = m.list(
+    'documents',
+    (d) => (courseId: d.idOrNull('courseId'), title: d.text('title')),
+  );
+  for (final (position, (:courseId, :title)) in used.indexed) {
+    documents.add(
+      MessageDocumentRow(
+        messageId: id,
+        position: position,
+        courseId: courseId,
+        title: title,
+      ),
+    );
+  }
+  return MessageRow(
+    id: id,
+    conversationId: m.uuid('conversationId'),
+    position: m.count('position'),
+    role: m.oneOf('role', ChatRole.values),
+    content: m.text('content'),
+    photos: const [],
+    photoCount: m.count('photoCount'),
+    createdAt: m.date('createdAt'),
+    // Saved while it was arriving: nothing will ever continue it.
+    state: state == AnswerState.inProgress ? AnswerState.interrupted : state,
+    errorKind: state == AnswerState.failed
+        ? m.oneOf('errorKind', AiErrorKind.values)
+        : null,
+    usage: m.list('usage', _readUsage),
+    summary: m.value<String?>('summary'),
+  );
+}
+
+AiUsage _readUsage(_Fields u) => AiUsage(
+  model: u.text('model'),
+  inputTokens: u.count('inputTokens'),
+  outputTokens: u.count('outputTokens'),
+  cacheWriteTokens: u.count('cacheWriteTokens'),
+  cacheReadTokens: u.count('cacheReadTokens'),
+);
 
 /// Sorts [subjects] so that each folder comes after its parent: the database
 /// refuses a folder whose parent is not there yet.
@@ -299,7 +483,7 @@ Set<T> _checkUnique<T>(String what, Iterable<T> values) {
   return seen;
 }
 
-void _checkParents(String what, Iterable<int> used, Set<int> existing) {
+void _checkParents(String what, Iterable<Object> used, Set<Object> existing) {
   if (!existing.containsAll(used)) throw _damaged('$what without a parent');
 }
 
@@ -317,6 +501,23 @@ class _Fields {
   }
 
   String text(String key) => value<String>(key);
+
+  /// null if the value is null.
+  _Fields? object(String key) {
+    final object = value<Map<String, Object?>?>(key);
+    return object == null ? null : _Fields(object, '$_where.$key');
+  }
+
+  List<T> list<T>(String key, T Function(_Fields fields) read) =>
+      _readList(_json, key, read);
+
+  String uuid(String key) {
+    final id = text(key);
+    if (!isUuid(id)) throw _damaged('$_where.$key');
+    return id;
+  }
+
+  int? idOrNull(String key) => value<int?>(key) == null ? null : id(key);
 
   /// SQLite numbers each new row after the largest id ever used. Without room
   /// after it, nothing could be added any more, even after another import.

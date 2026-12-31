@@ -251,6 +251,7 @@ class NoteImportRepository {
             subjectId: idOf(folder),
             title: newTitle,
             content: withTitle(note.content, newTitle),
+            kind: Value(note.kind),
             createdAt: now,
           ),
         );
