@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'document_kind.dart';
+
 /// The steps of the generation of a course, one AI call each.
 enum AiTask {
-  /// Photos or PDF -> course in Markdown.
+  /// Photos or PDF -> course, or correction, in Markdown.
   course,
 
   /// Course -> JSON list of corrections.
@@ -39,6 +41,7 @@ class AiRequest {
   const AiRequest({
     required this.task,
     required this.instructions,
+    this.kind = DocumentKind.course,
     this.text = '',
     this.files = const [],
     this.isAbandoned,
@@ -46,11 +49,15 @@ class AiRequest {
 
   final AiTask task;
 
+  /// What is being worked on. A real AI does not need it, because it reads the
+  /// [instructions]: only FakeAiService uses it, to choose its example.
+  final DocumentKind kind;
+
   /// The prompt (assets/prompts/).
   final String instructions;
 
-  /// The text to work on, e.g. the course to review. May be empty if there
-  /// are [files].
+  /// The text to work on, e.g. the course to review. With [files], it is
+  /// empty or only helps to read them.
   final String text;
 
   /// The pages of the course, in order.

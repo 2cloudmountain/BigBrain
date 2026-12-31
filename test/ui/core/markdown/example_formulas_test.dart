@@ -48,6 +48,8 @@ void main() {
   for (final path in [
     'assets/examples/course.md',
     'assets/examples/latex.md',
+    'assets/examples/exam.md',
+    'assets/examples/exercises.md',
   ]) {
     test('every formula of $path can be read', () {
       final formulas = formulasOf(File(path).readAsStringSync());
@@ -57,18 +59,20 @@ void main() {
     });
   }
 
-  test('every formula of the sample cards can be read', () {
-    final json = File('assets/examples/cards.json').readAsStringSync();
-    final formulas = [
-      for (final card in CardDraft.listFromJson(json)) ...[
-        ...formulasOf(card.front),
-        ...formulasOf(card.back),
-      ],
-    ];
+  for (final name in ['cards', 'exam_cards', 'exercises_cards']) {
+    test('every formula of $name.json can be read', () {
+      final json = File('assets/examples/$name.json').readAsStringSync();
+      final formulas = [
+        for (final card in CardDraft.listFromJson(json)) ...[
+          ...formulasOf(card.front),
+          ...formulasOf(card.back),
+        ],
+      ];
 
-    expect(formulas, isNotEmpty);
-    expect(unreadable(formulas), isEmpty);
-  });
+      expect(formulas, isNotEmpty);
+      expect(unreadable(formulas), isEmpty);
+    });
+  }
 
   test('a broken formula is reported', () {
     expect(unreadable([r'\frac{1}', r'x^', r'\foo']), hasLength(3));

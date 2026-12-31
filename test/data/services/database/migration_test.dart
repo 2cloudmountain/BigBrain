@@ -1,5 +1,6 @@
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/domain/models/card_phase.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift_dev/api/migrations_native.dart';
@@ -14,7 +15,7 @@ void main() {
   test('from version 1: same structure as a new database', () async {
     final db = AppDatabase(await verifier.startAt(1));
     // Fails if a table, a column or an index differs.
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 8);
     await db.close();
   });
 
@@ -29,7 +30,7 @@ void main() {
         VALUES (5, 1, '["a.jpg"]', '2026-12-25T09:30:00.000Z', '# Suites', 7);
     ''');
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 7);
+      await verifier.migrateAndValidate(db, 8);
       final generation = await db.select(db.generations).getSingle();
       expect((generation.draft, generation.inputTokens), ('# Suites', 7));
       expect(generation.calls, isEmpty);
@@ -50,7 +51,7 @@ void main() {
         (6, 1, '[]', '2026-12-25T10:30:00.000Z', '[]');
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 8);
     final expenses = await db.select(db.aiExpenses).get();
     expect(
       [for (final e in expenses) (e.model, e.inputTokens, e.outputTokens)],
@@ -81,9 +82,10 @@ void main() {
       ];
       final before = rows();
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 7);
+      await verifier.migrateAndValidate(db, 8);
       expect(rows(), [
-        for (final row in before) {...row, 'cards_for_course_id': null},
+        for (final row in before)
+          {...row, 'cards_for_course_id': null, 'kind': 'course'},
       ]);
 
       await db
@@ -102,6 +104,39 @@ void main() {
       await db.close();
     },
   );
+
+  test('from version 7: the generations were all made from courses, and a new '
+      'one can be an exam', () async {
+    final schema = await verifier.schemaAt(7);
+    schema.rawDatabase.execute('''
+      INSERT INTO subjects (id, name) VALUES (1, 'Analyse');
+      INSERT INTO generations (id, subject_id, files, created_at, draft)
+        VALUES (5, 1, '["a.jpg"]', '2026-12-30T09:30:00.000Z', '# Suites');
+    ''');
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, 8);
+    await db
+        .into(db.generations)
+        .insert(
+          GenerationsCompanion.insert(
+            subjectId: 1,
+            files: const [],
+            createdAt: DateTime.utc(2026, 12, 31),
+            kind: const Value(DocumentKind.exam),
+          ),
+        );
+    final generations = await db.select(db.generations).get();
+    expect(
+      [for (final g in generations) (g.draft, g.kind)],
+      [('# Suites', DocumentKind.course), (null, DocumentKind.exam)],
+    );
+    // The name is what a future version of the app will read.
+    expect(
+      schema.rawDatabase.select('SELECT kind FROM generations').last.values,
+      ['exam'],
+    );
+    await db.close();
+  });
 
   test('from version 1: the data is kept', () async {
     final schema = await verifier.schemaAt(1);
@@ -158,7 +193,7 @@ void main() {
     final reviewsBefore = rowsOf('reviews');
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 8);
 
     // Every old column still has its old value, even the ones of SM-2.
     for (final (table, before) in [
@@ -254,13 +289,14 @@ void main() {
       raw.execute('PRAGMA foreign_keys = $foreignKeys');
 
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 7);
+      await verifier.migrateAndValidate(db, 8);
 
       for (final subject in before['subjects']!) {
         subject['parent_id'] = null;
       }
       for (final generation in before['generations']!) {
         generation['cards_for_course_id'] = null;
+        generation['kind'] = 'course';
       }
       expect(content(), before);
       expect(raw.select('PRAGMA foreign_key_check'), isEmpty);
@@ -297,7 +333,7 @@ void main() {
 
     schema.rawDatabase.execute('DROP INDEX subjects_parent_id');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 7);
+    await verifier.migrateAndValidate(db, 8);
     expect((await db.select(db.subjects).getSingle()).name, 'Analyse');
     expect((await db.select(db.courses).getSingle()).title, 'Suites');
     await db.close();
@@ -324,13 +360,13 @@ void main() {
     schema.rawDatabase.execute('DROP INDEX reviews_card_id');
     final db = AppDatabase(schema.newConnection());
     expect(await db.select(db.generations).get(), isEmpty);
-    expect(schema.rawDatabase.userVersion, 7);
+    expect(schema.rawDatabase.userVersion, 8);
     await db.close();
   });
 
   // Each test above looks at one change. Here: every table filled, every
   // column of the old version compared.
-  for (var version = 1; version <= 6; version++) {
+  for (var version = 1; version <= 7; version++) {
     group('from version $version, every table filled:', () {
       late InitializedSchema schema;
       late Map<String, List<Map<String, Object?>>> before;
@@ -372,7 +408,7 @@ void main() {
 
       test('nothing is lost, the new columns have their default', () async {
         final db = AppDatabase(schema.newConnection());
-        await verifier.migrateAndValidate(db, 7);
+        await verifier.migrateAndValidate(db, 8);
 
         final after = content();
         for (final MapEntry(key: table, value: rows) in before.entries) {
@@ -412,10 +448,20 @@ void main() {
 
       test('a failure at the very end changes nothing', () async {
         final raw = schema.rawDatabase;
-        // This name is taken: the last command of the migration fails.
-        raw.execute(
-          'CREATE INDEX generations_cards_for_course_id ON reviews (grade)',
-        );
+        // This name is taken: the last command of the migration fails. It adds
+        // a column, except for version 1, which had no generations.
+        final (block, unblock) = version == 1
+            ? (
+                'CREATE INDEX generations_cards_for_course_id '
+                    'ON reviews (grade)',
+                'DROP INDEX generations_cards_for_course_id',
+              )
+            : (
+                'ALTER TABLE generations ADD COLUMN kind INTEGER',
+                'ALTER TABLE generations DROP COLUMN kind',
+              );
+        raw.execute(block);
+        final contentBefore = content();
         List<Object?> structure() => [
           for (final row in raw.select(
             'SELECT name, sql FROM sqlite_master ORDER BY name',
@@ -432,11 +478,12 @@ void main() {
         await broken.close();
         expect(raw.userVersion, version);
         expect(structure(), structureBefore);
-        expect(content(), before);
+        expect(content(), contentBefore);
 
-        raw.execute('DROP INDEX generations_cards_for_course_id');
+        raw.execute(unblock);
+        expect(content(), before);
         final db = AppDatabase(schema.newConnection());
-        await verifier.migrateAndValidate(db, 7);
+        await verifier.migrateAndValidate(db, 8);
         expect(await db.select(db.reviews).get(), hasLength(2));
         await db.close();
       });
@@ -444,7 +491,7 @@ void main() {
   }
 }
 
-/// Rows with every column of version 6. An older version only receives the
+/// Rows with every column of version 7. An older version only receives the
 /// columns it has.
 const _oldRows = <String, List<Map<String, Object?>>>{
   'subjects': [
@@ -562,6 +609,22 @@ const _oldRows = <String, List<Map<String, Object?>>>{
       'output_tokens': 0,
       'calls': '[]',
     },
+    {
+      'id': 7,
+      'subject_id': 9,
+      'files': '[]',
+      'created_at': '2026-12-28T09:30:00.000Z',
+      'draft': null,
+      'review_json': null,
+      'cards_json': '{"cards": []}',
+      'cards_for_course_id': 5,
+      'course_id': null,
+      'error_kind': null,
+      'error_detail': null,
+      'input_tokens': 3,
+      'output_tokens': 4,
+      'calls': '[]',
+    },
   ],
   'ai_expenses': [
     {
@@ -589,5 +652,5 @@ const _defaults = <String, Map<String, Object?>>{
     'last_reviewed_at': null,
   },
   'reviews': {'phase_before': null},
-  'generations': {'calls': '[]', 'cards_for_course_id': null},
+  'generations': {'calls': '[]', 'cards_for_course_id': null, 'kind': 'course'},
 };

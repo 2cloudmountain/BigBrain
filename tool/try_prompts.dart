@@ -1,6 +1,7 @@
 // Tries the prompts of assets/prompts/ on a real course, outside the app.
 //
-//   dart run tool/try_prompts.dart <folder of tool/input/> <claude|gemini>
+//   dart run tool/try_prompts.dart <folder of tool/input/> <claude|gemini> \
+//       [course|exam|exercises]
 //
 // It uses the command line tools `claude` and `agy` (Gemini), so the usage is
 // counted on the subscription of the logged in account: no API key.
@@ -9,6 +10,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:big_brain/domain/generation/ai_answers.dart';
+import 'package:big_brain/domain/generation/ai_prompts.dart';
+import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 
 const _claudeModel = 'sonnet';
 const _geminiModel = 'gemini-4-neon-medium';
@@ -27,14 +31,21 @@ const _mediaTypes = {
 };
 
 Future<void> main(List<String> args) async {
-  if (args.length != 2 || !const {'claude', 'gemini'}.contains(args[1])) {
+  final kind = args.length < 3
+      ? DocumentKind.course
+      : DocumentKind.values.asNameMap()[args[2]];
+  if (args.length < 2 ||
+      args.length > 3 ||
+      kind == null ||
+      !const {'claude', 'gemini'}.contains(args[1])) {
     stderr.writeln(
-      'Usage: dart run tool/try_prompts.dart <folder> <claude|gemini>',
+      'Usage: dart run tool/try_prompts.dart <folder> <claude|gemini> '
+      '[course|exam|exercises]',
     );
     exitCode = 64;
     return;
   }
-  final [folder, provider] = args;
+  final [folder, provider, ...] = args;
   final pages =
       Directory('tool/input/$folder')
           .listSync()
@@ -48,26 +59,30 @@ Future<void> main(List<String> args) async {
     ..createSync(recursive: true);
   void save(String name, String text) =>
       File('${output.path}/$name').writeAsStringSync(text);
-  Future<String> ask(String prompt, {String text = '', List<File>? files}) {
-    final instructions = File('assets/prompts/$prompt.md').readAsStringSync();
+  Future<String> ask(AiTask task, {String text = '', List<File>? files}) async {
+    final instructions = await buildPrompt(
+      task,
+      kind,
+      (path) => File(path).readAsString(),
+    );
     return provider == 'claude'
-        ? _askClaude(prompt, instructions, text, files ?? const [])
-        : _askGemini(prompt, instructions, text, files ?? const []);
+        ? _askClaude(task.name, instructions, text, files ?? const [])
+        : _askGemini(task.name, instructions, text, files ?? const []);
   }
 
-  final draft = withoutFence(await ask('course', files: pages));
+  final draft = withoutFence(await ask(AiTask.course, files: pages));
   save('course_draft.md', draft);
 
-  final review = withoutFence(await ask('review', text: draft));
+  final review = withoutFence(await ask(AiTask.review, text: draft));
   save('review.json', review);
   final (:course, :applied, :ignored) = applyFixes(draft, review);
   stdout.writeln('  fixes: $applied applied, $ignored ignored');
   save('course.md', course);
 
-  final cardsJson = withoutFence(await ask('cards', text: course));
+  final cardsJson = withoutFence(await ask(AiTask.cards, text: course));
   save('cards.json', cardsJson);
   // Same check as in the app: throws if no card is usable.
-  final result = readCards(cardsJson);
+  final result = readCards(cardsJson, allowNone: kind.isCorrection);
   stdout.writeln(
     'cards: ${result.cards.length} valid, ${result.ignored} ignored',
   );
@@ -96,7 +111,7 @@ Future<String> _askClaude(
               'data': base64Encode(file.readAsBytesSync()),
             },
           },
-        {'type': 'text', 'text': text.isEmpty ? 'Voici le cours.' : text},
+        {'type': 'text', 'text': text.isEmpty ? 'Voici le document.' : text},
       ],
     },
   };
@@ -138,8 +153,8 @@ Future<String> _askGemini(
       names.add(name);
     }
     final source = names.isEmpty
-        ? '# Cours\n\n$text'
-        : 'Cours à lire dans le dossier courant : ${names.join(', ')}. '
+        ? '# Texte\n\n$text'
+        : 'Document à lire dans le dossier courant : ${names.join(', ')}. '
               'Ouvre seulement ces fichiers, sans commande shell.';
     final watch = Stopwatch()..start();
     final out = await _run('agy', [

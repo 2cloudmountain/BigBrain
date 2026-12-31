@@ -13,13 +13,14 @@ String withoutFence(String answer) {
 
 final _fence = RegExp(r'^```(?:json|markdown|md)?\r?\n([\s\S]*)\r?\n```$');
 
-/// The title of a course: its first line, if it is "# Title".
-String courseTitle(String course) {
+/// The title of a course: its first line, if it is "# Title", otherwise
+/// [untitled].
+String courseTitle(String course, {String untitled = 'Cours sans titre'}) {
   final firstLine = course.trimLeft().split('\n').first.trim();
   final title = firstLine.startsWith('# ')
       ? firstLine.substring(2).replaceAll('**', '').trim()
       : '';
-  return title.isEmpty ? 'Cours sans titre' : title;
+  return title.isEmpty ? untitled : title;
 }
 
 /// The course with [title] as its first line, if it had a title there.
@@ -57,9 +58,14 @@ String withTitle(String course, String title) {
 ///
 /// An unusable card (empty side, unknown type, ruined formula...) is ignored:
 /// better to lose one card than to pay for all of them again.
-/// Throws a FormatException if no card is usable.
-({List<CardDraft> cards, int ignored}) readCards(String cardsJson) {
+/// Throws a FormatException if no card is usable. With [allowNone], an empty
+/// list is a valid answer: some exercises have no method worth a card.
+({List<CardDraft> cards, int ignored}) readCards(
+  String cardsJson, {
+  bool allowNone = false,
+}) {
   final items = _readList(cardsJson, 'cards');
+  if (items.isEmpty && allowNone) return (cards: const [], ignored: 0);
   final cards = <CardDraft>[];
   for (final item in items) {
     if (item is! Map<String, Object?>) continue;

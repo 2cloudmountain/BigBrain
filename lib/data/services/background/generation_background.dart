@@ -24,22 +24,29 @@ typedef GenerationTap = ({GenerationTapTarget target, int generationId});
 abstract interface class GenerationBackground {
   /// All the generations at work, with their current step. Empty: nothing is
   /// running any more, the phone can close the app again. [cardsOnly]: those
-  /// that only make the cards of a course.
+  /// that only make the cards of a course. [corrections]: those that write a
+  /// correction.
   Future<void> showProgress(
     Map<int, GenerationStep> running, {
     Set<int> cardsOnly = const {},
+    Set<int> corrections = const {},
   });
 
-  /// Says that the course (or only its cards) is ready. Stays until the user taps or removes it,
-  /// like [showFailure]. Both replace each other for the same generation.
+  /// Says that the course (or the correction, or only the cards) is ready.
+  /// Stays until the user taps or removes it, like [showFailure]. Both replace each other for the same generation.
   Future<void> showReady(
     int generationId, {
     required String title,
     bool cardsOnly = false,
+    bool isCorrection = false,
   });
 
   /// Says that the generation was stopped by an error.
-  Future<void> showFailure(int generationId, {bool cardsOnly = false});
+  Future<void> showFailure(
+    int generationId, {
+    bool cardsOnly = false,
+    bool isCorrection = false,
+  });
 
   /// True if the user must be asked for the right to show notifications.
   ///
@@ -62,6 +69,7 @@ class NoGenerationBackground implements GenerationBackground {
   Future<void> showProgress(
     Map<int, GenerationStep> running, {
     Set<int> cardsOnly = const {},
+    Set<int> corrections = const {},
   }) async {}
 
   @override
@@ -69,10 +77,15 @@ class NoGenerationBackground implements GenerationBackground {
     int generationId, {
     required String title,
     bool cardsOnly = false,
+    bool isCorrection = false,
   }) async {}
 
   @override
-  Future<void> showFailure(int generationId, {bool cardsOnly = false}) async {}
+  Future<void> showFailure(
+    int generationId, {
+    bool cardsOnly = false,
+    bool isCorrection = false,
+  }) async {}
 
   @override
   Future<bool> takePermissionQuestion() async => false;

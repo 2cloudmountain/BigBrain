@@ -8,16 +8,18 @@ import '../../data/services/background/generation_background.dart';
 /// the user has answered, whatever the answer.
 Future<void> askForNotifications(
   BuildContext context,
-  GenerationBackground background,
-) async {
+  GenerationBackground background, {
+  bool isCorrection = false,
+}) async {
   if (!await background.takePermissionQuestion() || !context.mounted) return;
   final accepted = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
       title: const Text('Suivre la préparation'),
-      content: const Text(
-        'BigBrain peut vous prévenir quand le cours est prêt, même si vous '
+      content: Text(
+        'BigBrain peut vous prévenir quand le '
+        '${isCorrection ? 'corrigé' : 'cours'} est prêt, même si vous '
         'quittez l’app.',
       ),
       actions: [

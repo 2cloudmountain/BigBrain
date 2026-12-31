@@ -21,11 +21,14 @@ class SelectRow<T> extends StatelessWidget {
   final List<(T, String)> options;
 
   final T selected;
-  final ValueChanged<T> onChanged;
+
+  /// null: the choice can be seen, not changed.
+  final ValueChanged<T>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final onChanged = this.onChanged;
     final textScaler = MediaQuery.textScalerOf(context);
 
     return LayoutBuilder(
@@ -35,7 +38,7 @@ class SelectRow<T> extends StatelessWidget {
             _SelectTile(
               label: label,
               isSelected: value == selected,
-              onPressed: () => onChanged(value),
+              onPressed: onChanged == null ? null : () => onChanged(value),
             ),
         ];
         final labelWidth =
@@ -96,7 +99,7 @@ class _SelectTile extends StatelessWidget {
 
   final String label;
   final bool isSelected;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -137,8 +140,12 @@ class _SelectTile extends StatelessWidget {
               backgroundColor: WidgetStatePropertyAll(
                 isSelected ? colors.paper : colors.page,
               ),
-              foregroundColor: WidgetStatePropertyAll(
-                isSelected ? colors.ink : colors.inkSoft,
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.disabled)
+                    ? colors.disabledContent
+                    : isSelected
+                    ? colors.ink
+                    : colors.inkSoft,
               ),
               overlayColor: WidgetStateProperty.resolveWith(
                 (states) => states.contains(WidgetState.pressed)

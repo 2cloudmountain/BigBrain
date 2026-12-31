@@ -1,0 +1,16 @@
+[
+  {
+    "type": "method",
+    "context": "Raisonnement – absurde",
+    "front": "Montrer que $\\sqrt{2}$ n'est pas un nombre rationnel.",
+    "back": "**Déclic :** « n'est pas » : la négation donne une hypothèse concrète, une fraction.\n**Idée clé :** raisonner par l'absurde avec une fraction irréductible, et étudier la parité.\n**Méthode :** (1) écrire $\\sqrt{2} = \\frac{p}{q}$ avec $p$ et $q$ premiers entre eux ; (2) élever au carré pour trouver la parité de $p$ ; (3) remplacer $p$ par $2k$ pour trouver celle de $q$ ; (4) conclure par la contradiction.\n**Piège :** oublier de dire que la fraction est irréductible : il n'y a alors plus de contradiction.\n**Source :** TD 2, Ex. 1",
+    "flag": "none"
+  },
+  {
+    "type": "method",
+    "context": "Arithmétique – divisibilité",
+    "front": "Montrer que, pour tout $n \\in \\mathbb{N}$, $3$ divise $n^3 - n$.",
+    "back": "**Déclic :** une expression en $n$ qui se factorise, et un petit diviseur.\n**Idée clé :** parmi trois entiers consécutifs, l'un est un multiple de $3$.\n**Méthode :** (1) factoriser entièrement l'expression ; (2) y reconnaître trois entiers consécutifs ; (3) conclure sur le produit.\n**Source :** TD 2, Ex. 2, question 1",
+    "flag": "none"
+  }
+]

@@ -8,6 +8,7 @@ import '../../../domain/models/ai_request.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
+import '../../../domain/models/document_kind.dart';
 
 // Each class below describes one SQL table. Drift reads these classes and
 // generates the real code (rows, queries, CREATE TABLE) in app_database.g.dart.
@@ -72,7 +73,8 @@ class Cards extends Table {
   IntColumn get courseId =>
       integer().references(Courses, #id, onDelete: KeyAction.cascade)();
 
-  /// textEnum stores the enum name as text ("memorize" or "understand").
+  /// textEnum stores the enum name as text ("memorize", "understand"
+  /// or "method").
   TextColumn get type => textEnum<CardType>()();
 
   /// Short location in the course, e.g. "Suites – convergence".
@@ -168,6 +170,11 @@ class Generations extends Table {
   TextColumn get files => text().map(const StringListConverter())();
 
   DateTimeColumn get createdAt => dateTime()();
+
+  /// What the pages are: it decides what the AI is asked to write.
+  TextColumn get kind => textEnum<DocumentKind>().withDefault(
+    Constant(DocumentKind.course.name),
+  )();
 
   /// Answer of the first call: the course, before its corrections.
   TextColumn get draft => text().nullable()();

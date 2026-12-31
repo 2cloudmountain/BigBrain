@@ -10,6 +10,8 @@ import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/background/generation_background.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/card_type.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/domain/scheduling/scheduler.dart';
 import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/domain/use_cases/course_generator.dart';
@@ -41,6 +43,14 @@ void main() {
         ),
       )
       .enabled;
+
+  /// The default window (800 x 600) is too low to show the pages under the
+  /// form.
+  void useHighWindow(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
 
   /// Opens the screen like the user does, so that "back" has somewhere to go.
   Future<void> openNewCourse(WidgetTester tester, TestApp app) async {
@@ -98,7 +108,78 @@ void main() {
     await app.close(tester);
   });
 
+  for (final (choice, kind, title, hint, courseTitle) in [
+    (
+      'Annale',
+      DocumentKind.exam,
+      'Nouvelle annale',
+      'Ajoutez les photos d’un seul sujet, ou son PDF.',
+      'Examen d\'analyse – session de janvier',
+    ),
+    (
+      'TD',
+      DocumentKind.exercises,
+      'Nouveau TD',
+      'Ajoutez les photos d’une seule feuille, ou son PDF.',
+      'TD 2 – Raisonnement et arithmétique',
+    ),
+  ]) {
+    testWidgets('$choice: the pages become a correction', (tester) async {
+      // High enough to see the first solution.
+      tester.view.physicalSize = const Size(800, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final requests = <AiRequest>[];
+      final app = TestApp(
+        ask: (request) {
+          requests.add(request);
+          return exampleAi.ask(request);
+        },
+      );
+      app.background.mustAskPermission = true;
+      await app.subjects.addSubject('Analyse');
+      app.picker.photos = [testPhoto(1)];
+      await openNewCourse(tester, app);
+      expect(find.text('Type de document'), findsOneWidget);
+      expect(find.widgetWithText(ColoredHeader, 'Nouveau cours'), findsOne);
+
+      await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ColoredHeader, title), findsOneWidget);
+      expect(find.text(hint), findsOneWidget);
+
+      await tester.tap(find.text('Galerie'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Envoyer'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.textContaining('le corrigé est prêt'), findsOneWidget);
+      await tester.tap(find.text('Plus tard'));
+      await tester.pumpAndSettle();
+      expect(
+        [for (final request in requests) request.kind],
+        [kind, kind, kind],
+      );
+
+      expect(find.text('Préparation du corrigé'), findsOneWidget);
+      expect(find.text('Rédaction du corrigé'), findsOneWidget);
+      expect(find.text('Titre du corrigé'), findsOneWidget);
+      expect(find.textContaining('cours'), findsNothing);
+      await tester.ensureVisible(find.text('Ouvrir le corrigé'));
+      await tester.tap(find.text('Ouvrir le corrigé'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ColoredHeader, courseTitle), findsOneWidget);
+      expect(find.text('Correction'), findsWidgets);
+      expect([
+        for (final card in await app.db.select(app.db.cards).get()) card.type,
+      ], everyElement(CardType.method));
+      await app.close(tester);
+    });
+  }
+
   testWidgets('photos: remove, and forbid mixing with a PDF', (tester) async {
+    useHighWindow(tester);
     final app = TestApp();
     await app.subjects.addSubject('Algèbre');
     app.picker.photos = [testPhoto(1)];
@@ -126,6 +207,7 @@ void main() {
   });
 
   testWidgets('photos leave the image cache with their page', (tester) async {
+    useHighWindow(tester);
     final cache = PaintingBinding.instance.imageCache..clear();
     final app = TestApp();
     await app.subjects.addSubject('Algèbre');
@@ -217,6 +299,20 @@ void main() {
       );
       app.picker.photos = [testPhoto(1), testPhoto(2)];
       await app.open(tester, Routes.newCourse);
+      for (final (choice, title) in [
+        ('TD', 'Nouveau TD'),
+        ('Cours', 'Nouveau cours'),
+        ('Annale', 'Nouvelle annale'),
+      ]) {
+        await tester.ensureVisible(find.text(choice));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(ColoredHeader, title, skipOffstage: false),
+          findsOneWidget,
+        );
+      }
       await tester.ensureVisible(find.text('Galerie'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Galerie'));
@@ -225,12 +321,13 @@ void main() {
       final id = await app.generator.start(
         subjectId: subject,
         files: [AiFile(AiFileType.jpeg, Uint8List(1))],
+        kind: DocumentKind.exam,
       );
       router.go(Routes.generation(id));
       // Not pumpAndSettle: the progress circle never stops.
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Rédaction du cours'), findsOneWidget);
+      expect(find.text('Rédaction du corrigé'), findsOneWidget);
       await app.close(tester);
     });
   }

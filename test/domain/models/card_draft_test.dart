@@ -23,6 +23,17 @@ void main() {
       expect(draft.flag, CardFlag.uncertain);
     });
 
+    test('reads a method card', () {
+      final draft = CardDraft.listFromJson(
+        r'[{"type": "method", "context": "Suites", "front": "Q", '
+        r'"back": "**Déclic :** $\\ell$\n**Source :** TD 2", '
+        r'"flag": "uncertain"}]',
+      ).single;
+      expect(draft.type, CardType.method);
+      expect(draft.back, startsWith(r'**Déclic :** $\ell$'));
+      expect(draft.flag, CardFlag.uncertain);
+    });
+
     test('a missing flag means none', () {
       final draft = CardDraft.fromJson({
         'type': 'memorize',

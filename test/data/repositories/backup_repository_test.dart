@@ -470,8 +470,37 @@ void main() {
     ]);
   });
 
+  test('a file of format 3: read as it is', () async {
+    await fill();
+    final before = await contentOf(db);
+    await chooseChanged((json) => json['format'] = 3);
+
+    await backups.restore((await backups.choose())!);
+
+    expect(await contentOf(db), before);
+  });
+
+  test('method cards come back; the format says that an older app cannot read '
+      'them', () async {
+    await fill();
+    final card = (await db.select(db.cards).get()).first;
+    await db.update(db.cards).replace(card.copyWith(type: CardType.method));
+    final before = await contentOf(db);
+    await backups.export(BackupDestination.otherApp);
+    final json = jsonDecode(utf8.decode(files.shared!)) as Json;
+    expect(json['format'], 4);
+    expect([
+      for (final card in json['cards'] as List) (card as Json)['type'],
+    ], contains('method'));
+
+    files.toChoose = files.shared;
+    await backups.restore((await backups.choose())!);
+
+    expect(await contentOf(db), before);
+  });
+
   test('made by a more recent version', () async {
-    await chooseChanged((json) => json['format'] = 4);
+    await chooseChanged((json) => json['format'] = 5);
     await expectLater(backups.choose(), throwsProblem(BackupProblem.tooRecent));
   });
 

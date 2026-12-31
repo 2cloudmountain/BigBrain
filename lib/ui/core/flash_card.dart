@@ -283,6 +283,7 @@ class _CardSide extends StatelessWidget {
     return switch (type) {
       CardType.memorize => 'PAR CŒUR',
       CardType.understand => 'COMPRÉHENSION',
+      CardType.method => 'MÉTHODE',
     };
   }
 

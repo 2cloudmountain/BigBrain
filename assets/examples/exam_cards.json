@@ -1,0 +1,23 @@
+[
+  {
+    "type": "method",
+    "context": "Suites – suites récurrentes",
+    "front": "Soit $(u_n)$ la suite définie par $u_0 = 1$ et, pour tout $n \\in \\mathbb{N}$, $u_{n+1} = \\sqrt{3 + 2 u_n}$. On sait que $0 \\leq u_n \\leq 3$ pour tout $n$. Montrer que $(u_n)$ est croissante.",
+    "back": "**Déclic :** deux termes positifs, dont l'un est une racine carrée.\n**Idée clé :** comparer les carrés, car le carré est croissant sur $\\mathbb{R}_+$.\n**Méthode :** (1) écrire $u_{n+1}^2 - u_n^2$ en fonction de $u_n$ seul ; (2) factoriser ce trinôme ; (3) trouver le signe de chaque facteur avec l'encadrement de $u_n$ ; (4) revenir à $u_{n+1} \\geq u_n$.\n**Piège :** passer des carrés aux termes sans dire qu'ils sont positifs.\n**Source :** Examen d'analyse, session de janvier, Ex. 1, question 2",
+    "flag": "none"
+  },
+  {
+    "type": "method",
+    "context": "Suites – limite monotone",
+    "front": "Soit $(u_n)$ la suite définie par $u_0 = 1$ et, pour tout $n \\in \\mathbb{N}$, $u_{n+1} = \\sqrt{3 + 2 u_n}$. On sait que $(u_n)$ est croissante et que $0 \\leq u_n \\leq 3$ pour tout $n$. Montrer que $(u_n)$ converge et déterminer sa limite.",
+    "back": "**Déclic :** monotonie et borne sont déjà connues, et la suite est de la forme $u_{n+1} = f(u_n)$.\n**Idée clé :** théorème de la limite monotone, puis la limite est un point fixe de $f$, car $f$ est continue.\n**Méthode :** (1) conclure que la suite converge vers $\\ell$ ; (2) passer à la limite dans la relation ; (3) résoudre $\\ell = f(\\ell)$ ; (4) écarter la solution que l'encadrement interdit.\n**Piège :** chercher $\\ell$ avant d'avoir prouvé la convergence.\n**Source :** Examen d'analyse, session de janvier, Ex. 1, question 3",
+    "flag": "none"
+  },
+  {
+    "type": "method",
+    "context": "Continuité – valeurs intermédiaires",
+    "front": "Soit $f$ la fonction définie sur $\\mathbb{R}$ par $f(x) = x^3 + x - 1$. Montrer que l'équation $f(x) = 0$ a une unique solution réelle, et qu'elle est dans $]0, 1[$.",
+    "back": "**Déclic :** « une unique solution » d'une équation qu'on ne sait pas résoudre : on ne cherche pas sa valeur.\n**Idée clé :** théorème des valeurs intermédiaires pour l'existence, stricte monotonie pour l'unicité.\n**Méthode :** (1) dire que $f$ est continue sur $[0, 1]$ ; (2) trouver le signe de $f$ aux deux bornes ; (3) étudier le signe de $f'$ sur $\\mathbb{R}$ ; (4) conclure en séparant existence et unicité.\n**Piège :** prouver l'unicité sur $[0, 1]$ seulement, alors qu'elle est demandée sur $\\mathbb{R}$.\n**Source :** Examen d'analyse, session de janvier, Ex. 2",
+    "flag": "uncertain"
+  }
+]

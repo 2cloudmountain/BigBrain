@@ -27,6 +27,7 @@ void main() {
     expect(courseTitle('\n# **Suites**  \r\nTexte'), 'Suites');
     expect(courseTitle('## Section'), 'Cours sans titre');
     expect(courseTitle('# \nTexte'), 'Cours sans titre');
+    expect(courseTitle('Texte', untitled: 'Corrigé'), 'Corrigé');
   });
 
   group('applyFixes', () {
@@ -89,6 +90,22 @@ void main() {
       );
       expect(result.cards.map((c) => c.front), ['Q1', 'Q2']);
       expect(result.ignored, 4);
+    });
+
+    test('no card at all is accepted only if allowed', () {
+      final result = readCards('{"cards": []}', allowNone: true);
+      expect(result.cards, isEmpty);
+      expect(result.ignored, 0);
+      // Unusable is not the same as none.
+      expect(
+        () => readCards(
+          jsonEncode({
+            'cards': [card('')],
+          }),
+          allowNone: true,
+        ),
+        throwsFormatException,
+      );
     });
 
     test('refuses an answer without any usable card', () {

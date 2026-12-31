@@ -29,8 +29,9 @@ class FakeGenerationBackground implements GenerationBackground {
   Future<void> showProgress(
     Map<int, GenerationStep> running, {
     Set<int> cardsOnly = const {},
+    Set<int> corrections = const {},
   }) => _add(
-    'progress {${running.entries.map((e) => '${e.key}: ${e.value.name}').join(', ')}}',
+    'progress {${running.entries.map((e) => '${e.key}: ${e.value.name}${corrections.contains(e.key) ? ' (correction)' : ''}').join(', ')}}',
   );
 
   @override
@@ -38,11 +39,21 @@ class FakeGenerationBackground implements GenerationBackground {
     int generationId, {
     required String title,
     bool cardsOnly = false,
-  }) => _add('${cardsOnly ? 'cards ' : ''}ready $generationId $title');
+    bool isCorrection = false,
+  }) => _add('${_prefix(cardsOnly, isCorrection)}ready $generationId $title');
 
   @override
-  Future<void> showFailure(int generationId, {bool cardsOnly = false}) =>
-      _add('${cardsOnly ? 'cards ' : ''}failure $generationId');
+  Future<void> showFailure(
+    int generationId, {
+    bool cardsOnly = false,
+    bool isCorrection = false,
+  }) => _add('${_prefix(cardsOnly, isCorrection)}failure $generationId');
+
+  static String _prefix(bool cardsOnly, bool isCorrection) => cardsOnly
+      ? 'cards '
+      : isCorrection
+      ? 'correction '
+      : '';
 
   @override
   Future<bool> takePermissionQuestion() async {

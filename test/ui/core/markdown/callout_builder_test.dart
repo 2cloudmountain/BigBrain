@@ -109,6 +109,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final name in ['exam', 'exercises']) {
+    testWidgets('$name.md: the solutions are hidden, then drawn entirely', (
+      WidgetTester tester,
+    ) async {
+      final text = File('assets/examples/$name.md').readAsStringSync();
+      await showMarkdown(tester, text);
+      Finder corrections() => find.byWidgetPredicate(
+        (widget) => widget is Callout && widget.title == 'Correction',
+        skipOffstage: false,
+      );
+      final count = '> [!success]- Correction'.allMatches(text).length;
+      expect(corrections(), findsNWidgets(count));
+      final formulas = find.byType(Math, skipOffstage: false);
+      final hidden = tester.widgetList(formulas).length;
+      expect(findText('On raisonne'), findsNothing);
+      expect(findText('Initialisation'), findsNothing);
+
+      for (var i = 0; i < count; i++) {
+        final title = find.descendant(
+          of: corrections().at(i),
+          matching: find.text('Correction', skipOffstage: false),
+        );
+        await tester.ensureVisible(title);
+        await tester.pumpAndSettle();
+        await tester.tap(title, warnIfMissed: false);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widgetList(formulas).length, greaterThan(hidden + 20));
+      expect(find.byType(MathError, skipOffstage: false), findsNothing);
+      if (name == 'exam') {
+        // A list, and a callout inside the solution.
+        expect(
+          find.textContaining(
+            'Initialisation',
+            findRichText: true,
+            skipOffstage: false,
+          ),
+          findsWidgets,
+        );
+        expect(
+          find.descendant(
+            of: corrections().last,
+            matching: find.byType(Callout, skipOffstage: false),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (name, theme, expectedInk) in [
     ('light', lightTheme, AppColors.light.ink),
     ('dark', darkTheme, AppColors.dark.ink),

@@ -1,3 +1,4 @@
+import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/card_editor/card_editor_screen.dart';
 import 'package:big_brain/ui/core/flash_card.dart';
@@ -53,6 +54,28 @@ void main() {
     expect(find.text('Fiche modifiée'), findsOneWidget);
     expect(find.text('2 / 2'), findsOneWidget);
     expect(findMarkdown('Réponse neuve'), findsOneWidget);
+    await app.close(tester);
+  });
+
+  testWidgets('a card becomes a method card, reviewed with its badge', (
+    tester,
+  ) async {
+    final app = TestApp();
+    await app.addCourse(await app.subjects.addSubject('A'), 'C', count: 1);
+    await app.open(tester, Routes.review);
+    expect(find.text('PAR CŒUR'), findsOneWidget);
+    await openEditor(tester);
+    await tapText(tester, 'Méthode');
+    await tapText(tester, 'Aperçu');
+    expect(find.text('MÉTHODE'), findsOneWidget);
+    await tapText(tester, 'Enregistrer');
+
+    expect(find.byType(CardEditorScreen), findsNothing);
+    expect(find.text('MÉTHODE'), findsOneWidget);
+    expect(
+      (await app.db.select(app.db.cards).get()).single.type,
+      CardType.method,
+    );
     await app.close(tester);
   });
 
@@ -182,7 +205,9 @@ void main() {
       await tester.enterText(field, 'Neuf');
       // The form scrolls to the cursor: let it finish.
       await tester.pumpAndSettle();
+      await tapText(tester, 'Méthode');
       await tapText(tester, 'Aperçu');
+      expect(find.text('MÉTHODE'), findsOneWidget);
       expect(findMarkdown('Neuf'), findsOneWidget);
       // In a low window, the button is at the end of the scrolling content.
       await tapText(tester, 'Enregistrer');

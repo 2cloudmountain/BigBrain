@@ -103,7 +103,7 @@ void main() {
   }
 
   group('a normal course is not changed', () {
-    for (final name in ['course', 'latex']) {
+    for (final name in ['course', 'latex', 'exam', 'exercises']) {
       test('$name.md', () {
         final content = File('assets/examples/$name.md').readAsStringSync();
         final title = courseTitle(content);

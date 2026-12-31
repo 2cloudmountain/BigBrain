@@ -77,6 +77,29 @@ void main() {
     expect(find.text('PAR CŒUR'), findsNothing);
   });
 
+  testWidgets('method card shows MÉTHODE badge, one line per idea', (
+    WidgetTester tester,
+  ) async {
+    final card = _makeCard(type: CardType.method);
+    await _pumpCard(
+      tester,
+      card.copyWith(back: '**Déclic :** a\n**Méthode :** (1) b ; (2) c'),
+    );
+    expect(find.text('MÉTHODE'), findsOneWidget);
+    expect(find.text('COMPRÉHENSION'), findsNothing);
+
+    await tester.tap(find.byType(FlashCard));
+    await tester.pumpAndSettle();
+    expect(find.text('MÉTHODE'), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp(r'Déclic : a\s*\n\s*Méthode : \(1\) b ; \(2\) c'),
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('tapping flips to the back and tapping again returns to front', (
     WidgetTester tester,
   ) async {

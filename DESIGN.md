@@ -169,7 +169,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Rangée de choix** : deux à quatre blocs égaux, collés, hauteur minimale 92, sur `page` avec un filet vertical entre eux. Icône 28 en haut à gauche, mot en `strong` en bas à gauche, marge 14. Désactivé : contenu à 40 %. Si un mot ne tient pas, les blocs s'empilent. Ces blocs collés n'ont pas besoin des 8 d'écart entre zones tactiles : ils sont assez grands.
 
-**Rangée de sélection** : deux à quatre blocs égaux, collés, dont un seul est choisi. Hauteur minimale 66, mot en `strong` à gauche, marge 14, filet entre deux blocs. Choisi : fond `paper`, texte `ink` en 600, barre `ink` de 4 en bas. Les autres : fond `page`, texte `inkSoft` en 400. Si un mot ne tient pas, les blocs s'empilent (`SelectRow`).
+**Rangée de sélection** : deux à quatre blocs égaux, collés, dont un seul est choisi. Hauteur minimale 66, mot en `strong` à gauche, marge 14, filet entre deux blocs. Choisi : fond `paper`, texte `ink` en 600, barre `ink` de 4 en bas. Les autres : fond `page`, texte `inkSoft` en 400. Désactivé : texte atténué. Si un mot ne tient pas, les blocs s'empilent (`SelectRow`). Dans un formulaire, le nom du champ est au-dessus en `small`, avec un filet au-dessus et en dessous des blocs (`SelectField`).
 
 **Bande de dossier** (dossiers principaux) : pleine largeur, hauteur 92 (84 à partir de 6 dossiers), aplat du dossier. Nom `band` à gauche (marge 20), puis menu ou flèche de 48, puis tableau carré collé à droite. Aucun filet, aucun écart.
 
@@ -280,7 +280,7 @@ Ces règles passent avant l'esthétique.
 - **Refaire un écran ne change jamais ses textes.** On n'ajoute ni slogan, ni sous-titre, ni compteur, ni étiquette décorative.
 - On n'affiche pas une donnée que le ViewModel ne fournit pas.
 - Un bouton dit ce qu'il fait, avec un verbe ou un nom clair : « Envoyer », « Nouveau cours ».
-- Majuscule au premier mot seulement. Exception : « PAR CŒUR » et « COMPRÉHENSION ».
+- Majuscule au premier mot seulement. Exception : « PAR CŒUR », « COMPRÉHENSION » et « MÉTHODE ».
 - Une erreur dit ce qui s'est passé, puis quoi faire. Un écran vide dit comment le remplir.
 - Un nom de dossier peut être long : il passe sur 2 lignes, puis se termine par « … ».
 

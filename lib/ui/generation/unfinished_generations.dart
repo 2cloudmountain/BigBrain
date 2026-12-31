@@ -68,19 +68,27 @@ class _UnfinishedGenerationsState extends State<UnfinishedGenerations> {
 
   Widget _buildTile(Generation generation, {required bool showBottomHairline}) {
     final colors = AppColors.of(context);
+    final product = generation.isCardsOnly
+        ? 'Fiches'
+        : generation.isCorrection
+        ? 'Corrigé'
+        : 'Cours';
     final hasError = generation.error != null;
     final subject = widget.subjects
         .where((subject) => subject.id == generation.subjectId)
         .firstOrNull;
     return StatusLine(
       label:
-          '${generation.isCardsOnly ? 'Fiches' : 'Cours'} '
+          '$product '
           '${hasError ? 'à reprendre' : 'en préparation'}',
       subtitle: [
         ?subject?.name,
         hasError
             ? 'arrêté par une erreur'
-            : generationStepLabel(generation.nextStep),
+            : generationStepLabel(
+                generation.nextStep,
+                isCorrection: generation.isCorrection,
+              ),
       ].join(' – '),
       kind: hasError ? StatusKind.error : StatusKind.inProgress,
       backgroundColor: colors.page,

@@ -14,6 +14,7 @@ import '../core/design/art_panel.dart';
 import '../core/design/colored_header.dart';
 import '../core/design/message_top_bar.dart';
 import '../core/design/poster_message.dart';
+import '../core/design/select_field.dart';
 import '../core/design/select_row.dart';
 import '../core/design/status_line.dart';
 import '../core/leave_guard.dart';
@@ -312,7 +313,7 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
           controller: _context,
           onChanged: (value) => _viewModel.context = value,
         ),
-        _buildChoice(
+        SelectField(
           label: 'Type',
           options: [
             for (final type in CardType.values) (type, _typeName(type)),
@@ -321,7 +322,7 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
           onChanged: (type) => _viewModel.type = type,
         ),
         const SizedBox(height: AppSizes.spaceL),
-        _buildChoice(
+        SelectField(
           label: 'Mention',
           options: [
             for (final flag in CardFlag.values)
@@ -331,43 +332,6 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
           onChanged: (flag) => _viewModel.flag = flag,
         ),
         const SizedBox(height: AppSizes.spaceXl),
-      ],
-    );
-  }
-
-  Widget _buildChoice<T>({
-    required String label,
-    required List<(T, String)> options,
-    required T selected,
-    required ValueChanged<T> onChanged,
-  }) {
-    final colors = AppColors.of(context);
-    final hairline = ColoredBox(
-      color: colors.line,
-      child: const SizedBox(height: AppSizes.hairline),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSizes.pageMargin,
-            AppSizes.spaceNone,
-            AppSizes.pageMargin,
-            AppSizes.spaceS,
-          ),
-          child: Text(
-            label,
-            style: AppText.small.copyWith(color: colors.inkSoft),
-          ),
-        ),
-        hairline,
-        SelectRow<T>(
-          options: options,
-          selected: selected,
-          onChanged: onChanged,
-        ),
-        hairline,
       ],
     );
   }
@@ -438,6 +402,7 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
   static String _typeName(CardType type) => switch (type) {
     CardType.memorize => 'Par cœur',
     CardType.understand => 'Compréhension',
+    CardType.method => 'Méthode',
   };
 
   /// Same words as on the card, or null for [CardFlag.none].

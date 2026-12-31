@@ -26,7 +26,7 @@ import 'generation_step_label.dart';
 import 'generation_view_model.dart';
 import 'usage_text.dart';
 
-/// Progress of the writing of a course, then its title.
+/// Progress of the writing of a course or of a correction, then its title.
 ///
 /// Follows template C ("Formulaire ou tâche") in DESIGN.md:
 /// - While loading, no colored header is drawn because the subject id is not
@@ -74,6 +74,11 @@ class _GenerationScreenState extends State<GenerationScreen> {
     super.dispose();
   }
 
+  /// "cours" or "corrigé": both have the same gender, so the sentences around
+  /// it do not change.
+  String get _product =>
+      _viewModel.generation?.isCorrection ?? false ? 'corrigé' : 'cours';
+
   Future<void> _retry() async {
     final messenger = ScaffoldMessenger.of(context);
     final error = await _viewModel.retry();
@@ -88,7 +93,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text(
-          cardsOnly ? 'Abandonner ces fiches ?' : 'Abandonner ce cours ?',
+          cardsOnly ? 'Abandonner ces fiches ?' : 'Abandonner ce $_product ?',
         ),
         content: Text(
           cardsOnly
@@ -185,7 +190,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
                   context,
                   body: PosterMessage(
                     message: _viewModel.hasError
-                        ? 'Impossible de lire ce cours.'
+                        ? 'Impossible de lire ce $_product.'
                         : 'Cet envoi n’existe plus.',
                     artIndices: _errorFriezeIndices,
                     includeTopInset: false,
@@ -273,7 +278,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
     return ColoredHeader(
       title: generation.isCardsOnly
           ? 'Création des fiches'
-          : 'Préparation du cours',
+          : 'Préparation du $_product',
       flatColor: ArtPanel.flatColorFor(generation.subjectId),
       artIndex: generation.subjectId,
       isWideColumn: isWideColumn,
@@ -289,7 +294,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
       icon: Icons.delete_outline,
       tooltip: generation.isCardsOnly
           ? 'Abandonner ces fiches'
-          : 'Abandonner ce cours',
+          : 'Abandonner ce $_product',
     );
   }
 
@@ -312,7 +317,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
     }
     if (course != null) {
       return PrimaryActionBlock(
-        label: 'Ouvrir le cours',
+        label: 'Ouvrir le $_product',
         trailing: const Icon(Icons.menu_book_outlined),
         isBottomOfScreen: true,
         onPressed: _openCourse,
@@ -390,6 +395,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
                         aiErrorMessage(
                           error,
                           cardsOnly: generation.isCardsOnly,
+                          isCorrection: generation.isCorrection,
                         ),
                         style: AppText.body.copyWith(color: colors.error),
                       ),
@@ -451,7 +457,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Titre du cours',
+                'Titre du $_product',
                 style: AppText.small.copyWith(
                   color: _titleError != null ? colors.error : colors.inkSoft,
                 ),
@@ -506,7 +512,10 @@ class _GenerationScreenState extends State<GenerationScreen> {
     final status = _viewModel.statusOf(step);
     final usage = _viewModel.usageOf(step);
     return StepLine(
-      label: generationStepLabel(step),
+      label: generationStepLabel(
+        step,
+        isCorrection: _viewModel.generation?.isCorrection ?? false,
+      ),
       statusLabel: switch (status) {
         StepStatus.waiting => 'En attente',
         StepStatus.running => 'En cours',
@@ -529,7 +538,12 @@ class _GenerationScreenState extends State<GenerationScreen> {
     final ignoredCards = _viewModel.ignoredCards;
     final ignoredFixes = _viewModel.ignoredFixes;
     return [
-      cards == 1 ? '1 fiche créée.' : '$cards fiches créées.',
+      // Only possible for a correction.
+      if (cards == 0)
+        'Aucune fiche créée : l’IA n’a trouvé aucune question avec une '
+            'méthode à retenir.'
+      else
+        cards == 1 ? '1 fiche créée.' : '$cards fiches créées.',
       if (ignoredCards > 0) 'Fiches inutilisables ignorées : $ignoredCards.',
       if (ignoredFixes > 0)
         'Corrections de l’IA non appliquées, faute de savoir où : '

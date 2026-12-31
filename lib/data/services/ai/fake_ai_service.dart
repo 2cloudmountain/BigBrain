@@ -1,7 +1,9 @@
 import '../../../domain/models/ai_request.dart';
+import '../../../domain/models/document_kind.dart';
 import 'ai_service.dart';
 
-/// Answers with the example course and cards, after a short wait.
+/// Answers with the example text and cards of each kind of document, after a
+/// short wait.
 ///
 /// For development and tests: no network, no key, no cost.
 class FakeAiService implements AiService {
@@ -19,13 +21,18 @@ class FakeAiService implements AiService {
   @override
   Future<AiResponse> ask(AiRequest request) async {
     await Future<void>.delayed(delay);
+    final (textFile, cardsFile) = switch (request.kind) {
+      DocumentKind.course => ('course.md', 'cards.json'),
+      DocumentKind.exam => ('exam.md', 'exam_cards.json'),
+      DocumentKind.exercises => ('exercises.md', 'exercises_cards.json'),
+    };
     final text = switch (request.task) {
-      AiTask.course => await loadAsset('assets/examples/course.md'),
+      AiTask.course => await loadAsset('assets/examples/$textFile'),
       AiTask.review => '{"fixes": []}',
-      // Same shape as in assets/prompts/cards.md; the example file only
-      // contains the list.
+      // Same shape as in assets/prompts/cards.md; the example files only
+      // contain the list.
       AiTask.cards =>
-        '{"cards": ${await loadAsset('assets/examples/cards.json')}}',
+        '{"cards": ${await loadAsset('assets/examples/$cardsFile')}}',
     };
     return AiResponse(text: text, model: 'fake');
   }

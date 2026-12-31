@@ -19,18 +19,23 @@ class AndroidGenerationBackground implements GenerationBackground {
   static const channel = MethodChannel('com.cloudmountain.bigbrain/generation');
 
   /// The name of a step, as shown in the app.
-  final String Function(GenerationStep step) _stepLabel;
+  final String Function(GenerationStep step, {bool isCorrection}) _stepLabel;
 
   @override
   Future<void> showProgress(
     Map<int, GenerationStep> running, {
     Set<int> cardsOnly = const {},
+    Set<int> corrections = const {},
   }) {
     if (running.isEmpty) return _call('hideProgress');
     final count = running.length;
     final isAlone = count == 1;
     final cardsCount = running.keys.where(cardsOnly.contains).length;
+    final correctionsCount = running.keys.where(corrections.contains).length;
     final title = switch (cardsCount) {
+      _ when correctionsCount == count =>
+        isAlone ? 'Corrigé en préparation' : '$count corrigés en préparation',
+      _ when correctionsCount > 0 => '$count préparations en cours',
       0 => isAlone ? 'Cours en préparation' : '$count cours en préparation',
       _ when isAlone => 'Fiches en préparation',
       _ when cardsCount == count => 'Fiches de $count cours en préparation',
@@ -38,7 +43,12 @@ class AndroidGenerationBackground implements GenerationBackground {
     };
     return _call('showProgress', {
       'title': title,
-      'text': isAlone ? _stepLabel(running.values.single) : null,
+      'text': isAlone
+          ? _stepLabel(
+              running.values.single,
+              isCorrection: correctionsCount == 1,
+            )
+          : null,
       'generationId': isAlone ? running.keys.single : null,
     });
   }
@@ -48,21 +58,33 @@ class AndroidGenerationBackground implements GenerationBackground {
     int generationId, {
     required String title,
     bool cardsOnly = false,
+    bool isCorrection = false,
   }) => _call('showOutcome', {
     'generationId': generationId,
-    'title': cardsOnly ? 'Fiches prêtes' : 'Cours prêt',
+    'title': cardsOnly
+        ? 'Fiches prêtes'
+        : isCorrection
+        ? 'Corrigé prêt'
+        : 'Cours prêt',
     'text': title,
     'opensCourse': true,
   });
 
   @override
-  Future<void> showFailure(int generationId, {bool cardsOnly = false}) =>
-      _call('showOutcome', {
-        'generationId': generationId,
-        'title': cardsOnly ? 'Fiches à reprendre' : 'Cours à reprendre',
-        'text': 'La préparation a été arrêtée par une erreur.',
-        'opensCourse': false,
-      });
+  Future<void> showFailure(
+    int generationId, {
+    bool cardsOnly = false,
+    bool isCorrection = false,
+  }) => _call('showOutcome', {
+    'generationId': generationId,
+    'title': cardsOnly
+        ? 'Fiches à reprendre'
+        : isCorrection
+        ? 'Corrigé à reprendre'
+        : 'Cours à reprendre',
+    'text': 'La préparation a été arrêtée par une erreur.',
+    'opensCourse': false,
+  });
 
   @override
   Future<bool> takePermissionQuestion() async =>

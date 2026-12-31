@@ -6,6 +6,7 @@ import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../data/services/background/generation_background.dart';
 import '../../domain/models/ai_request.dart';
+import '../../domain/models/document_kind.dart';
 import '../../domain/use_cases/course_generator.dart';
 import '../../routing/router.dart';
 import '../core/design/action_block.dart';
@@ -16,6 +17,7 @@ import '../core/design/art_panel.dart';
 import '../core/design/choice_row.dart';
 import '../core/design/colored_header.dart';
 import '../core/design/pick_field.dart';
+import '../core/design/select_field.dart';
 import '../core/design/status_line.dart';
 import '../core/leave_guard.dart';
 import '../core/snack_bars.dart';
@@ -23,7 +25,8 @@ import '../subjects/subject_picker_screen.dart';
 import 'new_course_view_model.dart';
 import 'notification_question.dart';
 
-/// Choice of the folder and of the pages, then sending to the AI.
+/// Choice of the folder, of the kind of document and of its pages, then sending
+/// to the AI.
 ///
 /// Follows template C ("Formulaire ou tâche") in DESIGN.md:
 /// - Compact (< 1000 dp): colored header scrolling with the form on [AppColors.paper],
@@ -94,7 +97,11 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
     if (error != null) showMessage(messenger, error);
     if (id == null || !mounted) return;
     // The generation is already running: the answer changes nothing for it.
-    await askForNotifications(context, context.read<GenerationBackground>());
+    await askForNotifications(
+      context,
+      context.read<GenerationBackground>(),
+      isCorrection: _viewModel.kind.isCorrection,
+    );
     if (!mounted) return;
     // Replaces this screen: "back" must not return to pages already sent.
     context.pushReplacement(Routes.generation(id));
@@ -124,6 +131,20 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
     return leave == true;
   }
 
+  String get _title => switch (_viewModel.kind) {
+    DocumentKind.course => 'Nouveau cours',
+    DocumentKind.exam => 'Nouvelle annale',
+    DocumentKind.exercises => 'Nouveau TD',
+  };
+
+  /// What to do when there is no page yet.
+  String get _emptyText => switch (_viewModel.kind) {
+    DocumentKind.course => 'Ajoutez les photos du cours, ou un seul PDF.',
+    DocumentKind.exam => 'Ajoutez les photos d’un seul sujet, ou son PDF.',
+    DocumentKind.exercises =>
+      'Ajoutez les photos d’une seule feuille, ou son PDF.',
+  };
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -145,7 +166,7 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ColoredHeader(
-                      title: 'Nouveau cours',
+                      title: _title,
                       flatColor: ArtPanel.flatColorFor(_artIndex),
                       artIndex: _artIndex,
                       isWideColumn: true,
@@ -253,7 +274,7 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
       children: [
         if (includeColoredHeader)
           ColoredHeader(
-            title: 'Nouveau cours',
+            title: _title,
             flatColor: ArtPanel.flatColorFor(_artIndex),
             artIndex: _artIndex,
           ),
@@ -264,6 +285,20 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
           detail: _viewModel.parentPath,
           onTap: _viewModel.isSending ? null : _chooseSubject,
         ),
+        _Hairline(color: colors.line),
+        const SizedBox(height: AppSizes.spaceM),
+        SelectField<DocumentKind>(
+          label: 'Type de document',
+          options: const [
+            (DocumentKind.course, 'Cours'),
+            (DocumentKind.exam, 'Annale'),
+            (DocumentKind.exercises, 'TD'),
+          ],
+          selected: _viewModel.kind,
+          onChanged: _viewModel.canChooseKind ? _viewModel.selectKind : null,
+        ),
+        // Apart from the next blocks: glued, both would look like one grid.
+        const SizedBox(height: AppSizes.spaceL),
         _Hairline(color: colors.line),
         ChoiceRow(
           items: [
@@ -320,7 +355,7 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
           child: Text(
-            isEmpty ? 'Ajoutez les photos du cours, ou un seul PDF.' : 'Faites glisser les poignées pour mettre les pages dans l’ordre.',
+            isEmpty ? _emptyText : 'Faites glisser les poignées pour mettre les pages dans l’ordre.',
             style: isEmpty
                 ? AppText.heading.copyWith(color: colors.ink)
                 : AppText.small.copyWith(color: colors.inkSoft),

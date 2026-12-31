@@ -2,9 +2,11 @@ import '../../domain/models/ai_exception.dart';
 
 /// The text to show to the user when a call to the AI failed. [cardsOnly]: it
 /// was making the cards of an existing course, so no page was sent.
+/// [isCorrection]: it was writing a correction.
 String aiErrorMessage(
   AiException error, {
   bool cardsOnly = false,
+  bool isCorrection = false,
 }) => switch (error.kind) {
   AiErrorKind.tooLarge when cardsOnly =>
     'Cours trop long pour l’IA. Importez-le en plusieurs parties.',
@@ -38,7 +40,8 @@ String aiErrorMessage(
   AiErrorKind.missingFiles =>
     'Les pages envoyées sont introuvables. Recommencez avec un nouvel envoi.',
   AiErrorKind.notSaved =>
-    'Le cours n’a pas pu être enregistré sur le téléphone. '
+    'Le ${isCorrection ? 'corrigé' : 'cours'} n’a pas pu être enregistré sur '
+        'le téléphone. '
         'Vérifiez l’espace libre, puis réessayez.',
   // The detail is technical and in English: it stays in the database.
   AiErrorKind.unexpected =>

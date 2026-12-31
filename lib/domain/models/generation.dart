@@ -1,5 +1,6 @@
 import 'ai_call.dart';
 import 'ai_exception.dart';
+import 'document_kind.dart';
 
 /// What remains to be done to turn photos into a course and its cards.
 enum GenerationStep {
@@ -27,6 +28,7 @@ class Generation {
     required this.subjectId,
     required this.files,
     required this.createdAt,
+    this.kind = DocumentKind.course,
     this.draft,
     this.reviewJson,
     this.cardsJson,
@@ -46,6 +48,13 @@ class Generation {
 
   /// In UTC.
   final DateTime createdAt;
+
+  /// What the [files] are.
+  final DocumentKind kind;
+
+  /// True if it writes the correction of an exam or of exercises. It is then
+  /// saved like any other course.
+  bool get isCorrection => kind.isCorrection;
 
   /// The answers of the AI, null until received.
   final String? draft;

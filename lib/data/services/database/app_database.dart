@@ -6,6 +6,7 @@ import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
+import '../../../domain/models/document_kind.dart';
 import 'tables.dart';
 
 // "part" glues the generated file to this one: they form a single library,
@@ -35,7 +36,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -105,6 +106,11 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(generations, generations.cardsForCourseId);
           }
           await m.createIndex(generationsCardsForCourseId);
+        }
+        // Before version 2, createTable above already made this column. The
+        // generations already there were all made from courses: the default.
+        if (from >= 2 && from < 8) {
+          await m.addColumn(generations, generations.kind);
         }
         // Drift also writes the version, but after the transaction: stopped just
         // between the two, the app would try to create the same table again.

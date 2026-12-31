@@ -62,7 +62,9 @@ class BackupException implements Exception {
 /// - 1: cards scheduled with SM-2.
 /// - 2: cards scheduled with FSRS (their old SM-2 values are kept).
 /// - 3: subjects arranged as a tree of folders.
-const backupFormat = 3;
+/// - 4: cards of the type "method". Same structure, but an older app would call
+///   the file damaged instead of too recent.
+const backupFormat = 4;
 
 const _appName = 'big_brain';
 

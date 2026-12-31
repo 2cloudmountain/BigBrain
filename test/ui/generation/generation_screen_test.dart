@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/ai_error_message.dart';
 import 'package:big_brain/ui/core/design/action_block.dart';
@@ -74,6 +75,44 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Cours à reprendre'), findsNothing);
+    await app.close(tester);
+  });
+
+  testWidgets('a correction stopped, given up; and one without cards', (
+    tester,
+  ) async {
+    var isOnline = false;
+    final app = TestApp(
+      ask: (request) async {
+        if (!isOnline) throw const AiException(AiErrorKind.network);
+        if (request.task == AiTask.cards) {
+          return const AiResponse(text: '{"cards": []}', model: 'fake');
+        }
+        return exampleAi.ask(request);
+      },
+    );
+    final subject = await app.subjects.addSubject('Algèbre');
+    Future<int> add() => app.generator.start(
+      subjectId: subject,
+      files: [AiFile(AiFileType.jpeg, Uint8List(1))],
+      kind: DocumentKind.exercises,
+    );
+    await add();
+    await app.open(tester, Routes.courses);
+    await tester.tap(find.text('Corrigé à reprendre'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Abandonner ce corrigé'));
+    await tester.pumpAndSettle();
+    expect(find.text('Abandonner ce corrigé ?'), findsOneWidget);
+    await tester.tap(find.text('Abandonner'));
+    await tester.pumpAndSettle();
+    expect(await app.db.select(app.db.generations).get(), isEmpty);
+
+    isOnline = true;
+    router.go(Routes.generation(await add()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Aucune fiche créée'), findsOneWidget);
+    expect(find.text('Ouvrir le corrigé'), findsOneWidget);
     await app.close(tester);
   });
 

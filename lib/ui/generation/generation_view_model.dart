@@ -114,7 +114,10 @@ class GenerationViewModel extends ChangeNotifier {
           generation.reviewJson!,
         ).ignored;
       }
-      final cards = readCards(generation.cardsJson!);
+      final cards = readCards(
+        generation.cardsJson!,
+        allowNone: generation.isCorrection,
+      );
       _cardCount = cards.cards.length;
       _ignoredCards = cards.ignored;
       _course = course;
@@ -154,8 +157,12 @@ class GenerationViewModel extends ChangeNotifier {
       return null;
     } catch (error) {
       debugPrint('GenerationViewModel.giveUp: $error');
-      return _generation?.isCardsOnly ?? false
+      final generation = _generation;
+      if (generation == null) return 'Impossible d’abandonner ce cours.';
+      return generation.isCardsOnly
           ? 'Impossible d’abandonner ces fiches.'
+          : generation.isCorrection
+          ? 'Impossible d’abandonner ce corrigé.'
           : 'Impossible d’abandonner ce cours.';
     }
   }

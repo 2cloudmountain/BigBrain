@@ -6,6 +6,7 @@ import '../../domain/models/ai_expense.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/models/card_draft.dart';
 import '../../domain/models/course.dart';
+import '../../domain/models/document_kind.dart';
 import '../../domain/models/generation.dart';
 import '../services/database/app_database.dart';
 import '../services/files/generation_files.dart';
@@ -58,6 +59,7 @@ class GenerationRepository {
   Future<int> addGeneration({
     required int subjectId,
     required List<AiFile> files,
+    DocumentKind kind = DocumentKind.course,
   }) async {
     final paths = await _files.save(files);
     return _db
@@ -67,6 +69,7 @@ class GenerationRepository {
             subjectId: subjectId,
             files: paths,
             createdAt: DateTime.now().toUtc(),
+            kind: Value(kind),
           ),
         );
   }
@@ -120,6 +123,38 @@ class GenerationRepository {
   /// The present text of the course that waits for its cards.
   Future<Course> getCourseForCards(Generation generation) =>
       _courses.getCourse(generation.cardsForCourseId!);
+
+  /// The courses directly in the folder [subjectId], oldest first, without the
+  /// corrections of exams and exercises written by the AI.
+  ///
+  /// After a backup is restored, the generations are gone: the corrections it
+  /// contained cannot be recognized any more, and are included.
+  Future<List<Course>> getCoursesWithoutCorrections(int subjectId) async {
+    final corrections = _db.select(_db.generations)
+      ..where(
+        (g) =>
+            g.courseId.equalsExp(_db.courses.id) &
+            g.kind.equalsValue(DocumentKind.course).not(),
+      );
+    final rows =
+        await (_db.select(_db.courses)
+              ..where(
+                (c) =>
+                    c.subjectId.equals(subjectId) & notExistsQuery(corrections),
+              )
+              ..orderBy([(c) => OrderingTerm.asc(c.id)]))
+            .get();
+    return [
+      for (final row in rows)
+        Course(
+          id: row.id,
+          subjectId: row.subjectId,
+          title: row.title,
+          content: row.content,
+          createdAt: row.createdAt,
+        ),
+    ];
+  }
 
   /// Throws a FileSystemException if a file is missing.
   Future<List<AiFile>> readFiles(Generation generation) =>
@@ -316,6 +351,7 @@ class GenerationRepository {
       subjectId: row.subjectId,
       files: row.files,
       createdAt: row.createdAt,
+      kind: row.kind,
       draft: row.draft,
       reviewJson: row.reviewJson,
       cardsJson: row.cardsJson,

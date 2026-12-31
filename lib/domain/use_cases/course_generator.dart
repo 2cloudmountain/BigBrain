@@ -4,13 +4,18 @@ import 'dart:io';
 import '../../data/repositories/generation_repository.dart';
 import '../../data/services/background/generation_background.dart';
 import '../generation/ai_answers.dart';
+import '../generation/ai_prompts.dart';
+import '../generation/course_outline.dart';
 import '../models/ai_call.dart';
 import '../models/ai_exception.dart';
 import '../models/ai_request.dart';
+import '../models/card_draft.dart';
+import '../models/document_kind.dart';
 import '../models/generation.dart';
 
-/// Turns photos or a PDF into a course and its cards, one step at a time. Also
-/// makes the cards of a course that already exists (see [startCards]).
+/// Turns photos or a PDF into a course and its cards, one step at a time, or
+/// into a correction and its method cards (see [DocumentKind]). Also makes the
+/// cards of a course that already exists (see [startCards]).
 ///
 /// Each result is saved before the next step. After a failure or a restart of
 /// the app, the work continues at the first missing result: an answer already
@@ -45,6 +50,9 @@ class CourseGenerator {
   /// Those that only make cards. Only for the notifications.
   final _cardsOnly = <int>{};
 
+  /// Those that write a correction. Only for the notifications.
+  final _corrections = <int>{};
+
   /// The generations at work, so that none runs twice at the same time.
   final _running = <int, Future<void>>{};
 
@@ -55,16 +63,19 @@ class CourseGenerator {
   /// the next attempt: they are already paid for.
   final _unsaved = <int, String>{};
 
-  /// Saves the [files] and starts the generation. Returns its id without
+  /// Saves the [files], which are a document of this [kind], and starts the
+  /// generation. Returns its id without
   /// waiting for the end: follow it with GenerationRepository.watchGeneration.
   Future<int> start({
     required int subjectId,
     required List<AiFile> files,
+    DocumentKind kind = DocumentKind.course,
   }) async {
     if (files.isEmpty) throw ArgumentError('No page to send.');
     final id = await _generations.addGeneration(
       subjectId: subjectId,
       files: files,
+      kind: kind,
     );
     unawaited(run(id));
     return id;
@@ -108,7 +119,7 @@ class CourseGenerator {
         final generation = await _generations.getGeneration(id);
         if (generation == null) continue;
         _steps[id] ??= generation.nextStep;
-        if (generation.isCardsOnly) _cardsOnly.add(id);
+        _rememberProduct(generation);
       }
       _showProgress();
       for (final id in ids) {
@@ -154,8 +165,11 @@ class CourseGenerator {
       if (generation.error != null) {
         if (hasWorked) {
           _tell(
-            () =>
-                _background.showFailure(id, cardsOnly: generation.isCardsOnly),
+            () => _background.showFailure(
+              id,
+              cardsOnly: generation.isCardsOnly,
+              isCorrection: generation.isCorrection,
+            ),
           );
         }
         return;
@@ -164,7 +178,7 @@ class CourseGenerator {
       if (step != GenerationStep.done) {
         hasWorked = true;
         _steps[id] = step;
-        if (generation.isCardsOnly) _cardsOnly.add(id);
+        _rememberProduct(generation);
         _showProgress();
       }
       switch (step) {
@@ -180,7 +194,7 @@ class CourseGenerator {
           if (hasWorked) {
             final title = generation.isCardsOnly
                 ? await _titleForCards(generation)
-                : courseTitle(_correctedCourse(generation));
+                : _title(generation, _correctedCourse(generation));
             // null: the course was deleted just now.
             if (title != null) {
               _tell(
@@ -188,6 +202,7 @@ class CourseGenerator {
                   id,
                   title: title,
                   cardsOnly: generation.isCardsOnly,
+                  isCorrection: generation.isCorrection,
                 ),
               );
             }
@@ -205,8 +220,17 @@ class CourseGenerator {
     }
   }
 
+  void _rememberProduct(Generation generation) {
+    if (generation.isCardsOnly) _cardsOnly.add(generation.id);
+    if (generation.isCorrection) _corrections.add(generation.id);
+  }
+
   void _showProgress() => _tell(
-    () => _background.showProgress({..._steps}, cardsOnly: {..._cardsOnly}),
+    () => _background.showProgress(
+      {..._steps},
+      cardsOnly: {..._cardsOnly},
+      corrections: {..._corrections},
+    ),
   );
 
   /// Does not wait, and ignores the errors: the notifications must never
@@ -225,8 +249,16 @@ class CourseGenerator {
       response = await _ask(
         AiRequest(
           task: task,
-          instructions: await _loadPrompt('assets/prompts/${task.name}.md'),
+          kind: generation.kind,
+          instructions: await buildPrompt(task, generation.kind, _loadPrompt),
           text: switch (task) {
+            // Read at each attempt: the folder may have changed. A course is
+            // written from its pages alone.
+            AiTask.course when generation.isCorrection => courseOutline(
+              await _generations.getCoursesWithoutCorrections(
+                generation.subjectId,
+              ),
+            ),
             AiTask.course => '',
             AiTask.review => generation.draft!,
             // Read now and not at the start: after an error, the user may have
@@ -251,7 +283,7 @@ class CourseGenerator {
         case AiTask.review:
           applyFixes(generation.draft!, text);
         case AiTask.cards:
-          readCards(text);
+          _readCards(generation, text);
       }
       try {
         await _generations.saveAnswer(
@@ -293,7 +325,7 @@ class CourseGenerator {
 
   Future<void> _save(Generation generation) async {
     try {
-      final cards = readCards(generation.cardsJson!).cards;
+      final cards = _readCards(generation, generation.cardsJson!);
       if (generation.isCardsOnly) {
         await _generations.finishCards(generation.id, cards);
         return;
@@ -301,7 +333,7 @@ class CourseGenerator {
       final content = _correctedCourse(generation);
       await _generations.finish(
         generation.id,
-        title: courseTitle(content),
+        title: _title(generation, content),
         content: content,
         cards: cards,
       );
@@ -309,6 +341,14 @@ class CourseGenerator {
       await _generations.saveError(generation, _notSaved(error));
     }
   }
+
+  static String _title(Generation generation, String content) =>
+      generation.isCorrection
+      ? courseTitle(content, untitled: 'Corrigé sans titre')
+      : courseTitle(content);
+
+  static List<CardDraft> _readCards(Generation generation, String json) =>
+      readCards(json, allowNone: generation.isCorrection).cards;
 
   static AiException _notSaved(Object error) =>
       AiException(AiErrorKind.notSaved, '${error.runtimeType}');

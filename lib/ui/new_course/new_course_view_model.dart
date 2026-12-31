@@ -6,11 +6,13 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/ai_request.dart';
+import '../../domain/models/document_kind.dart';
 import '../../domain/models/subject.dart';
 import '../../domain/models/subject_tree.dart';
 import '../../domain/use_cases/course_generator.dart';
 
-/// ViewModel of the new course screen: the subject and the pages to send.
+/// ViewModel of the new course screen: the subject, the kind of document and
+/// the pages to send.
 ///
 /// The actions return null if all went well, otherwise the message to show.
 class NewCourseViewModel extends ChangeNotifier {
@@ -38,6 +40,7 @@ class NewCourseViewModel extends ChangeNotifier {
   SubjectTree? _tree;
   bool _hasSubjectsError = false;
   int? _subjectId;
+  DocumentKind _kind = DocumentKind.course;
   List<AiFile> _files = const [];
   String? _pdfName;
   int _toPrepare = 0;
@@ -69,6 +72,9 @@ class NewCourseViewModel extends ChangeNotifier {
     final id => _tree?.pathLabel(id),
   };
 
+  /// What the pages are.
+  DocumentKind get kind => _kind;
+
   /// The photos in order, or a single PDF.
   List<AiFile> get files => _files;
 
@@ -85,6 +91,7 @@ class NewCourseViewModel extends ChangeNotifier {
   /// Photos or one PDF, never both.
   bool get canAddPhotos => !_isBusy && _pdfName == null;
   bool get canAddPdf => !_isBusy && _files.isEmpty;
+  bool get canChooseKind => !_isSending;
   bool get canSend => !_isBusy && _files.isNotEmpty && subjectId != null;
 
   void _onTree(SubjectTree tree) {
@@ -97,6 +104,12 @@ class NewCourseViewModel extends ChangeNotifier {
 
   void selectSubject(int? id) {
     _subjectId = id;
+    notifyListeners();
+  }
+
+  void selectKind(DocumentKind kind) {
+    if (!canChooseKind) return;
+    _kind = kind;
     notifyListeners();
   }
 
@@ -191,7 +204,11 @@ class NewCourseViewModel extends ChangeNotifier {
     _isSending = true;
     _notify();
     try {
-      final id = await _generator.start(subjectId: subjectId, files: _files);
+      final id = await _generator.start(
+        subjectId: subjectId,
+        files: _files,
+        kind: _kind,
+      );
       // Still "sending": the screen is about to be replaced.
       return (id: id, error: null);
     } catch (error) {

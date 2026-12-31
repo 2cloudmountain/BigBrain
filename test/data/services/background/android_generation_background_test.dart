@@ -59,6 +59,31 @@ void main() {
     });
   });
 
+  test('corrections have their own words', () async {
+    await background.showProgress({4: GenerationStep.course}, corrections: {4});
+    await background.showProgress(
+      {4: GenerationStep.course, 5: GenerationStep.review},
+      corrections: {4, 5},
+    );
+    await background.showProgress(
+      {4: GenerationStep.course, 5: GenerationStep.review},
+      corrections: {4},
+    );
+    await background.showReady(4, title: 'TD 2', isCorrection: true);
+    await background.showFailure(4, isCorrection: true);
+    expect(
+      [for (final call in calls) call.arguments['title']],
+      [
+        'Corrigé en préparation',
+        '2 corrigés en préparation',
+        '2 préparations en cours',
+        'Corrigé prêt',
+        'Corrigé à reprendre',
+      ],
+    );
+    expect(calls.first.arguments['text'], 'Rédaction du corrigé');
+  });
+
   test('the end: ready opens the course, a failure does not', () async {
     await background.showReady(4, title: 'Suites');
     await background.showFailure(5);
