@@ -1,4 +1,5 @@
 import 'package:big_brain/domain/models/course_summary.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/domain/models/subject.dart';
 import 'package:big_brain/domain/models/subject_tree.dart';
 import 'package:big_brain/domain/notes/note_import.dart';
@@ -34,6 +35,28 @@ void main() {
     tree: tree,
     courses: courses,
   );
+
+  test('copyWith changes the folders, and keeps all the rest', () {
+    const note = ImportedNote(
+      folders: ['Analyse'],
+      title: 'Suites',
+      content: '# Suites',
+      missingImages: ['a.png'],
+      courseKey: '1-2',
+      kind: DocumentKind.exam,
+    );
+    List<Object?> rest(ImportedNote note) => [
+      note.title,
+      note.content,
+      note.missingImages,
+      note.courseKey,
+      note.kind,
+    ];
+    final copy = note.copyWith(folders: ['S1', 'Analyse']);
+    expect(copy.folders, ['S1', 'Analyse']);
+    expect(rest(copy), rest(note));
+    expect(note.copyWith().folders, ['Analyse']);
+  });
 
   test('folders of the same name are merged, capitals ignored', () {
     final result = plan([

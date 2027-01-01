@@ -230,12 +230,7 @@ class NoteImportViewModel extends ChangeNotifier {
     if (folder == null) return _read.notes;
     return [
       for (final note in _read.notes)
-        ImportedNote(
-          folders: [folder, ...note.folders],
-          title: note.title,
-          content: note.content,
-          missingImages: note.missingImages,
-        ),
+        note.copyWith(folders: [folder, ...note.folders]),
     ];
   }
 

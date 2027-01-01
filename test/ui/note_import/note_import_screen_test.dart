@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:big_brain/data/repositories/note_export_repository.dart';
 import 'package:big_brain/data/services/notes/note_picker.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,6 +78,60 @@ void main() {
     expect(find.text('Seulement son contenu'), findsNothing);
     await tap(tester, 'Importer');
     expect(await folderNames(), ['Coffre']);
+    await app.close(tester);
+  });
+
+  testWidgets('a note directly in the folder keeps its kind', (tester) async {
+    app.notePicker.folder = testNoteFolder('Annales', {
+      '2025.md': '---\nbigbrain-kind: exam\n---\n\n# Examen 2025\n\nTexte',
+    });
+    await app.open(tester, Routes.importNotes);
+    await tap(tester, 'Un dossier');
+    await tap(tester, 'Importer');
+    final course = await app.db.select(app.db.courses).getSingle();
+    expect((course.title, course.kind), ('Examen 2025', DocumentKind.exam));
+    await app.close(tester);
+  });
+
+  testWidgets('an exported folder imported again: its courses of the same '
+      'title are recognized', (tester) async {
+    final subject = await app.subjects.addSubject('Analyse');
+    for (final text in ['Premier', 'Second']) {
+      await app.courses.addCourse(
+        subjectId: subject,
+        title: 'Suites',
+        content: '# Suites\n\n$text',
+      );
+    }
+    Future<List<(int, String, String)>> courses() async => [
+      for (final course in await app.db.select(app.db.courses).get())
+        (course.id, course.title, course.content),
+    ];
+    final before = await courses();
+    final documents = MemoryFolder('Documents');
+    final export = NoteExportRepository(
+      app.db,
+      app.noteWriter,
+      convertAll: (courses) async => convertCourses(courses),
+    );
+    await export.write(
+      await export.plan(subjectId: subject),
+      documents,
+      isCancelled: () => false,
+    );
+    final exported = documents.folders.single.folders.single;
+    expect(exported.name, 'Analyse');
+    app.notePicker.folder = testNoteFolder(exported.name, exported.notes);
+
+    await app.open(tester, Routes.importNotes);
+    await tap(tester, 'Un dossier');
+    expect(find.text('dont 2 déjà présents'), findsOneWidget);
+    await tap(tester, 'Importer');
+    expect(find.text('2 cours existent déjà'), findsOneWidget);
+    await tap(tester, 'Remplacer leur texte');
+    expect(find.text('Import terminé'), findsOneWidget);
+    expect(await courses(), before);
+    expect(await folderNames(), ['Analyse']);
     await app.close(tester);
   });
 

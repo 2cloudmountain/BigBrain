@@ -44,6 +44,17 @@ class ImportedNote {
 
   /// Of the course to create. An existing one keeps its own.
   final DocumentKind kind;
+
+  /// The same note in other [folders]. Every field must be copied here: a
+  /// forgotten one would be lost without any error.
+  ImportedNote copyWith({List<String>? folders}) => ImportedNote(
+    folders: folders ?? this.folders,
+    title: title,
+    content: content,
+    missingImages: missingImages,
+    courseKey: courseKey,
+    kind: kind,
+  );
 }
 
 /// Why a file could not become a course.
