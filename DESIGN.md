@@ -210,6 +210,8 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Boîte de dialogue** : fond `paper`, angles droits, marge 24, titre en 26 graisse 500. Bouton de confirmation : rectangle `action`. Annuler : texte seul. Une suppression n'est pas rouge : c'est le titre qui prévient.
 
+**Boîte de saisie** : boîte de dialogue avec un champ de texte. Même aspect. S'il reste moins de 420 de haut au-dessus du clavier (téléphone à l'horizontale), les boutons défilent avec le reste : fixes, ils prendraient toute la place. Quand le clavier s'ouvre, la boîte défile jusqu'à montrer le champ en entier, et les boutons s'il reste de la place. Toute boîte avec un champ de texte l'utilise (`TextFieldDialog`).
+
 **Boîte de choix** : boîte de dialogue où l'on choisit une action parmi deux ou trois. Titre, puis une ligne de lecture par choix (icône, nom, explication), collées aux bords et séparées par un filet, puis Annuler en texte seul en bas à droite. Marge de 20 pour aligner le titre sur les lignes. Toucher une ligne suffit : pas de bouton de confirmation. Si un choix est déjà en place (type d'un document), une coche de 24 le montre à droite. Largeur maximale 680, comme la boîte de liste (`ChoiceDialog`).
 
 **Boîte de liste** : boîte de dialogue qui montre une longue liste de noms, ouverte par une ligne de lecture qui en donne le nombre. Titre, noms en `small`, puis Fermer en texte seul en bas à droite. Tout défile ensemble (`NameListDialog`, ouverte par `NameListRow`).

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
+import '../core/design/text_field_dialog.dart';
 
 /// Dialog asking for the maximum number of new cards per day.
 ///
@@ -69,45 +70,38 @@ class _NewCardsDialogState extends State<NewCardsDialog> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
 
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('Nouvelles fiches par jour'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Nombre maximum, tous dossiers confondus. Avec 0, vous '
-            'révisez seulement les fiches déjà commencées.',
-            style: AppText.small.copyWith(color: colors.inkSoft),
-          ),
-          const SizedBox(height: AppSizes.spaceM),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(_maxDigits),
-            ],
-            style: AppText.heading.copyWith(color: colors.ink),
-            decoration: InputDecoration(
-              errorText: _error,
-              errorMaxLines: 5,
-              constraints: const BoxConstraints(
-                minHeight: AppSizes.minTouchTarget,
-              ),
-              contentPadding: const EdgeInsets.only(
-                top: AppSizes.spaceXs,
-                bottom: AppSizes.spaceS,
-              ),
-            ),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            onSubmitted: (_) => _confirm(),
-          ),
+    return TextFieldDialog(
+      title: 'Nouvelles fiches par jour',
+      above: Padding(
+        padding: const EdgeInsets.only(bottom: AppSizes.spaceM),
+        child: Text(
+          'Nombre maximum, tous dossiers confondus. Avec 0, vous '
+          'révisez seulement les fiches déjà commencées.',
+          style: AppText.small.copyWith(color: colors.inkSoft),
+        ),
+      ),
+      field: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(_maxDigits),
         ],
+        style: AppText.heading.copyWith(color: colors.ink),
+        decoration: InputDecoration(
+          errorText: _error,
+          errorMaxLines: 5,
+          constraints: const BoxConstraints(minHeight: AppSizes.minTouchTarget),
+          contentPadding: const EdgeInsets.only(
+            top: AppSizes.spaceXs,
+            bottom: AppSizes.spaceS,
+          ),
+        ),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        onSubmitted: (_) => _confirm(),
       ),
       actions: [
         TextButton(

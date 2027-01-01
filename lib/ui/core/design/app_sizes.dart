@@ -20,6 +20,9 @@ abstract final class AppSizes {
   /// Dialog margin (section 7).
   static const double dialogPadding = 24;
 
+  /// Between the title and the content of a dialog, as in AlertDialog.
+  static const double dialogContentTop = 16;
+
   // Shape and borders (sections 4, 7, 8).
   static const double hairline = 1;
   static const double fieldUnderline = 2;
