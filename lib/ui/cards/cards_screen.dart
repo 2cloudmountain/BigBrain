@@ -13,6 +13,7 @@ import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/expandable_subject_band.dart';
 import '../core/design/flat_icon_button.dart';
+import '../core/design/giant_word.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/tab_scroll_scaffold.dart';
@@ -33,7 +34,6 @@ class CardsScreen extends StatefulWidget {
 }
 
 class _CardsScreenState extends State<CardsScreen> {
-  static const List<int> _tabArtIndices = [0, 1, 2];
   static const List<int> _errorFriezeIndices = [0, 1];
 
   late final CardsViewModel _viewModel;
@@ -97,9 +97,6 @@ class _CardsScreenState extends State<CardsScreen> {
 
     return TabScrollScaffold(
       title: 'Fiches',
-      leftPart: 'Fi',
-      rightPart: 'ches',
-      artIndices: _tabArtIndices,
       isWide: isWide,
       // Primary action sits right under the giant word (section 6 A) and
       // turns into a 64 x 64 square inside CollapsedBar once scrolled off.
@@ -152,15 +149,7 @@ class _CardsScreenState extends State<CardsScreen> {
                 child: SafeArea(
                   top: !isWide,
                   bottom: false,
-                  child: GiantWord(
-                    leftPart: 'Fi',
-                    rightPart: 'ches',
-                    artIndices: _tabArtIndices,
-                    baseStyle: isWide ? AppText.giantWide : AppText.giant,
-                    bottomPadding: isWide
-                        ? AppSizes.spaceS
-                        : AppSizes.giantWordBottom,
-                  ),
+                  child: GiantWord('Fiches', isWide: isWide),
                 ),
               ),
               Padding(

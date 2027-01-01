@@ -6,7 +6,6 @@ import '../../../domain/models/band_color.dart';
 import '../../../domain/models/subject.dart';
 import 'app_colors.dart';
 import 'app_sizes.dart';
-import 'app_text.dart';
 
 /// Geometric poster composition drawn with [CustomPainter] (DESIGN.md section 5).
 ///
@@ -14,14 +13,10 @@ import 'app_text.dart';
 /// [BoxFit.cover] semantics (never stretched), and excluded from screen
 /// readers. Colors stay unchanged in dark mode.
 class ArtPanel extends StatelessWidget {
-  const ArtPanel({super.key, required this.index, this.enforceMinSize = true});
+  const ArtPanel({super.key, required this.index});
 
   /// Composition index (mapped with modulo 8).
   final int index;
-
-  /// Section 5 enforces an 84 dp minimum side for standalone panels; disabled
-  /// inside [GiantWord] where height is 0.72 x fontSize (section 6 A).
-  final bool enforceMinSize;
 
   /// Background flat color paired with [index] (DESIGN.md section 5).
   static Color flatColorFor(int index) => _colorOf(BandColor.ofArt(index));
@@ -41,10 +36,7 @@ class ArtPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return ExcludeSemantics(
       child: CustomPaint(
-        painter: _ArtPanelPainter(
-          index: index % 8,
-          minSize: enforceMinSize ? AppSizes.artMinSize : 0,
-        ),
+        painter: _ArtPanelPainter(index: index % 8),
         size: Size.zero,
       ),
     );
@@ -54,14 +46,9 @@ class ArtPanel extends StatelessWidget {
 /// Two or three [ArtPanel]s placed side by side with zero gap (DESIGN.md
 /// sections 5 and 6).
 class ArtFrieze extends StatelessWidget {
-  const ArtFrieze({
-    super.key,
-    required this.indices,
-    this.enforceMinSize = true,
-  });
+  const ArtFrieze({super.key, required this.indices});
 
   final List<int> indices;
-  final bool enforceMinSize;
 
   @override
   Widget build(BuildContext context) {
@@ -69,185 +56,23 @@ class ArtFrieze extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final index in indices)
-            Expanded(
-              child: ArtPanel(index: index, enforceMinSize: enforceMinSize),
-            ),
+          for (final index in indices) Expanded(child: ArtPanel(index: index)),
         ],
       ),
     );
   }
 }
 
-/// Tab-screen giant split word with an embedded art panel or frieze
-/// (DESIGN.md section 6 A).
-///
-/// The two word halves never wrap onto two lines; if space is tight, the font
-/// size shrinks so the embedded art stays at least as wide as it is tall.
-/// Exposed to screen readers as a single header word ([leftPart] + [rightPart]).
-class GiantWord extends StatelessWidget {
-  const GiantWord({
-    super.key,
-    required this.leftPart,
-    required this.rightPart,
-    this.artIndices = const [0, 1, 2],
-    this.baseStyle = AppText.giant,
-    this.topPadding = AppSizes.giantWordTop,
-    this.bottomPadding = AppSizes.giantWordBottom,
-  });
-
-  final String leftPart;
-  final String rightPart;
-  final List<int> artIndices;
-  final TextStyle baseStyle;
-  final double topPadding;
-  final double bottomPadding;
-
-  String get fullWord => '$leftPart$rightPart';
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final textDirection = Directionality.of(context);
-    final clampedScale = MediaQuery.textScalerOf(context)
-        .clamp(maxScaleFactor: AppSizes.maxDisplayTextScale);
-
-    return Semantics(
-      label: fullWord,
-      header: true,
-      child: ExcludeSemantics(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSizes.pageMargin,
-            topPadding,
-            AppSizes.pageMargin,
-            bottomPadding,
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final maxWidth = constraints.maxWidth;
-              if (maxWidth <= 0) return const SizedBox.shrink();
-
-              final baseFontSize = baseStyle.fontSize!;
-              final baseLetterSpacing = baseStyle.letterSpacing ?? 0;
-              var fontSize = clampedScale.scale(baseFontSize);
-
-              double measure(String text, double size) {
-                final ratio = size / baseFontSize;
-                final painter = TextPainter(
-                  text: TextSpan(
-                    text: text,
-                    style: baseStyle.copyWith(
-                      fontSize: size,
-                      letterSpacing: baseLetterSpacing * ratio,
-                    ),
-                  ),
-                  maxLines: 1,
-                  textDirection: textDirection,
-                  textScaler: TextScaler.noScaling,
-                )..layout();
-                return painter.width;
-              }
-
-              // Ensure left + right + 2 gaps + square art fit on one line.
-              double totalNeeded(double size) {
-                final artHeight = size * AppSizes.giantWordArtRatio;
-                final gap = size * 0.14;
-                return measure(leftPart, size) +
-                    measure(rightPart, size) +
-                    gap * 2 +
-                    artHeight;
-              }
-
-              final needed = totalNeeded(fontSize);
-              if (needed > maxWidth) {
-                fontSize = fontSize * (maxWidth / needed) * 0.98;
-              }
-              // Re-check once after scaling to guarantee zero rounding overflow.
-              final recheck = totalNeeded(fontSize);
-              if (recheck > maxWidth) {
-                fontSize = fontSize * (maxWidth / recheck) * 0.98;
-              }
-
-              final ratio = fontSize / baseFontSize;
-              final style = baseStyle.copyWith(
-                fontSize: fontSize,
-                letterSpacing: baseLetterSpacing * ratio,
-                color: colors.ink,
-              );
-              final leftWidth = measure(leftPart, fontSize);
-              final rightWidth = measure(rightPart, fontSize);
-              final gap = fontSize * 0.14;
-              final artHeight = fontSize * AppSizes.giantWordArtRatio;
-              final artWidth = math.max(
-                artHeight,
-                maxWidth - leftWidth - rightWidth - gap * 2,
-              );
-
-              final panelCount = artWidth >= artHeight * 2.4
-                  ? math.min(3, artIndices.length)
-                  : artWidth >= artHeight * 1.5
-                  ? math.min(2, artIndices.length)
-                  : 1;
-              final shownIndices = artIndices.take(panelCount).toList();
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Text(
-                    leftPart,
-                    maxLines: 1,
-                    softWrap: false,
-                    textScaler: TextScaler.noScaling,
-                    style: style,
-                  ),
-                  SizedBox(width: gap),
-                  Expanded(
-                    child: Padding(
-                      // Align the 0.72 x fontSize art band with Outfit's
-                      // cap-height and baseline instead of the full em-box.
-                      padding: EdgeInsets.only(top: fontSize * 0.05),
-                      child: SizedBox(
-                        height: artHeight,
-                        child: ArtFrieze(
-                          indices: shownIndices,
-                          enforceMinSize: false,
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: gap),
-                  Text(
-                    rightPart,
-                    maxLines: 1,
-                    softWrap: false,
-                    textScaler: TextScaler.noScaling,
-                    style: style,
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ArtPanelPainter extends CustomPainter {
-  const _ArtPanelPainter({required this.index, required this.minSize});
+  const _ArtPanelPainter({required this.index});
 
   final int index;
-  final double minSize;
 
   static const double _canvasSize = 200;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width < minSize || size.height < minSize) {
-      return;
-    }
-    if (size.width <= 0 || size.height <= 0) {
+    if (size.width < AppSizes.artMinSize || size.height < AppSizes.artMinSize) {
       return;
     }
 
@@ -479,5 +304,5 @@ class _ArtPanelPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ArtPanelPainter oldDelegate) =>
-      oldDelegate.index != index || oldDelegate.minSize != minSize;
+      oldDelegate.index != index;
 }

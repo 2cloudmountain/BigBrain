@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon: a brain seen from above, six round lobes built from the shapes of
+     the art panels (DESIGN.md section 5). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#111111"
+        android:pathData="M53.1,0 H54.9 V24 H53.1 Z" />
+    <path
+        android:fillColor="#111111"
+        android:pathData="M53.1,84 H54.9 V108 H53.1 Z" />
+    <path
+        android:fillColor="#4F8FD0"
+        android:pathData="M52.6,27 L44.6,27 A9,9 0 0 0 44.6,45 L52.6,45 Z" />
+    <path
+        android:fillColor="#FBF8F2"
+        android:pathData="M44.6,32 A4,4 0 0 0 44.6,40 Z" />
+    <path
+        android:fillColor="#111111"
+        android:pathData="M52.6,45 L37.6,45 A9,9 0 0 0 37.6,63 L52.6,63 Z" />
+    <path
+        android:fillColor="#F3A89C"
+        android:pathData="M37.6,50 A4,4 0 0 0 37.6,58 Z" />
+    <path
+        android:fillColor="#F3A89C"
+        android:pathData="M52.6,63 L44.6,63 A9,9 0 0 0 44.6,81 L52.6,81 Z" />
+    <path
+        android:fillColor="#111111"
+        android:pathData="M44.6,68 A4,4 0 0 0 44.6,76 Z" />
+    <path
+        android:fillColor="#111111"
+        android:pathData="M55.4,27 L63.4,27 A9,9 0 0 1 63.4,45 L55.4,45 Z" />
+    <path
+        android:fillColor="#FBF8F2"
+        android:pathData="M63.4,32 A4,4 0 0 1 63.4,40 Z" />
+    <path
+        android:fillColor="#FBF8F2"
+        android:pathData="M55.4,45 L70.4,45 A9,9 0 0 1 70.4,63 L55.4,63 Z" />
+    <path
+        android:fillColor="#111111"
+        android:pathData="M70.4,50 A4,4 0 0 1 70.4,58 Z" />
+    <path
+        android:fillColor="#4F8FD0"
+        android:pathData="M55.4,63 L63.4,63 A9,9 0 0 1 63.4,81 L55.4,81 Z" />
+    <path
+        android:fillColor="#FBF8F2"
+        android:pathData="M63.4,68 A4,4 0 0 1 63.4,76 Z" />
+</vector>

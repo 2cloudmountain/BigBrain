@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same brain in one color, for the themed icons of Android 13+. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53.1,0 H54.9 V24 H53.1 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53.1,84 H54.9 V108 H53.1 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M52.6,27.8 L44.6,27.8 A8.2,8.2 0 0 0 44.6,44.2 L52.6,44.2 Z M44.6,32 A4,4 0 0 0 44.6,40 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M52.6,45.8 L37.6,45.8 A8.2,8.2 0 0 0 37.6,62.2 L52.6,62.2 Z M37.6,50 A4,4 0 0 0 37.6,58 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M52.6,63.8 L44.6,63.8 A8.2,8.2 0 0 0 44.6,80.2 L52.6,80.2 Z M44.6,68 A4,4 0 0 0 44.6,76 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M55.4,27.8 L63.4,27.8 A8.2,8.2 0 0 1 63.4,44.2 L55.4,44.2 Z M63.4,32 A4,4 0 0 1 63.4,40 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M55.4,45.8 L70.4,45.8 A8.2,8.2 0 0 1 70.4,62.2 L55.4,62.2 Z M70.4,50 A4,4 0 0 1 70.4,58 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M55.4,63.8 L63.4,63.8 A8.2,8.2 0 0 1 63.4,80.2 L55.4,80.2 Z M63.4,68 A4,4 0 0 1 63.4,76 Z" />
+</vector>

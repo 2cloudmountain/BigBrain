@@ -55,11 +55,10 @@ Couleurs des quatre notes : À revoir `coral`, Difficile `apricot`, Bien `blue`,
 
 ## 3. Typographie
 
-Une seule famille : **Outfit** (`Outfit`), en 400, 500 et 600. Jamais plus gras : la force vient de la taille. Les formules gardent la police de `flutter_math_fork`.
+Le mot géant des onglets n'utilise pas de police : ses lettres sont dessinées (section 5). Pour tout le reste, une seule famille : **Outfit** (`Outfit`), en 400, 500 et 600. Jamais plus gras : la force vient de la taille. Les formules gardent la police de `flutter_math_fork`.
 
 | Style (`AppText`) | Taille / interligne | Graisse | Espacement | Usage |
 |---|---|---|---|---|
-| `giant` | 62 / 1,0 | 500 | -2,5 | Mot géant des onglets |
 | `poster` | 43 / 0,98 | 500 | -1,7 | Titre d'un en-tête coloré |
 | `verdict` | 57 / 0,92 | 500 | -2,5 | Bilan (« Session terminée ») |
 | `posterWide` | 88 / 0,95 | 500 | -3,4 | Titre de la colonne, grand écran |
@@ -114,17 +113,27 @@ Lecture des tables :
 
 **Usage**
 - Un tableau touche toujours au moins deux bords de son bloc. Il n'est **jamais** centré dans un cadre avec du vide autour, comme une icône.
-- Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas. Seule exception : la frise du mot géant, qui a la hauteur des lettres.
+- Taille minimale : 84 de côté. En dessous, ce n'est plus un tableau : on n'en met pas.
 - Il peut être recadré (`BoxFit.cover`), jamais déformé.
-- Un tableau par bloc. Deux ou trois côte à côte seulement dans le mot géant ou un bilan : ils forment alors une frise, sans espace entre eux.
-- **Sans dossier** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : mots géants des onglets, frise 0-1-2 ; nouveau cours, 0 ; révision de tous les dossiers, 1 ; préparation d'un cours tant que son dossier n'est pas connu, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans dossier connu, 2 ; conversations avec l'IA, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session, de fin d'import, de fin d'export et des écrans vides, 2-3 ; import de notes, 0 ; export de tous les dossiers vers Obsidian, 0.
+- Un tableau par bloc. Deux côte à côte seulement dans un bilan ou un message plein écran : ils forment alors une frise, sans espace entre eux.
+- **Sans dossier** (créer, régler, message) : tableau 0, 1, 2 ou 3, choisi une fois pour toutes par écran. Déjà choisis : nouveau cours, 0 ; révision de tous les dossiers, 1 ; préparation d'un cours tant que son dossier n'est pas connu, 2 ; parcours des fiches d'un seul cours, 2 ; modification d'une fiche ouverte sans dossier connu, 2 ; conversations avec l'IA, 2 ; frise des messages d'erreur, 0-1 ; frise de fin de session, de fin d'import, de fin d'export et des écrans vides, 2-3 ; import de notes, 0 ; export de tous les dossiers vers Obsidian, 0.
 - **Écran ouvert depuis un dossier** : son tableau et son aplat viennent de l'identifiant de dossier que l'écran connaît déjà (paramètre de la route ou donnée du ViewModel). On n'ajoute jamais une lecture de données pour les obtenir. Si l'identifiant arrive après le chargement, l'en-tête n'est dessiné qu'une fois connu : il ne change pas de couleur sous les yeux.
 - **Nouveau tableau** : 3 à 6 formes, au moins 3 des 4 aplats, une grande masse noire, un ou deux traits fins, des coordonnées multiples de 25 si possible.
+
+**Les lettres de formes** (`ShapeLetters`) : l'alphabet du mot géant. Chaque lettre est construite avec les formes et les traits d'un tableau, sans fond, sans contour et sans police.
+- Grille commune : haut des majuscules 0, haut des minuscules 50, ligne de base 150, bas du « g » 207 ; 9 entre deux lettres. Traits de 1,6 à l'écran, comme dans les tableaux.
+- D'où vient chaque lettre : D, tableau 0 ; F, i, s, 1 ; R, e, é, r, 2 ; c, o, 3 ; h, t, 4 ; T, 5 ; a, g, 6 ; l, 7.
+- En mode sombre, le noir et le crème s'échangent, sauf les traits et les petits ronds noirs posés sur une couleur : le bord d'une lettre doit ressortir du fond. Les autres couleurs ne changent pas.
+- Le crème et l'abricot restent à l'intérieur d'une lettre ou entre deux couleurs plus fortes : au bord, ils se perdraient dans le fond clair.
+- Une lettre répétée dans un mot (les « s » de Dossiers) peut échanger ses couleurs une fois sur deux.
+- Nouvel onglet avec une lettre absente : la dessiner dans `ShapeLetters`, d'après un tableau. Ces lettres ne servent qu'au mot géant.
+
+**L'icône de l'app** : un cerveau vu de dessus, six lobes arrondis sur `apricot`, dans le même style (`ic_launcher_foreground.xml`). Mêmes couleurs en clair et en sombre ; une version d'une seule couleur sert aux icônes à thème d'Android 13 et plus.
 
 ## 6. Les gabarits d'écran
 
 ### A. Onglet (Dossiers, Tchat, Fiches, Réglages)
-1. **Mot géant** sur `page` (marge haute 14, basse 16). Le titre de l'onglet, sur toute la largeur, s'ouvre pour laisser passer un tableau ou une frise de la hauteur des lettres (0,72 × la taille). Coupure entre deux syllabes : Dos|siers, Fi|ches, Ré|glages. « Tchat » n'a qu'une syllabe : T|chat. Les deux morceaux ne se coupent jamais sur deux lignes ; si la place manque, la taille diminue pour garder un tableau au moins aussi large que haut.
+1. **Mot géant** sur `page` (marge haute 14, basse 16). Le titre de l'onglet, entier, en lettres de formes (section 5), calé à gauche. Majuscules de 84 au maximum ; la taille diminue pour que le plus long des titres d'onglets tienne sur la largeur, et elle est la même dans tous les onglets. Le mot n'est jamais coupé.
 2. L'état en cours s'il y en a, sur `page`.
 3. La liste, en bandes ou en lignes.
 4. L'action principale : bloc `action` pleine largeur, collé au-dessus de la navigation, ou juste sous le mot géant si c'est la première chose à faire. Dans l'onglet Tchat, c'est la **barre de message** : on écrit sa question ou on ajoute une photo directement, et l'envoi crée la conversation et l'ouvre. Elle reste en bas quand la liste défile, et passe au-dessus du clavier.
@@ -155,7 +164,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 ### Grand écran
 - **600 à 999 de large** : mêmes blocs, pleine largeur ; le texte à lire est limité à 680.
-- **1000 et plus** : mot géant à 194 sur toute la largeur. Les dossiers principaux deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut dans sa propre bande `page`, onglet actif en `action`. Les affiches font 212 de large ; si elles ne tiennent pas toutes, la rangée défile sur le côté. Si la hauteur manque, elles et leurs tableaux raccourcissent : un nom n'est jamais coupé, ni en bas, ni au milieu d'un mot. Pour Tchat, Fiches et Réglages, le contenu reste une liste sous le mot géant, limitée à 680 ; dans Tchat, la barre de message occupe tout le bas.
+- **1000 et plus** : mot géant avec des majuscules de 168, réduites si la largeur manque. Les dossiers principaux deviennent des **affiches verticales** collées les unes aux autres et au bord bas, de hauteurs différentes (330, 382, 300, 356, puis on recommence) : tableau carré en haut, nom en bas sur l'aplat. L'action principale est un grand bloc `action` dans l'angle en bas à droite, texte 50. Navigation en pilule `paper`, centrée en haut dans sa propre bande `page`, onglet actif en `action`. Les affiches font 212 de large ; si elles ne tiennent pas toutes, la rangée défile sur le côté. Si la hauteur manque, elles et leurs tableaux raccourcissent : un nom n'est jamais coupé, ni en bas, ni au milieu d'un mot. Pour Tchat, Fiches et Réglages, le contenu reste une liste sous le mot géant, limitée à 680 ; dans Tchat, la barre de message occupe tout le bas.
 - **Écrans B à E en 1000 et plus** : l'en-tête devient une colonne de 380 à gauche, sur toute la hauteur : retour en haut, tableau de 380, titre `posterWide` dessous. Le texte est à droite. Si la fenêtre est basse, le tableau et le titre défilent.
 
 ## 7. Composants
@@ -318,7 +327,9 @@ Ces règles passent avant l'esthétique.
 | `lib/ui/core/design/app_colors.dart` | Les couleurs de la section 2, en `ThemeExtension<AppColors>`, version claire et sombre |
 | `lib/ui/core/design/app_text.dart` | Les styles de texte de la section 3 |
 | `lib/ui/core/design/app_sizes.dart` | Espacements, rayons, hauteurs de la section 4 |
-| `lib/ui/core/design/art_panel.dart` | Les huit tableaux de la section 5, le mot géant et la frise |
+| `lib/ui/core/design/art_panel.dart` | Les huit tableaux de la section 5 et la frise |
+| `lib/ui/core/design/shape_letters.dart` | L'alphabet de formes de la section 5 |
+| `lib/ui/core/design/giant_word.dart` | Le mot géant des onglets |
 | `lib/ui/core/design/` (un fichier par composant) | Les composants de la section 7 |
 | `lib/ui/core/theme.dart` | `lightTheme` et `darkTheme`, construits uniquement à partir des fichiers ci-dessus |
 
@@ -333,7 +344,7 @@ Si un de ces fichiers n'existe pas encore, le créer à partir de ce document, a
 - Garder les protections existantes (`PopScope`, `TapGuard`, `SafeArea`, clés `ValueKey` / `ObjectKey`, `Semantics`, `tooltip`).
 - Garder les vrais composants Material sous l'habillage (`FilledButton`, `IconButton`, `NavigationBar`, `Badge`, `TextField`…) : ils apportent le clavier, le lecteur d'écran et l'état désactivé, et les tests les cherchent.
 - Commentaires et noms en anglais, comme le reste du code.
-- `flutter analyze` et `flutter test` sans erreur. Un test ne change jamais dans ce qu'il vérifie. Si un titre est découpé par un tableau, un `Semantics(label: …, header: true)` porte le mot entier et les morceaux sont exclus.
+- `flutter analyze` et `flutter test` sans erreur. Un test ne change jamais dans ce qu'il vérifie. Le mot géant est un dessin : un `Semantics(label: …, header: true)` porte le mot.
 
 ## 14. À ne jamais faire
 

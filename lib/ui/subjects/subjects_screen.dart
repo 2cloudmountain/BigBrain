@@ -12,6 +12,7 @@ import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
+import '../core/design/giant_word.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/subject_band.dart';
@@ -40,7 +41,6 @@ class SubjectsScreen extends StatefulWidget {
 }
 
 class _SubjectsScreenState extends State<SubjectsScreen> {
-  static const List<int> _tabArtIndices = [0, 1, 2];
   static const List<int> _errorFriezeIndices = [0, 1];
 
   late final SubjectsViewModel _viewModel;
@@ -111,9 +111,6 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
 
     return TabScrollScaffold(
       title: 'Dossiers',
-      leftPart: 'Dos',
-      rightPart: 'siers',
-      artIndices: _tabArtIndices,
       topAction: _buildTopActions(),
       bottomActionLabel: 'Nouveau cours',
       bottomActionIcon: Icons.add,
@@ -171,12 +168,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
                         ),
                       ),
                     ),
-                    const GiantWord(
-                      leftPart: 'Dos',
-                      rightPart: 'siers',
-                      artIndices: _tabArtIndices,
-                      topPadding: AppSizes.spaceXs,
-                    ),
+                    const GiantWord('Dossiers', topPadding: AppSizes.spaceXs),
                   ],
                 ),
               ),
@@ -359,14 +351,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
   Widget _buildWideHeader() {
     return Stack(
       children: [
-        const GiantWord(
-          leftPart: 'Dos',
-          rightPart: 'siers',
-          artIndices: _tabArtIndices,
-          baseStyle: AppText.giantWide,
-          topPadding: AppSizes.spaceXs,
-          bottomPadding: AppSizes.spaceS,
-        ),
+        const GiantWord('Dossiers', isWide: true, topPadding: AppSizes.spaceXs),
         Positioned(
           top: AppSizes.spaceNone,
           right: AppSizes.spaceS,

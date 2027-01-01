@@ -14,6 +14,7 @@ import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/action_block.dart';
 import 'package:big_brain/ui/core/design/app_sizes.dart';
 import 'package:big_brain/ui/core/design/art_panel.dart';
+import 'package:big_brain/ui/core/design/giant_word.dart';
 import 'package:big_brain/ui/core/design/status_line.dart';
 import 'package:big_brain/ui/core/design/subject_band.dart';
 import 'package:big_brain/ui/core/theme.dart';

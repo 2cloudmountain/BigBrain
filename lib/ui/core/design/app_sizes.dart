@@ -40,7 +40,8 @@ abstract final class AppSizes {
   // Tab header (template A, section 6).
   static const double giantWordTop = 14;
   static const double giantWordBottom = 16;
-  static const double giantWordArtRatio = 0.72;
+  static const double giantWordCapHeight = 84;
+  static const double giantWordCapHeightWide = 168;
   static const double collapsedBarHeight = 64;
 
   // Header B / C dimensions (sections 5, 6).

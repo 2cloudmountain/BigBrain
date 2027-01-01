@@ -6,7 +6,7 @@ import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/ai_choice.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/design/app_sizes.dart';
-import 'package:big_brain/ui/core/design/art_panel.dart';
+import 'package:big_brain/ui/core/design/giant_word.dart';
 import 'package:big_brain/ui/core/design/reading_row.dart';
 import 'package:big_brain/ui/settings/settings_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';

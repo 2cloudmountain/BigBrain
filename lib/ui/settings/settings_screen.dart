@@ -35,8 +35,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const List<int> _tabArtIndices = [0, 1, 2];
-
   late final SettingsViewModel _viewModel;
 
   @override
@@ -120,9 +118,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
               return TabScrollScaffold(
                 title: 'Réglages',
-                leftPart: 'Ré',
-                rightPart: 'glages',
-                artIndices: _tabArtIndices,
                 isWide: isWide,
                 slivers: [
                   if (_viewModel.error != null)

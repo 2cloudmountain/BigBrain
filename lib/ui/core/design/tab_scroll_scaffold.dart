@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'action_block.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
-import 'art_panel.dart';
 import 'collapsed_bar.dart';
+import 'giant_word.dart';
 
 /// Shared Template A tab scroll container with giant word header and smooth,
 /// flicker-free collapse to [CollapsedBar] (DESIGN.md section 6 A).
@@ -19,10 +19,7 @@ class TabScrollScaffold extends StatefulWidget {
   const TabScrollScaffold({
     super.key,
     required this.title,
-    required this.leftPart,
-    required this.rightPart,
     required this.slivers,
-    this.artIndices = const [0, 1, 2],
     this.isWide = false,
     this.topAction,
     this.headerExtra,
@@ -32,11 +29,9 @@ class TabScrollScaffold extends StatefulWidget {
     this.collapsedActions = const [],
   });
 
+  /// Giant word, then title of [CollapsedBar].
   final String title;
-  final String leftPart;
-  final String rightPart;
   final List<Widget> slivers;
-  final List<int> artIndices;
   final bool isWide;
 
   /// Optional top-right secondary action (e.g. "Nouveau dossier").
@@ -136,14 +131,11 @@ class _TabScrollScaffoldState extends State<TabScrollScaffold> {
 
   Widget _buildHeader({required bool showTopAction}) {
     final giantWord = GiantWord(
-      leftPart: widget.leftPart,
-      rightPart: widget.rightPart,
-      artIndices: widget.artIndices,
-      baseStyle: widget.isWide ? AppText.giantWide : AppText.giant,
+      widget.title,
+      isWide: widget.isWide,
       topPadding: widget.topAction != null
           ? AppSizes.spaceXs
           : AppSizes.giantWordTop,
-      bottomPadding: widget.isWide ? AppSizes.spaceS : AppSizes.giantWordBottom,
     );
 
     final Widget headerBody = widget.topAction == null

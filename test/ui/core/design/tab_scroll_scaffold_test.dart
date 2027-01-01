@@ -21,8 +21,6 @@ void main() {
         home: Scaffold(
           body: TabScrollScaffold(
             title: 'Fiches',
-            leftPart: 'Fi',
-            rightPart: 'ches',
             slivers: [
               SliverToBoxAdapter(
                 child: ValueListenableBuilder(

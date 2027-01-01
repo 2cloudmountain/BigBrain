@@ -211,8 +211,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final conversations = _viewModel.conversations;
     return TabScrollScaffold(
       title: 'Tchat',
-      leftPart: 'T',
-      rightPart: 'chat',
       isWide: isWide,
       slivers: conversations.isEmpty
           ? [const SliverToBoxAdapter(child: ChatIntro())]

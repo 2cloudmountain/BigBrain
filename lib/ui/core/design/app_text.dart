@@ -14,24 +14,6 @@ abstract final class AppText {
     applyHeightToLastDescent: false,
   );
 
-  /// Giant word of tab headers on phones and tablets (62 / 1.0, w500, -2.5).
-  static const TextStyle giant = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 62,
-    height: 1.0,
-    fontWeight: FontWeight.w500,
-    letterSpacing: -2.5,
-  );
-
-  /// Giant word of tab headers on wide screens >= 1000 dp (DESIGN.md section 6).
-  static const TextStyle giantWide = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 194,
-    height: 1.0,
-    fontWeight: FontWeight.w500,
-    letterSpacing: -7.8,
-  );
-
   /// Title of a colored header (43 / 0.98, w500, -1.7).
   static const TextStyle poster = TextStyle(
     fontFamily: fontFamily,
