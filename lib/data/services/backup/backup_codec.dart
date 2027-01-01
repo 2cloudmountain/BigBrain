@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/ai_usage.dart';
+import '../../../domain/models/band_color.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
@@ -95,7 +96,12 @@ List<int> encodeBackup(Backup backup) => utf8.encode(
     'exportedAt': backup.exportedAt.toUtc().toIso8601String(),
     'subjects': [
       for (final s in backup.subjects)
-        {'id': s.id, 'name': s.name, 'parentId': s.parentId},
+        {
+          'id': s.id,
+          'name': s.name,
+          'parentId': s.parentId,
+          'bandColor': s.bandColor?.name,
+        },
     ],
     'courses': [
       for (final c in backup.courses)
@@ -237,11 +243,15 @@ Backup decodeBackup(List<int> bytes) {
   final subjects = _readList(json, 'subjects', (s) {
     final name = s.text('name');
     if (name.trim().isEmpty) throw _damaged('empty subject name');
+    final parentId = hasFolders ? s.idOrNull('parentId') : null;
     return SubjectRow(
       id: s.id('id'),
       name: name,
-      parentId: hasFolders && s.value<int?>('parentId') != null
-          ? s.id('parentId')
+      parentId: parentId,
+      // Absent from the files made before the colors were saved, in the same
+      // format: older apps ignore it. Only a main folder has one.
+      bandColor: parentId == null && s.value<String?>('bandColor') != null
+          ? s.oneOf('bandColor', BandColor.values)
           : null,
     );
   });

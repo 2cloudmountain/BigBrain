@@ -10,6 +10,8 @@ import 'package:big_brain/data/repositories/note_import_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/backup/backup_codec.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
+import 'package:big_brain/data/services/database/subject_subtree.dart';
+import 'package:big_brain/domain/models/band_color.dart';
 import 'package:big_brain/domain/models/card_draft.dart';
 import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_phase.dart';
@@ -117,7 +119,14 @@ Backup _randomBackup(Random rng, {bool flat = false, bool halfEmojis = true}) {
     while (!names.add((parentId, name.toLowerCase()))) {
       name += '$id';
     }
-    subjects.add(SubjectRow(id: id, name: name, parentId: parentId));
+    subjects.add(
+      SubjectRow(
+        id: id,
+        name: name,
+        parentId: parentId,
+        bandColor: parentId == null ? _oneOf(rng, BandColor.values) : null,
+      ),
+    );
   }
   String text() => _randomText(rng, halfEmojis: halfEmojis);
   final courses = [
@@ -457,7 +466,18 @@ void main() {
   /// Really imports [backup], then uses it like the screens do.
   Future<void> importAndUse(Backup backup) async {
     await backups.restore(backup);
-    expect(await _rowsIn(db), _rowsOf(backup));
+    // The import gives a color to the main folders that have none.
+    final rows = _rowsOf(backup);
+    final colors = missingBandColors(
+      subjectTreeOf(rows.whereType<SubjectRow>().toList()).childrenOf(null),
+    );
+    expect(await _rowsIn(db), [
+      for (final row in rows)
+        if (row is SubjectRow && colors.containsKey(row.id))
+          row.copyWith(bandColor: Value(colors[row.id]))
+        else
+          row,
+    ]);
     expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
 
     final subjects = SubjectRepository(db);
@@ -554,7 +574,8 @@ void main() {
         (course as Json).remove('kind');
       }
       for (final subject in json['subjects'] as List) {
-        if (format < 3) (subject as Json).remove('parentId');
+        (subject as Json).remove('bandColor');
+        if (format < 3) subject.remove('parentId');
       }
       if (format == 1) {
         for (final card in json['cards'] as List) {
@@ -576,7 +597,10 @@ void main() {
       await _replayable(_oldFormatsSeed, i, () => json, () async {
         final decoded = decodeBackup(_bytesOf(json));
         _checkRules(decoded);
-        expect(decoded.subjects, backup.subjects);
+        expect(decoded.subjects, [
+          for (final subject in backup.subjects)
+            subject.copyWith(bandColor: const Value(null)),
+        ]);
         expect(decoded.courses, [
           for (final course in backup.courses)
             course.copyWith(kind: DocumentKind.course),
@@ -857,6 +881,7 @@ String? _breakOneRule(Random rng, Json json) {
 /// The keys that a null, or an empty list, does not break.
 const _canBeNullOrEmpty = {
   'parentId',
+  'bandColor',
   'phaseBefore',
   'title',
   'card',

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/band_color.dart';
+import '../../../domain/models/subject.dart';
 import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
@@ -21,40 +23,19 @@ class ArtPanel extends StatelessWidget {
   /// inside [GiantWord] where height is 0.72 x fontSize (section 6 A).
   final bool enforceMinSize;
 
-  /// Order used when two adjacent bands in a list share the same flat color.
-  static const List<Color> flatOrder = [
-    AppColors.coral,
-    AppColors.blue,
-    AppColors.apricot,
-    AppColors.cream,
-  ];
-
   /// Background flat color paired with [index] (DESIGN.md section 5).
-  static Color flatColorFor(int index) {
-    return switch (index % 8) {
-      0 || 5 => AppColors.coral,
-      1 || 7 => AppColors.blue,
-      2 || 6 => AppColors.apricot,
-      _ => AppColors.cream,
-    };
-  }
+  static Color flatColorFor(int index) => _colorOf(BandColor.ofArt(index));
 
-  /// Assigns flat band colors for an ordered list of subject IDs so that two
-  /// adjacent bands never share the same color (DESIGN.md section 5).
-  static List<Color> bandColorsFor(Iterable<int> subjectIds) {
-    final result = <Color>[];
-    Color? previous;
-    for (final id in subjectIds) {
-      var color = flatColorFor(id);
-      if (color == previous) {
-        final next = (flatOrder.indexOf(color) + 1) % flatOrder.length;
-        color = flatOrder[next];
-      }
-      result.add(color);
-      previous = color;
-    }
-    return result;
-  }
+  /// Color of the band of a main folder: the one saved with it.
+  static Color bandColorFor(Subject subject) =>
+      _colorOf(subject.bandColor ?? BandColor.ofArt(subject.id));
+
+  static Color _colorOf(BandColor color) => switch (color) {
+    BandColor.coral => AppColors.coral,
+    BandColor.blue => AppColors.blue,
+    BandColor.apricot => AppColors.apricot,
+    BandColor.cream => AppColors.cream,
+  };
 
   @override
   Widget build(BuildContext context) {

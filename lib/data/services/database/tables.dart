@@ -7,6 +7,7 @@ import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/ai_provider.dart';
 import '../../../domain/models/ai_request.dart';
 import '../../../domain/models/ai_usage.dart';
+import '../../../domain/models/band_color.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
@@ -43,6 +44,10 @@ class Subjects extends Table {
     #id,
     onDelete: KeyAction.cascade,
   )();
+
+  /// Color of the band of a main folder, null for the others. Chosen by
+  /// fillBandColors, which must run after each change that adds a main folder.
+  TextColumn get bandColor => textEnum<BandColor>().nullable()();
 }
 
 /// One course: the Markdown text written by the AI for one subject.

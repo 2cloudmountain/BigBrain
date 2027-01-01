@@ -106,7 +106,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       );
     }
 
-    final bandColors = ArtPanel.bandColorsFor(subjects.map((s) => s.id));
+    final bandColors = subjects.map(ArtPanel.bandColorFor).toList();
     final isLongList = subjects.length >= AppSizes.bandCompactThreshold;
 
     return TabScrollScaffold(
@@ -245,7 +245,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       );
     }
 
-    final bandColors = ArtPanel.bandColorsFor(subjects.map((s) => s.id));
+    final bandColors = subjects.map(ArtPanel.bandColorFor).toList();
 
     // When height is comfortable (>= 560 dp), fit the vertical posters into the
     // exact remaining height below GiantWord + UnfinishedGenerations so names

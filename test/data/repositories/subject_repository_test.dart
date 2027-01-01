@@ -37,6 +37,31 @@ void main() {
     expect((await allSubjects()).map((s) => s.name), ['Algèbre', 'Analyse']);
   });
 
+  test('only a folder at the root has a color, chosen again there', () async {
+    final a = await repository.addSubject('A');
+    final c = await repository.addSubject('C');
+    final inside = await repository.addSubject('B', parentId: a);
+    expect((await repository.getSubject(inside)).bandColor, isNull);
+    final before = [
+      (await repository.getSubject(a)).bandColor,
+      (await repository.getSubject(c)).bandColor,
+    ];
+    expect(before, everyElement(isNotNull));
+
+    await repository.moveSubject(inside, parentId: null);
+    final moved = (await repository.getSubject(inside)).bandColor;
+    expect(moved, isNotNull);
+    expect(before, isNot(contains(moved)));
+    await repository.renameSubject(a, 'D');
+    expect([
+      (await repository.getSubject(a)).bandColor,
+      (await repository.getSubject(c)).bandColor,
+    ], before);
+
+    await repository.moveSubject(inside, parentId: c);
+    expect((await repository.getSubject(inside)).bandColor, isNull);
+  });
+
   test('watchTree emits a new tree when a subject is added', () async {
     final check = expectLater(
       repository.watchTree().map((tree) => tree.inOrder.map((s) => s.name)),

@@ -5,11 +5,14 @@ import '../../../domain/models/ai_call.dart';
 import '../../../domain/models/ai_exception.dart';
 import '../../../domain/models/ai_provider.dart';
 import '../../../domain/models/ai_usage.dart';
+import '../../../domain/models/band_color.dart';
 import '../../../domain/models/card_flag.dart';
 import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
 import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/document_kind.dart';
+import '../../../domain/models/subject.dart';
+import '../../../domain/models/subject_tree.dart';
 import 'tables.dart';
 
 // "part" glues the generated file to this one: they form a single library,
@@ -43,7 +46,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -103,7 +106,10 @@ class AppDatabase extends _$AppDatabase {
           // cannot remove the "unique" of the name: alterTable creates a new
           // table, copies the rows with their ids, and replaces the old one.
           await m.alterTable(
-            TableMigration(subjects, newColumns: [subjects.parentId]),
+            TableMigration(
+              subjects,
+              newColumns: [subjects.parentId, subjects.bandColor],
+            ),
           );
           await m.createIndex(subjectsParentId);
         }
@@ -144,6 +150,27 @@ class AppDatabase extends _$AppDatabase {
           await m.createTable(chatHistory);
           await m.createIndex(chatHistoryConversationId);
           await m.createIndex(chatHistoryMessageId);
+        }
+        if (from < 10) {
+          // Before version 6, alterTable above already made this column.
+          if (from >= 6) await m.addColumn(subjects, subjects.bandColor);
+          // Saves the colors that the screens were showing. In SQL, not with
+          // the generated code: it would read the columns of later versions.
+          final roots = await customSelect(
+            'SELECT id, name FROM subjects WHERE parent_id IS NULL',
+          ).get();
+          final tree = SubjectTree([
+            for (final row in roots)
+              Subject(id: row.read<int>('id'), name: row.read<String>('name')),
+          ]);
+          for (final MapEntry(key: id, value: color) in missingBandColors(
+            tree.childrenOf(null),
+          ).entries) {
+            await customStatement(
+              'UPDATE subjects SET band_color = ? WHERE id = ?',
+              [color.name, id],
+            );
+          }
         }
         // Drift also writes the version, but after the transaction: stopped just
         // between the two, the app would try to create the same table again.

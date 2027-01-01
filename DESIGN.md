@@ -47,7 +47,7 @@ Couleurs des quatre notes : À revoir `coral`, Difficile `apricot`, Bien `blue`,
 
 - **Le noir est réservé** au texte, aux tableaux et à l'action principale. Un seul bloc `action` par écran. (Exception : la note « Facile ».)
 - **Un écran de contenu a une seule couleur d'aplat** : celle de son dossier, dans l'en-tête. Sans dossier, c'est l'aplat du tableau choisi pour l'écran, `coral` (tableau 0) par défaut. Elle ne change pas pendant qu'on remplit un formulaire.
-- **La liste des dossiers principaux** utilise les quatre aplats, un par bande. Deux bandes voisines n'ont jamais la même couleur. Un dossier rangé dans un autre n'est pas une bande : sa couleur reste dans son tableau (« Ligne de dossier », section 7).
+- **La liste des dossiers principaux** utilise les quatre aplats, un par bande. La couleur d'une bande est choisie à la création du dossier, différente de celles de ses voisines, puis ne change plus (section 5). Un dossier rangé dans un autre n'est pas une bande : sa couleur reste dans son tableau (« Ligne de dossier », section 7).
 - Sur `blue`, seulement du texte de 17 ou plus.
 - Pas de dégradé, pas d'ombre, pas de transparence décorative (celles des filets et des états sont écrites ici), pas de couleur hors de ces tableaux.
 
@@ -110,7 +110,7 @@ Lecture des tables :
 | 6 | `apricot` | disque 72 100 66 `blue` ; disque 128 100 66 `cream` ; leur intersection en noir ; trait (0,100)-(200,100) |
 | 7 | `blue` | neuf disques de rayon 24, centres en 36, 100, 164 : diagonale (36,36) (100,100) (164,164) `cream` ; (100,36) (36,164) (164,100) noir ; (164,36) (36,100) (100,164) `coral` |
 
-**Deux bandes voisines de même couleur** dans une liste : la seconde prend l'aplat suivant dans l'ordre `coral`, `blue`, `apricot`, `cream`, seulement dans cette liste.
+**Couleur d'une bande** (`BandColor`, enregistrée avec le dossier) : choisie quand un dossier principal est créé, importé ou remonté à la racine. C'est l'aplat de son tableau ; si une bande voisine l'a déjà, le suivant qui est libre dans l'ordre `coral`, `blue`, `apricot`, `cream`. Ensuite elle ne change plus quand on ajoute, renomme ou supprime un dossier : après un changement de nom, une suppression ou un déplacement, deux bandes voisines peuvent donc avoir la même couleur. Elle ne sert que dans les listes de bandes.
 
 **Usage**
 - Un tableau touche toujours au moins deux bords de son bloc. Il n'est **jamais** centré dans un cadre avec du vide autour, comme une icône.

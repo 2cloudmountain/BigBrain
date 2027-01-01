@@ -207,6 +207,8 @@ class NoteImportRepository {
           );
     }
 
+    await fillBandColors(_db);
+
     final takenTitles = <PlannedFolder, Set<String>>{};
     if (choice == ConflictChoice.keepBoth) {
       for (final course in plan.courses) {

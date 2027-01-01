@@ -120,9 +120,15 @@ class SubjectRepository {
         return existing?.id ?? await _insert(name, parentId);
       });
 
-  Future<int> _insert(String name, int? parentId) => _db
-      .into(_db.subjects)
-      .insert(SubjectsCompanion.insert(name: name, parentId: Value(parentId)));
+  Future<int> _insert(String name, int? parentId) async {
+    final id = await _db
+        .into(_db.subjects)
+        .insert(
+          SubjectsCompanion.insert(name: name, parentId: Value(parentId)),
+        );
+    if (parentId == null) await fillBandColors(_db);
+    return id;
+  }
 
   /// Renames a subject.
   /// Throws SubjectNameTakenException if another subject of the same folder
@@ -159,7 +165,15 @@ class SubjectRepository {
           throw const SubjectMovedIntoItselfException();
         }
         _checkNameIsFree(tree, subject.name, parentId: parentId, exceptId: id);
-        await _update(id, SubjectsCompanion(parentId: Value(parentId)));
+        // Its neighbors change: at the root, it gets a new color.
+        await _update(
+          id,
+          SubjectsCompanion(
+            parentId: Value(parentId),
+            bandColor: const Value(null),
+          ),
+        );
+        if (parentId == null) await fillBandColors(_db);
       });
 
   Future<void> _update(int id, SubjectsCompanion changes) =>

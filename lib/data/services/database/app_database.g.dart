@@ -46,7 +46,16 @@ class $SubjectsTable extends Subjects
     ),
   );
   @override
-  List<GeneratedColumn> get $columns => [id, name, parentId];
+  late final GeneratedColumnWithTypeConverter<BandColor?, String> bandColor =
+      GeneratedColumn<String>(
+        'band_color',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<BandColor?>($SubjectsTable.$converterbandColorn);
+  @override
+  List<GeneratedColumn> get $columns => [id, name, parentId, bandColor];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -97,6 +106,12 @@ class $SubjectsTable extends Subjects
         DriftSqlType.int,
         data['${effectivePrefix}parent_id'],
       ),
+      bandColor: $SubjectsTable.$converterbandColorn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}band_color'],
+        ),
+      ),
     );
   }
 
@@ -104,6 +119,11 @@ class $SubjectsTable extends Subjects
   $SubjectsTable createAlias(String alias) {
     return $SubjectsTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<BandColor, String, String> $converterbandColor =
+      const EnumNameConverter<BandColor>(BandColor.values);
+  static JsonTypeConverter2<BandColor?, String?, String?> $converterbandColorn =
+      JsonTypeConverter2.asNullable($converterbandColor);
 }
 
 class SubjectRow extends DataClass implements Insertable<SubjectRow> {
@@ -116,7 +136,16 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
   /// The folder that contains this one; null at the root of the tree.
   /// Cascade: deleting a folder deletes everything inside, at any depth.
   final int? parentId;
-  const SubjectRow({required this.id, required this.name, this.parentId});
+
+  /// Color of the band of a main folder, null for the others. Chosen by
+  /// fillBandColors, which must run after each change that adds a main folder.
+  final BandColor? bandColor;
+  const SubjectRow({
+    required this.id,
+    required this.name,
+    this.parentId,
+    this.bandColor,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -124,6 +153,11 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || parentId != null) {
       map['parent_id'] = Variable<int>(parentId);
+    }
+    if (!nullToAbsent || bandColor != null) {
+      map['band_color'] = Variable<String>(
+        $SubjectsTable.$converterbandColorn.toSql(bandColor),
+      );
     }
     return map;
   }
@@ -135,6 +169,9 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
       parentId: parentId == null && nullToAbsent
           ? const Value.absent()
           : Value(parentId),
+      bandColor: bandColor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bandColor),
     );
   }
 
@@ -147,6 +184,9 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       parentId: serializer.fromJson<int?>(json['parentId']),
+      bandColor: $SubjectsTable.$converterbandColorn.fromJson(
+        serializer.fromJson<String?>(json['bandColor']),
+      ),
     );
   }
   @override
@@ -156,6 +196,9 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
       'parentId': serializer.toJson<int?>(parentId),
+      'bandColor': serializer.toJson<String?>(
+        $SubjectsTable.$converterbandColorn.toJson(bandColor),
+      ),
     };
   }
 
@@ -163,16 +206,19 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
     int? id,
     String? name,
     Value<int?> parentId = const Value.absent(),
+    Value<BandColor?> bandColor = const Value.absent(),
   }) => SubjectRow(
     id: id ?? this.id,
     name: name ?? this.name,
     parentId: parentId.present ? parentId.value : this.parentId,
+    bandColor: bandColor.present ? bandColor.value : this.bandColor,
   );
   SubjectRow copyWithCompanion(SubjectsCompanion data) {
     return SubjectRow(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       parentId: data.parentId.present ? data.parentId.value : this.parentId,
+      bandColor: data.bandColor.present ? data.bandColor.value : this.bandColor,
     );
   }
 
@@ -181,45 +227,52 @@ class SubjectRow extends DataClass implements Insertable<SubjectRow> {
     return (StringBuffer('SubjectRow(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('parentId: $parentId')
+          ..write('parentId: $parentId, ')
+          ..write('bandColor: $bandColor')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, parentId);
+  int get hashCode => Object.hash(id, name, parentId, bandColor);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SubjectRow &&
           other.id == this.id &&
           other.name == this.name &&
-          other.parentId == this.parentId);
+          other.parentId == this.parentId &&
+          other.bandColor == this.bandColor);
 }
 
 class SubjectsCompanion extends UpdateCompanion<SubjectRow> {
   final Value<int> id;
   final Value<String> name;
   final Value<int?> parentId;
+  final Value<BandColor?> bandColor;
   const SubjectsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.parentId = const Value.absent(),
+    this.bandColor = const Value.absent(),
   });
   SubjectsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     this.parentId = const Value.absent(),
+    this.bandColor = const Value.absent(),
   }) : name = Value(name);
   static Insertable<SubjectRow> custom({
     Expression<int>? id,
     Expression<String>? name,
     Expression<int>? parentId,
+    Expression<String>? bandColor,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (parentId != null) 'parent_id': parentId,
+      if (bandColor != null) 'band_color': bandColor,
     });
   }
 
@@ -227,11 +280,13 @@ class SubjectsCompanion extends UpdateCompanion<SubjectRow> {
     Value<int>? id,
     Value<String>? name,
     Value<int?>? parentId,
+    Value<BandColor?>? bandColor,
   }) {
     return SubjectsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       parentId: parentId ?? this.parentId,
+      bandColor: bandColor ?? this.bandColor,
     );
   }
 
@@ -247,6 +302,11 @@ class SubjectsCompanion extends UpdateCompanion<SubjectRow> {
     if (parentId.present) {
       map['parent_id'] = Variable<int>(parentId.value);
     }
+    if (bandColor.present) {
+      map['band_color'] = Variable<String>(
+        $SubjectsTable.$converterbandColorn.toSql(bandColor.value),
+      );
+    }
     return map;
   }
 
@@ -255,7 +315,8 @@ class SubjectsCompanion extends UpdateCompanion<SubjectRow> {
     return (StringBuffer('SubjectsCompanion(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('parentId: $parentId')
+          ..write('parentId: $parentId, ')
+          ..write('bandColor: $bandColor')
           ..write(')'))
         .toString();
   }
@@ -4087,7 +4148,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   final String? courseTitle;
 
   /// What the AI used outside the answers: to write the title and the
-  /// summaries.
+  /// summaries, and for the answers deleted when a question was edited.
   final List<AiUsage> usage;
   const ConversationRow({
     required this.id,
@@ -5786,7 +5847,7 @@ class ChatHistoryRow extends DataClass implements Insertable<ChatHistoryRow> {
 
   /// The question or the answer it belongs to: asking for an answer again
   /// deletes the history of the first attempt. null for what comes from no
-  /// message, such as a summary.
+  /// message.
   final String? messageId;
   final AiProvider provider;
   final String model;
@@ -6209,11 +6270,13 @@ typedef $$SubjectsTableCreateCompanionBuilder = SubjectsCompanion Function({
   Value<int> id,
   required String name,
   Value<int?> parentId,
+  Value<BandColor?> bandColor,
 });
 typedef $$SubjectsTableUpdateCompanionBuilder = SubjectsCompanion Function({
   Value<int> id,
   Value<String> name,
   Value<int?> parentId,
+  Value<BandColor?> bandColor,
 });
 
 final class $$SubjectsTableReferences
@@ -6293,6 +6356,12 @@ class $$SubjectsTableFilterComposer
     column: $table.name,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnWithTypeConverterFilters<BandColor?, BandColor, String> get bandColor =>
+      $composableBuilder(
+        column: $table.bandColor,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   $$SubjectsTableFilterComposer get parentId {
     final $$SubjectsTableFilterComposer composer = $composerBuilder(
@@ -6387,6 +6456,11 @@ class $$SubjectsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get bandColor => $composableBuilder(
+    column: $table.bandColor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$SubjectsTableOrderingComposer get parentId {
     final $$SubjectsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6425,6 +6499,9 @@ class $$SubjectsTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<BandColor?, String> get bandColor =>
+      $composableBuilder(column: $table.bandColor, builder: (column) => column);
 
   $$SubjectsTableAnnotationComposer get parentId {
     final $$SubjectsTableAnnotationComposer composer = $composerBuilder(
@@ -6530,20 +6607,29 @@ class $$SubjectsTableTableManager
               $$SubjectsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$SubjectsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<int> id = const Value.absent(),
-            Value<String> name = const Value.absent(),
-            Value<int?> parentId = const Value.absent(),
-          }) => SubjectsCompanion(id: id, name: name, parentId: parentId),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int?> parentId = const Value.absent(),
+                Value<BandColor?> bandColor = const Value.absent(),
+              }) => SubjectsCompanion(
+                id: id,
+                name: name,
+                parentId: parentId,
+                bandColor: bandColor,
+              ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 required String name,
                 Value<int?> parentId = const Value.absent(),
+                Value<BandColor?> bandColor = const Value.absent(),
               }) => SubjectsCompanion.insert(
                 id: id,
                 name: name,
                 parentId: parentId,
+                bandColor: bandColor,
               ),
           withReferenceMapper: (p0) => p0
               .map(

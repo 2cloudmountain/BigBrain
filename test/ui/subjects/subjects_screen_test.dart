@@ -108,12 +108,37 @@ void main() {
     await app.close(tester);
   });
 
-  test('adjacent bands never share the same flat color', () {
-    // IDs 0 and 5 both map to coral; IDs 1 and 7 both map to blue.
-    final colors = ArtPanel.bandColorsFor([0, 5, 1, 7, 3, 4]);
-    for (var i = 1; i < colors.length; i++) {
-      expect(colors[i], isNot(colors[i - 1]));
+  testWidgets('a new folder in the middle changes no other color', (
+    tester,
+  ) async {
+    final app = TestApp();
+    for (final name in ['Analyse', 'Logique', 'Physique']) {
+      await app.subjects.addSubject(name);
     }
+    await app.open(tester, Routes.courses);
+    Map<String, Color> colors() => {
+      for (final band in tester.widgetList<SubjectBand>(
+        find.byType(SubjectBand),
+      ))
+        band.name: band.flatColor,
+    };
+    final before = colors();
+    expect(before, hasLength(3));
+
+    await app.subjects.addSubject('Algèbre');
+    await app.subjects.addSubject('Chimie');
+    await tester.pumpAndSettle();
+
+    final after = colors();
+    expect(after.keys, ['Algèbre', 'Analyse', 'Chimie', 'Logique', 'Physique']);
+    for (final MapEntry(key: name, value: color) in before.entries) {
+      expect(after[name], color, reason: name);
+    }
+    final shown = after.values.toList();
+    for (var i = 1; i < shown.length; i++) {
+      expect(shown[i], isNot(shown[i - 1]));
+    }
+    await app.close(tester);
   });
 
   testWidgets('loading and error states follow DESIGN.md', (tester) async {

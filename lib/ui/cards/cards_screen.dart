@@ -92,7 +92,7 @@ class _CardsScreenState extends State<CardsScreen> {
       return _buildEmpty(context, isWide: isWide);
     }
 
-    final bandColors = ArtPanel.bandColorsFor(subjects.map((s) => s.id));
+    final bandColors = subjects.map(ArtPanel.bandColorFor).toList();
     final isLongList = subjects.length >= AppSizes.bandCompactThreshold;
 
     return TabScrollScaffold(

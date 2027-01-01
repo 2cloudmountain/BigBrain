@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import '../services/backup/backup_codec.dart';
 import '../services/backup/backup_files.dart';
 import '../services/database/app_database.dart';
+import '../services/database/subject_subtree.dart';
 import 'import_lock.dart';
 
 export 'import_lock.dart' show ImportInProgressException;
@@ -160,6 +161,8 @@ class BackupRepository {
         ..insertAll(_db.messages, backup.messages)
         ..insertAll(_db.messageDocuments, backup.messageDocuments);
     });
+    // An older file does not have the colors.
+    await fillBandColors(_db);
   });
 
   Future<void> _checkNothingInPreparation() async {

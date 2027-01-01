@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/chat_repository.dart';
+import 'package:big_brain/domain/models/band_color.dart';
 import 'package:big_brain/domain/models/card_phase.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
 import 'package:big_brain/data/repositories/import_lock.dart';
@@ -48,8 +49,8 @@ void main() {
   Future<void> fill() => db.batch((batch) {
     batch
       ..insertAll(db.subjects, const [
-        SubjectRow(id: 3, name: 'Algèbre'),
-        SubjectRow(id: 9, name: 'Vide'),
+        SubjectRow(id: 3, name: 'Algèbre', bandColor: BandColor.cream),
+        SubjectRow(id: 9, name: 'Vide', bandColor: BandColor.coral),
         // Created before the folder that contains it, then moved into it.
         SubjectRow(id: 2, name: 'Anneaux', parentId: 9),
       ])
@@ -256,8 +257,12 @@ void main() {
     // backup must stay usable, even if the screens no longer allow it.
     await db.batch(
       (batch) => batch.insertAll(db.subjects, const [
-        SubjectRow(id: 1, name: 'Électronique'),
-        SubjectRow(id: 2, name: 'E\u0301lectronique'),
+        SubjectRow(id: 1, name: 'Électronique', bandColor: BandColor.cream),
+        SubjectRow(
+          id: 2,
+          name: 'E\u0301lectronique',
+          bandColor: BandColor.coral,
+        ),
         SubjectRow(id: 3, name: 'é', parentId: 1),
         SubjectRow(id: 4, name: 'e\u0301', parentId: 1),
       ]),
@@ -531,7 +536,7 @@ void main() {
         else if (row is ReviewRow)
           row.copyWith(phaseBefore: const Value(null))
         else if (row is SubjectRow)
-          row.copyWith(parentId: const Value(null))
+          _atRootWithoutColor(row)
         else if (row is CourseRow)
           row.copyWith(kind: DocumentKind.course)
         else if (row is! String) // Not a conversation.
@@ -558,7 +563,7 @@ void main() {
     expect(await contentOf(db), [
       for (final row in before)
         if (row is SubjectRow)
-          row.copyWith(parentId: const Value(null))
+          _atRootWithoutColor(row)
         else if (row is CourseRow)
           row.copyWith(kind: DocumentKind.course)
         else if (row is! String) // Not a conversation.
@@ -582,6 +587,8 @@ void main() {
         for (final row in before)
           if (row is CourseRow)
             row.copyWith(kind: DocumentKind.course)
+          else if (row is SubjectRow && row.parentId == null)
+            _atRootWithoutColor(row)
           else if (row is! String)
             row,
       ]);
@@ -678,6 +685,7 @@ void main() {
       'date without Z': (j) =>
           j['courses'][0]['createdAt'] = '2026-12-25T10:00:00',
       'not a date': (j) => j['cards'][0]['dueAt'] = 'demain',
+      'unknown color': (j) => j['subjects'][1]['bandColor'] = 'pink',
       'blank subject': (j) => j['subjects'][0]['name'] = ' ',
       'same subject name': (j) => j['subjects'][2]['name'] = 'Algèbre',
       'same name in a folder, other capitals': (j) => (j['subjects'] as List)
@@ -795,11 +803,21 @@ const _emptyChat = '00000000-0000-4000-8000-000000000002';
 const _question = '00000000-0000-4000-8000-000000000003';
 const _answer = '00000000-0000-4000-8000-000000000004';
 
+/// [row] after the import of a file without folders nor colors: each color is
+/// the one of the art panel, since no neighbor has the same.
+SubjectRow _atRootWithoutColor(SubjectRow row) => row.copyWith(
+  parentId: const Value(null),
+  bandColor: Value(BandColor.ofArt(row.id)),
+);
+
 /// What did not exist before format 5.
 void _removeChats(Json json) {
   json
     ..remove('conversations')
     ..remove('messages');
+  for (final subject in json['subjects'] as List) {
+    (subject as Json).remove('bandColor');
+  }
   for (final course in json['courses'] as List) {
     (course as Json).remove('kind');
   }
