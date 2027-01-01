@@ -33,6 +33,19 @@ class ConversationsViewModel extends ChangeNotifier {
   bool get hasError => _hasError;
 
   /// Returns null if it worked, otherwise the message to show.
+  Future<String?> rename(Conversation conversation, String title) async {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return 'Écrivez un titre.';
+    try {
+      await _chats.renameConversation(conversation.id, trimmed);
+      return null;
+    } catch (error) {
+      debugPrint('ConversationsViewModel: ${error.runtimeType}');
+      return 'Impossible de renommer la conversation.';
+    }
+  }
+
+  /// Returns null if it worked, otherwise the message to show.
   Future<String?> delete(Conversation conversation) async {
     try {
       await _chats.deleteConversation(conversation.id);

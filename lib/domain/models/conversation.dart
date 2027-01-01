@@ -48,7 +48,8 @@ class Conversation {
   /// The card it started from, if there is one.
   final AttachedCard? card;
 
-  /// What the title and the summaries used. The answers have their own usage:
+  /// What the title, the summaries, and the answers deleted when a question was
+  /// edited used. The other answers have their own usage:
   /// see ChatMessage.usage.
   final List<AiUsage> usage;
 }

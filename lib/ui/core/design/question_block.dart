@@ -16,6 +16,7 @@ class QuestionBlock extends StatefulWidget {
     super.key,
     this.photos,
     this.notes = const [],
+    this.action,
   });
 
   final String text;
@@ -25,6 +26,10 @@ class QuestionBlock extends StatefulWidget {
 
   /// What else goes with the question, one paragraph each, under the text.
   final List<String> notes;
+
+  /// A small button, on the left of the block. In large text, there is no room
+  /// there: it is at the bottom of the block.
+  final Widget? action;
 
   @override
   State<QuestionBlock> createState() => _QuestionBlockState();
@@ -54,80 +59,93 @@ class _QuestionBlockState extends State<QuestionBlock>
     );
     final isLarge = scaler.scale(1) > AppSizes.maxDisplayTextScale;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        left: isLarge ? AppSizes.spaceL : AppSizes.questionIndent,
-      ),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
-          child: ColoredBox(
-            color: colors.question,
-            child: SizedBox(
-              width: double.infinity,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final hasText = widget.text.isNotEmpty;
-                  final painter =
-                      TextPainter(
-                        text: TextSpan(text: widget.text, style: style),
-                        maxLines: AppSizes.questionMaxLines,
-                        textDirection: Directionality.of(context),
-                        textScaler: scaler,
-                      )..layout(
-                        maxWidth: constraints.maxWidth - AppSizes.spaceL * 2,
-                      );
-                  final isLong = painter.didExceedMaxLines;
-                  painter.dispose();
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ?widget.photos,
-                      if (hasText)
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSizes.spaceL,
-                            AppSizes.spaceM,
-                            AppSizes.spaceL,
-                            isLong ? AppSizes.spaceNone : AppSizes.spaceM,
-                          ),
-                          child: Semantics(
-                            label: 'Votre question',
-                            child: Text(
-                              widget.text,
-                              style: style,
-                              maxLines: _isExpanded
-                                  ? null
-                                  : AppSizes.questionMaxLines,
-                              overflow: _isExpanded
-                                  ? TextOverflow.clip
-                                  : TextOverflow.ellipsis,
+    final indent = isLarge ? AppSizes.spaceL : AppSizes.questionIndent;
+    final action = widget.action;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppSizes.maxReadingWidth + indent,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: indent, child: isLarge ? null : action),
+            Expanded(
+              child: ColoredBox(
+                color: colors.question,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final hasText = widget.text.isNotEmpty;
+                      final painter =
+                          TextPainter(
+                            text: TextSpan(text: widget.text, style: style),
+                            maxLines: AppSizes.questionMaxLines,
+                            textDirection: Directionality.of(context),
+                            textScaler: scaler,
+                          )..layout(
+                            maxWidth:
+                                constraints.maxWidth - AppSizes.spaceL * 2,
+                          );
+                      final isLong = painter.didExceedMaxLines;
+                      painter.dispose();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ?widget.photos,
+                          if (hasText)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                AppSizes.spaceL,
+                                AppSizes.spaceM,
+                                AppSizes.spaceL,
+                                isLong ? AppSizes.spaceNone : AppSizes.spaceM,
+                              ),
+                              child: Semantics(
+                                label: 'Votre question',
+                                child: Text(
+                                  widget.text,
+                                  style: style,
+                                  maxLines: _isExpanded
+                                      ? null
+                                      : AppSizes.questionMaxLines,
+                                  overflow: _isExpanded
+                                      ? TextOverflow.clip
+                                      : TextOverflow.ellipsis,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      if (isLong) _buildToggle(colors),
-                      for (final (index, note) in widget.notes.indexed)
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSizes.spaceL,
-                            index == 0 && !hasText
-                                ? AppSizes.spaceM
-                                : AppSizes.spaceNone,
-                            AppSizes.spaceL,
-                            AppSizes.spaceM,
-                          ),
-                          child: Text(
-                            note,
-                            style: AppText.body.copyWith(color: colors.ink),
-                          ),
-                        ),
-                    ],
-                  );
-                },
+                          if (isLong) _buildToggle(colors),
+                          for (final (index, note) in widget.notes.indexed)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                AppSizes.spaceL,
+                                index == 0 && !hasText
+                                    ? AppSizes.spaceM
+                                    : AppSizes.spaceNone,
+                                AppSizes.spaceL,
+                                AppSizes.spaceM,
+                              ),
+                              child: Text(
+                                note,
+                                style: AppText.body.copyWith(color: colors.ink),
+                              ),
+                            ),
+                          if (isLarge && action != null)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: action,
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

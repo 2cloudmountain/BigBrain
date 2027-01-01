@@ -18,6 +18,7 @@ import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/design/tab_scroll_scaffold.dart';
 import '../core/snack_bars.dart';
+import '../subjects/subject_name_dialog.dart';
 import 'chat_intro.dart';
 import 'chat_texts.dart';
 import 'conversation_view_model.dart';
@@ -98,6 +99,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     _open(sent.conversationId!);
     sent.dispose();
   }
+
+  Future<void> _rename(Conversation conversation) => showDialog<void>(
+    context: context,
+    builder: (context) => SubjectNameDialog(
+      title: 'Renommer la conversation',
+      fieldLabel: 'Titre de la conversation',
+      confirmLabel: 'Renommer',
+      initialName: conversation.title ?? '',
+      onConfirm: (title) => _viewModel.rename(conversation, title),
+    ),
+  );
 
   Future<void> _delete(Conversation conversation) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -232,6 +244,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         tooltip: 'Options',
         icon: const Icon(Icons.more_vert),
         itemBuilder: (context) => [
+          PopupMenuItem(
+            onTap: () => _rename(conversation),
+            child: const Text('Renommer'),
+          ),
           PopupMenuItem(
             onTap: () => _delete(conversation),
             child: const Text('Supprimer'),

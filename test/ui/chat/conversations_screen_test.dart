@@ -172,6 +172,31 @@ void main() {
     });
   }
 
+  testWidgets('renamed', (tester) async {
+    final app = TestApp();
+    final id = await addConversation(app);
+    await app.open(tester, Routes.chat);
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Renommer'));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Renommer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Écrivez un titre.'), findsOneWidget);
+    await tester.enterText(field, ' Suites ');
+    await tester.tap(find.widgetWithText(FilledButton, 'Renommer'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Suites'), findsOneWidget);
+    expect((await app.chats.getConversation(id))!.title, 'Suites');
+    await app.close(tester);
+  });
+
   testWidgets('deletion: only after a yes', (tester) async {
     final app = TestApp();
     final id = await addConversation(app);
@@ -181,7 +206,6 @@ void main() {
     Future<void> choose(String answer) async {
       await tester.tap(find.byTooltip('Options'));
       await tester.pumpAndSettle();
-      expect(find.text('Renommer'), findsNothing);
       await tester.tap(find.text('Supprimer'));
       await tester.pumpAndSettle();
       expect(

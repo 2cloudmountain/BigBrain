@@ -100,7 +100,7 @@ abstract final class AppSizes {
 
   // Conversation with the AI (section 7). Large text: the question needs the
   // width more than its shift.
-  static const double questionIndent = spaceXxl;
+  static const double questionIndent = minTouchTarget;
   static const int questionMaxLines = 6;
   static const double questionPhotoHeight = 200;
   static const double messageBarHeight = 66;

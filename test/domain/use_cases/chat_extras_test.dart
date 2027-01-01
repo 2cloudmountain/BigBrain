@@ -81,12 +81,14 @@ void main() {
     String? to,
     List<AiFile> photos = const [],
     AttachedCard? card,
+    String? replacing,
   }) async {
     final ids = await engine.ask(
       text,
       conversationId: to,
       photos: photos,
       card: card,
+      replacing: replacing,
     );
     await engine.whenIdle(ids.conversationId);
     await pumpEventQueue(times: 200);
@@ -540,6 +542,126 @@ void main() {
       await engine.whenIdle(id);
       expect(textOf(server.messages.last.first), contains('Résumé'));
       expect(server.messages.last.last, user('Q2'));
+    });
+  });
+
+  group('a corrected question', () {
+    test('the AI receives the start unchanged, and nothing of the rest; what '
+        'was paid is kept', () async {
+      final id = await conversation(3, usage: defaultUsage);
+      final before = await messagesOf(id);
+      final second = before[2];
+      server
+        ..answer([thinking('n'), textBlock('R2 bis')])
+        ..answer([textBlock('R3 bis')]);
+      await ask('Q2 bis', to: id, replacing: second.id);
+      // Same start as the request of Q2: the cache and the thinking are kept.
+      expect(server.messages[3].take(2), server.messages[1].take(2));
+      expect(server.messages[3].skip(2), [user('Q2 bis')]);
+      await ask('Q3 bis', to: id);
+      expect(server.messages[4].take(3), server.messages[3]);
+      expect(server.messages[4], hasLength(5));
+
+      final after = await messagesOf(id);
+      expect(after.map((m) => m.text), [
+        'Q1', 'R1', 'Q2 bis', 'R2 bis', 'Q3 bis', 'R3 bis', //
+      ]);
+      expect(after.first.id, before.first.id);
+      expect((await chats.getConversation(id))!.usage, hasLength(2));
+      expect(await expenseCount(), 5);
+    });
+
+    test('the first one: a new history, with its card again', () async {
+      final card = AttachedCard(
+        cardId: null,
+        context: 'Contexte',
+        front: 'Recto',
+        back: 'Verso',
+        courseId: null,
+        courseTitle: 'Suites',
+      );
+      server
+        ..answer([textBlock('R1')])
+        ..answer([textBlock('R1 bis')]);
+      final ids = await ask('Q1', card: card);
+      await ask('Q1 bis', to: ids.conversationId, replacing: ids.questionId);
+      expect(server.messages[1], hasLength(1));
+      expect(textOf(server.messages[1].single), contains('Recto'));
+      expect(textOf(server.messages[1].single), endsWith('Q1 bis'));
+    });
+
+    for (final (name, position, expected) in [
+      (
+        'the one that led to the summary',
+        10,
+        ['Q3', 'R3', 'Q4', 'R4', 'Q5', 'R5'],
+      ),
+      ('a kept one', 8, ['Q3', 'R3', 'Q4', 'R4']),
+      ('the first kept one', 4, <String>[]),
+      ('a later one', 12, ['Q3', 'R3', 'Q4', 'R4', 'Q5', 'R5', 'Q6', 'R6']),
+    ]) {
+      test('after a summary, $name: the AI still has the summary', () async {
+        final id = await conversation(5);
+        server
+          ..answer([textBlock('Résumé 1')])
+          ..answer([textBlock('R6')])
+          ..answer([textBlock('R7')])
+          ..answer([textBlock('Nouvelle')]);
+        await ask('Q6', to: id);
+        await ask('Q7', to: id);
+        final question = (await messagesOf(id))[position];
+        await ask('Corrigée', to: id, replacing: question.id);
+        final sent = server.messages.last;
+        expect(textOf(sent.first), contains('Résumé 1'));
+        expect(
+          [for (final m in sent.skip(1)) textOf(m)],
+          [...expected, 'Corrigée'],
+        );
+      });
+    }
+
+    test('before a summary: the summary is gone with what it told', () async {
+      final id = await conversation(5);
+      server
+        ..answer([textBlock('Résumé 1')])
+        ..answer([textBlock('R6')])
+        ..answer([textBlock('R2 bis')]);
+      await ask('Q6', to: id);
+      final second = (await messagesOf(id))[2];
+      await ask('Q2 bis', to: id, replacing: second.id);
+      expect(server.messages.last, [
+        user('Q1'),
+        assistant('R1'),
+        user('Q2 bis'),
+      ]);
+      expect((await messagesOf(id)).where((m) => m.summary != null), isEmpty);
+    });
+
+    test('its photos are replaced, and a missing question changes '
+        'nothing', () async {
+      server
+        ..answer([textBlock('R1')])
+        ..answer([textBlock('R1 bis')]);
+      final ids = await ask('Q1', photos: [photo, photo]);
+      final id = ids.conversationId;
+      final old = (await messagesOf(id)).first.photos;
+      await ask('Q1', to: id, photos: [photo], replacing: ids.questionId);
+      final [question, _] = await messagesOf(id);
+      expect(question.photos, hasLength(1));
+      for (final path in old) {
+        await expectLater(
+          chats.readPhoto(path),
+          throwsA(isA<FileSystemException>()),
+        );
+      }
+      await chats.readPhoto(question.photos.single);
+
+      await expectLater(
+        ask('Q', to: id, replacing: ids.questionId),
+        throwsStateError,
+      );
+      expect((await messagesOf(id)).map((m) => m.text), ['Q1', 'R1 bis']);
+      expect(engine.statusOf(id), isNull);
     });
   });
 

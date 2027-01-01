@@ -103,11 +103,15 @@ class ChatEngine {
   /// or database error means that nothing was saved or sent.
   ///
   /// Throws an [AnswerInProgressException] if the conversation is answering.
+  ///
+  /// [replacing]: the question that this one corrects. It is deleted with all
+  /// that follows it: the AI answers as if they had never existed.
   Future<NewQuestion> ask(
     String text, {
     String? conversationId,
     AttachedCard? card,
     List<AiFile> photos = const [],
+    String? replacing,
   }) async {
     if (text.trim().isEmpty && photos.isEmpty) {
       throw ArgumentError('Nothing to ask.');
@@ -121,6 +125,7 @@ class ChatEngine {
         conversationId: conversationId,
         card: card,
         photos: photos,
+        replacing: replacing,
       );
     } catch (_) {
       if (conversationId != null) _release(conversationId, job);

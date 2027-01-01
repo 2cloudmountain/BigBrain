@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../core/design/app_sizes.dart';
 import '../core/design/choice_row.dart';
 import '../core/design/message_bar.dart';
 import '../core/design/pending_photos.dart';
 import 'conversation_view_model.dart';
+import 'editing_strip.dart';
 
 /// Where a question is written, with its photos: at the bottom of a
 /// conversation, and of the Tchat tab, where it starts a new one.
@@ -18,6 +22,7 @@ class QuestionComposer extends StatefulWidget {
     required this.maxHeight,
     required this.onSend,
     this.onPhotosAdded,
+    this.onCancelEditing,
   });
 
   final ConversationViewModel viewModel;
@@ -30,11 +35,18 @@ class QuestionComposer extends StatefulWidget {
   /// ConversationViewModel.actionError.
   final VoidCallback? onPhotosAdded;
 
+  /// Only needed where a question can be corrected.
+  final VoidCallback? onCancelEditing;
+
   @override
   State<QuestionComposer> createState() => _QuestionComposerState();
 }
 
 class _QuestionComposerState extends State<QuestionComposer> {
+  /// Height of what is above the field during a correction, compared with the
+  /// highest field: the notice of a trial needs room too.
+  static const double _stripFraction = 0.6;
+
   /// True while "Photo" and "Galerie" are shown.
   bool _isChoosingPhotos = false;
 
@@ -64,6 +76,28 @@ class _QuestionComposerState extends State<QuestionComposer> {
     final photos = viewModel.photos;
     final toPrepare = viewModel.toPrepare;
     final isChoosing = _isChoosingPhotos && viewModel.canAddPhotos;
+    final Widget? attachments = isChoosing
+        ? ChoiceRow(
+            items: [
+              ChoiceItem(
+                icon: Icons.photo_camera_outlined,
+                label: 'Photo',
+                onPressed: () => _addPhotos(viewModel.takePhoto),
+              ),
+              ChoiceItem(
+                icon: Icons.photo_library_outlined,
+                label: 'Galerie',
+                onPressed: () => _addPhotos(viewModel.choosePhotos),
+              ),
+            ],
+          )
+        : photos.isEmpty && toPrepare == 0
+        ? null
+        : PendingPhotos(
+            photos: photos,
+            toPrepare: toPrepare,
+            onRemove: viewModel.isSending ? null : viewModel.removePhoto,
+          );
     return MessageBar(
       controller: widget.controller,
       focusNode: widget.focusNode,
@@ -76,27 +110,30 @@ class _QuestionComposerState extends State<QuestionComposer> {
         icon: Icon(isChoosing ? Icons.close : Icons.add),
         tooltip: isChoosing ? 'Fermer' : 'Ajouter une photo',
       ),
-      above: isChoosing
-          ? ChoiceRow(
-              items: [
-                ChoiceItem(
-                  icon: Icons.photo_camera_outlined,
-                  label: 'Photo',
-                  onPressed: () => _addPhotos(viewModel.takePhoto),
+      above: !viewModel.isEditing
+          ? attachments
+          // Scrolls in a low window: the field must stay visible.
+          : ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(
+                  AppSizes.minTouchTarget,
+                  widget.maxHeight * _stripFraction,
                 ),
-                ChoiceItem(
-                  icon: Icons.photo_library_outlined,
-                  label: 'Galerie',
-                  onPressed: () => _addPhotos(viewModel.choosePhotos),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    EditingStrip(
+                      deletesMore: viewModel.isEditingOlderQuestion,
+                      onCancel: viewModel.isSending
+                          ? null
+                          : widget.onCancelEditing,
+                    ),
+                    ?attachments,
+                  ],
                 ),
-              ],
-            )
-          : photos.isEmpty && toPrepare == 0
-          ? null
-          : PendingPhotos(
-              photos: photos,
-              toPrepare: toPrepare,
-              onRemove: viewModel.isSending ? null : viewModel.removePhoto,
+              ),
             ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,6 +24,8 @@ class ChatEntryView extends StatelessWidget {
     this.entry, {
     super.key,
     required this.onRetry,
+    required this.onEdit,
+    required this.canEdit,
     required this.readPhoto,
   });
 
@@ -30,6 +33,10 @@ class ChatEntryView extends StatelessWidget {
 
   /// Receives the id of the answer.
   final ValueChanged<String> onRetry;
+
+  /// Receives the id of the question.
+  final ValueChanged<String> onEdit;
+  final ValueListenable<bool> canEdit;
   final ReadPhoto readPhoto;
 
   @override
@@ -51,6 +58,16 @@ class ChatEntryView extends StatelessWidget {
             if (lostPhotos > 0) lostPhotosText(lostPhotos),
             if (attachedCourse != null) attachedCardLabel(attachedCourse),
           ],
+          // Always there: nothing moves when an answer starts or ends.
+          action: ValueListenableBuilder(
+            valueListenable: canEdit,
+            builder: (context, canEdit, _) => IconButton(
+              onPressed: canEdit ? () => onEdit(entry.messageId) : null,
+              color: AppColors.of(context).inkSoft,
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: 'Modifier la question',
+            ),
+          ),
         ),
       ),
     SummaryMarkEntry() => const _SummaryMark(),

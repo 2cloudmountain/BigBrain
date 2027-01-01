@@ -102,6 +102,24 @@ void main() {
       _toStart(tester);
       await tester.pumpAndSettle();
       await draw('answer-to-photo');
+      await tester.scrollUntilVisible(
+        find.byTooltip('Modifier la question'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.byTooltip('Modifier la question')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Modifier la question').first);
+      await tester.pumpAndSettle();
+      await _loadImages(tester);
+      await _save(tester, '$name-editing.png');
+      await tester.tap(find.byTooltip('Annuler la modification'));
+      await tester.pumpAndSettle();
+      _toStart(tester);
+      await tester.pumpAndSettle();
       final photo = find.byType(Image).first;
       await Scrollable.ensureVisible(tester.element(photo), alignment: 0.5);
       await tester.pumpAndSettle();
@@ -112,6 +130,16 @@ void main() {
       await tester.pumpAndSettle();
       router.pop();
       await tester.pumpAndSettle();
+
+      final long = await addConversation(app, count: 12);
+      router.push(Routes.conversation(long));
+      await tester.pumpAndSettle();
+      _toStart(tester);
+      await tester.pumpAndSettle();
+      await _save(tester, '$name-return.png');
+      router.pop();
+      await tester.pumpAndSettle();
+      await app.chats.deleteConversation(long);
 
       // Several photos, and some that are lost.
       for (final count in [2, 4]) {

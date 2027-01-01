@@ -174,6 +174,18 @@ void main() {
       _toStart(tester);
       await tester.pumpAndSettle();
       await check('question with photos');
+      await tap(find.byTooltip('Modifier la question').first);
+      await tester.pumpAndSettle();
+      await check('correcting a question');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+      await tester.pumpAndSettle();
+      await check('correcting a question, typing');
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      await tap(find.byTooltip('Annuler la modification'));
+      await tester.pumpAndSettle();
+      _toStart(tester);
+      await tester.pumpAndSettle();
       final photo = find.bySemanticsLabel(RegExp('Photo 1 sur 5'));
       await tap(photo);
       await tester.pumpAndSettle();

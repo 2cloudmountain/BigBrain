@@ -81,12 +81,20 @@ class ChatRepository {
   ///
   /// Without [conversationId], a new conversation is created for them, with
   /// [card] at its start. Throws a [ConversationGoneException].
+  ///
+  /// [replacing]: a question of this conversation, deleted with all that
+  /// follows it. What they used is kept: it was paid for. Throws a StateError
+  /// if it is missing.
   Future<NewQuestion> addQuestion(
     String text, {
     String? conversationId,
     AttachedCard? card,
     List<AiFile> photos = const [],
+    String? replacing,
   }) async {
+    if (conversationId == null && replacing != null) {
+      throw ArgumentError('Only for an existing conversation.');
+    }
     if (conversationId != null && card != null) {
       throw ArgumentError('A card is only attached to a new conversation.');
     }
@@ -96,6 +104,7 @@ class ChatRepository {
       questionId: newUuid(),
       answerId: newUuid(),
     );
+    var removed = const <MessageRow>[];
     try {
       await _db.transaction(() async {
         final now = _now().toUtc();
@@ -107,6 +116,9 @@ class ChatRepository {
                     ..where((c) => c.id.equals(conversationId)))
                   .write(ConversationsCompanion(lastMessageAt: Value(now)));
           if (changed == 0) throw const ConversationGoneException();
+          if (replacing != null) {
+            removed = await _removeFrom(conversationId, replacing);
+          }
         }
         final position = await _nextPosition(ids.conversationId);
         await _db
@@ -143,7 +155,46 @@ class ChatRepository {
       rethrow;
     }
     _arriving[ids.answerId] = _ArrivingText(ids.conversationId);
+    for (final message in removed) {
+      // The end of an answer could not be saved (phone full).
+      _arriving.remove(message.id)?.timer?.cancel();
+    }
+    await _deleteFiles([for (final message in removed) ...message.photos]);
     return ids;
+  }
+
+  /// Deletes a question and all that follows it, without their photos.
+  Future<List<MessageRow>> _removeFrom(
+    String conversationId,
+    String questionId,
+  ) async {
+    final rows =
+        await (_db.select(_db.messages)
+              ..where((m) => m.conversationId.equals(conversationId))
+              ..orderBy([(m) => OrderingTerm.asc(m.position)]))
+            .get();
+    final start = rows.indexWhere((row) => row.id == questionId);
+    if (start < 0) throw StateError('No such question.');
+    final removed = rows.sublist(start);
+    final removedIds = {for (final row in removed) row.id};
+    // The history starts with the summary, if there is one, and it belongs to
+    // the question that came after it. Without this question, what is left
+    // would miss the start of the conversation: a new history is needed.
+    final history = await getHistory(conversationId);
+    if (removedIds.contains(history.firstOrNull?.messageId)) {
+      await clearHistory(conversationId);
+    }
+    final usage = [for (final row in removed) ...row.usage];
+    if (usage.isNotEmpty) {
+      final conversation = await (_db.select(
+        _db.conversations,
+      )..where((c) => c.id.equals(conversationId))).getSingle();
+      await _conversationUpdate(conversationId).write(
+        ConversationsCompanion(usage: Value([...conversation.usage, ...usage])),
+      );
+    }
+    await (_db.delete(_db.messages)..where((m) => m.id.isIn(removedIds))).go();
+    return removed;
   }
 
   Future<void> _addConversation(

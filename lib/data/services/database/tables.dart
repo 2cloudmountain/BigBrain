@@ -282,7 +282,7 @@ class Conversations extends Table {
   TextColumn get courseTitle => text().nullable()();
 
   /// What the AI used outside the answers: to write the title and the
-  /// summaries.
+  /// summaries, and for the answers deleted when a question was edited.
   TextColumn get usage => text()
       .map(const AiUsageListConverter())
       .withDefault(const Constant('[]'))();

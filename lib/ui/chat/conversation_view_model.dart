@@ -103,6 +103,13 @@ class ConversationViewModel extends ChangeNotifier {
   bool _isPicking = false;
   bool _areAnswersInvented = false;
 
+  /// The question being corrected.
+  String? _editedId;
+
+  /// The photos that were ready to leave before the correction.
+  List<AiFile> _draftPhotos = const [];
+  final _canEdit = ValueNotifier(false);
+
   /// In one question. An exercise with its figures rarely needs more, and more
   /// would fill the context of the AI: about 4,800 tokens each. Reaching the
   /// summary threshold takes ten: the requests stay well under what the API
@@ -114,6 +121,18 @@ class ConversationViewModel extends ChangeNotifier {
       'été ajoutées.';
 
   ValueListenable<ConversationEntries> get entries => _entries;
+
+  /// True if a question can be corrected: not during an answer.
+  ValueListenable<bool> get canEdit => _canEdit;
+
+  bool get isEditing => _editedId != null;
+
+  /// True if more than one answer will be lost.
+  bool get isEditingOlderQuestion {
+    final messages = _messages ?? const [];
+    final index = messages.indexWhere((message) => message.id == _editedId);
+    return index >= 0 && index < messages.length - 2;
+  }
 
   /// null until the first question of a new conversation is saved.
   String? get conversationId => _id;
@@ -246,6 +265,59 @@ class ConversationViewModel extends ChangeNotifier {
     _toPrepare = 0;
     _actionError = error;
     notifyListeners();
+  }
+
+  /// Starts to correct a question: its photos are ready to leave again. Returns
+  /// its text, or null if it cannot be corrected.
+  String? startEditing(String questionId) {
+    final question = _messages
+        ?.where((message) => message.id == questionId)
+        .firstOrNull;
+    if (question == null || !_canEdit.value) return null;
+    if (!isEditing) _draftPhotos = _photos;
+    _editedId = questionId;
+    _photos = const [];
+    _actionError = null;
+    if (question.photos.isEmpty) {
+      notifyListeners();
+    } else {
+      _loadEditedPhotos(question.photos);
+    }
+    return question.text;
+  }
+
+  Future<void> _loadEditedPhotos(List<String> paths) async {
+    // Until they are all here, the question cannot leave without them.
+    _isPicking = true;
+    _toPrepare = paths.length;
+    notifyListeners();
+    final edited = _editedId;
+    final photos = <AiFile>[];
+    for (final path in paths) {
+      try {
+        photos.add(await _chats.readPhoto(path));
+      } catch (error) {
+        // No longer on the phone.
+        debugPrint('ConversationViewModel: ${error.runtimeType}');
+      }
+    }
+    _isPicking = false;
+    _toPrepare = 0;
+    if (_editedId == edited) _photos = photos;
+    notifyListeners();
+  }
+
+  void cancelEditing() {
+    if (_isSending) return;
+    _endEditing();
+    _actionError = null;
+    notifyListeners();
+  }
+
+  void _endEditing() {
+    _editedId = null;
+    _photos = _draftPhotos;
+    _draftPhotos = const [];
   }
 
   void removePhoto(AiFile photo) {
@@ -394,8 +466,9 @@ class ConversationViewModel extends ChangeNotifier {
         conversationId: _id,
         card: cardToSend,
         photos: _photos,
+        replacing: _editedId,
       );
-      _photos = const [];
+      _endEditing();
       if (_id == null && !_isDisposed) {
         _isNew = true;
         _follow(ids.conversationId);
@@ -434,7 +507,10 @@ class ConversationViewModel extends ChangeNotifier {
 
   @override
   void notifyListeners() {
-    if (!_isDisposed) super.notifyListeners();
+    if (_isDisposed) return;
+    // Not while photos arrive: they are for the question being written.
+    _canEdit.value = _id != null && !isAnswering && !_isSending && !_isPicking;
+    super.notifyListeners();
   }
 
   @override
@@ -446,6 +522,7 @@ class ConversationViewModel extends ChangeNotifier {
       subscription.cancel();
     }
     _entries.dispose();
+    _canEdit.dispose();
     super.dispose();
   }
 }

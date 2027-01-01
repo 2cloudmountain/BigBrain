@@ -20,6 +20,7 @@ import '../core/design/colored_header.dart';
 import '../core/design/header_note.dart';
 import '../core/design/message_top_bar.dart';
 import '../core/design/poster_message.dart';
+import '../core/design/return_to_end_button.dart';
 import '../core/design/status_line.dart';
 import '../core/design/steady_sliver.dart';
 import 'chat_entry_view.dart';
@@ -69,6 +70,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   static const _artIndex = 2;
   static const List<int> _errorFriezeIndices = [0, 1];
   static const double _collapseHysteresis = 12;
+  static const double _returnMinViewport = AppSizes.minTouchTarget * 3;
 
   /// Closer to the end than that, the list follows the text again.
   static const double _endTolerance = 8;
@@ -93,6 +95,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _isGoingToEnd = false;
   bool _isJumping = false;
   double _lastPixels = 0;
+
+  /// True when the end is far below: a button then goes back to it.
+  final _isFarFromEnd = ValueNotifier(false);
+
+  /// What was being written before a question was corrected.
+  String _draft = '';
 
   /// What was drawn for each entry. Flutter does not rebuild a widget given
   /// again: only what changed in the conversation is drawn.
@@ -123,6 +131,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _controller.dispose();
     _focusNode.dispose();
     _isCollapsed.dispose();
+    _isFarFromEnd.dispose();
     _isPlaced.dispose();
     _viewModel.dispose();
     super.dispose();
@@ -145,6 +154,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   void _updateBar() {
+    if (_scrollController.hasClients) {
+      final position = _scrollController.position;
+      _isFarFromEnd.value =
+          _isPlaced.value &&
+          // Otherwise it would hide most of what is left of the list.
+          position.viewportDimension >= _returnMinViewport &&
+          position.maxScrollExtent - position.pixels >
+              position.viewportDimension / 2;
+    }
     final header = _headerKey.currentContext?.findRenderObject() as RenderBox?;
     if (header == null || !header.hasSize || !_scrollController.hasClients) {
       return;
@@ -198,16 +216,43 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Future<void> _send() async {
     final text = _controller.text;
+    final draft = _viewModel.isEditing ? _draft : '';
     _followsEnd = true;
     final isSent = await _viewModel.ask(text);
     if (!mounted) return;
-    if (isSent && _controller.text == text) _controller.clear();
+    if (isSent && _controller.text == text) _setText(draft);
     _goToEnd();
   }
 
   /// A message about these photos is at the end of the list.
   void _onPhotosAdded() {
     if (!mounted || _viewModel.actionError == null) return;
+    _followsEnd = true;
+    _goToEnd();
+  }
+
+  void _setText(String text) => _controller.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+
+  void _edit(String questionId) {
+    final wasEditing = _viewModel.isEditing;
+    final text = _viewModel.startEditing(questionId);
+    if (text == null) return;
+    if (!wasEditing) _draft = _controller.text;
+    _setText(text);
+    _focusNode.requestFocus();
+  }
+
+  void _cancelEditing() {
+    _viewModel.cancelEditing();
+    if (_viewModel.isEditing) return;
+    _setText(_draft);
+    _focusNode.unfocus();
+  }
+
+  void _returnToEnd() {
     _followsEnd = true;
     _goToEnd();
   }
@@ -235,9 +280,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
               return _buildMessage('Impossible de lire cette conversation.');
             }
             if (_viewModel.isLoading) return _buildLoading(context);
-            return constraints.maxWidth >= AppSizes.wideBreakpoint
-                ? _buildWide(context, constraints)
-                : _buildCompact(context, constraints);
+            return PopScope(
+              // "Back" first gives up the correction.
+              canPop: !_viewModel.isEditing,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) _cancelEditing();
+              },
+              child: constraints.maxWidth >= AppSizes.wideBreakpoint
+                  ? _buildWide(context, constraints)
+                  : _buildCompact(context, constraints),
+            );
           },
         ),
       ),
@@ -346,6 +398,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           maxHeight: constraints.maxHeight * AppSizes.messageBarMaxFraction,
           onSend: _send,
           onPhotosAdded: _onPhotosAdded,
+          onCancelEditing: _cancelEditing,
         ),
       ],
     );
@@ -379,6 +432,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       constraints.maxHeight * AppSizes.messageBarMaxFraction,
                   onSend: _send,
                   onPhotosAdded: _onPhotosAdded,
+                  onCancelEditing: _cancelEditing,
                 ),
               ],
             ),
@@ -393,68 +447,96 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget _buildList({Widget? header, required bool hasNotice}) {
     if (!_isPlaced.value) _goToEnd();
     final error = _viewModel.actionError;
-    return NotificationListener<ScrollMetricsNotification>(
-      onNotification: _onMetrics,
-      child: ValueListenableBuilder(
-        valueListenable: _isPlaced,
-        // The first frame would show another part of the conversation.
-        builder: (context, isPlaced, child) =>
-            Visibility.maintain(visible: isPlaced, child: child!),
-        child: ValueListenableBuilder(
-          valueListenable: _viewModel.entries,
-          builder: (context, entries, _) => CustomScrollView(
-            controller: _scrollController,
-            scrollCacheExtent: const ScrollCacheExtent.pixels(_cacheExtent),
-            center: entries.older.isEmpty ? null : _recentKey,
-            slivers: [
-              if (header != null) SteadySliver(child: header),
-              if (entries.older.isNotEmpty)
-                _inSafeArea(
-                  // Before the center, a list grows upwards.
-                  SliverList.builder(
-                    itemCount: entries.older.length,
-                    itemBuilder: (context, index) => _viewOf(
-                      entries.older[entries.older.length - 1 - index],
-                    ),
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            child: ValueListenableBuilder(
+              valueListenable: _isPlaced,
+              // The first frame would show another part of the conversation.
+              builder: (context, isPlaced, child) =>
+                  Visibility.maintain(visible: isPlaced, child: child!),
+              child: ValueListenableBuilder(
+                valueListenable: _viewModel.entries,
+                builder: (context, entries, _) => CustomScrollView(
+                  controller: _scrollController,
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(
+                    _cacheExtent,
                   ),
-                ),
-              _inSafeArea(
-                key: _recentKey,
-                entries.older.isEmpty && entries.recent.isEmpty
-                    ? SliverToBoxAdapter(
-                        child: _viewModel.cardToSend == null
-                            ? const ChatIntro()
-                            : JoinedCard(
-                                card: _viewModel.cardToSend!,
-                                course: _viewModel.courseToSend!,
-                              ),
-                      )
-                    : SliverList.builder(
-                        itemCount: entries.recent.length,
-                        findChildIndexCallback: (key) =>
-                            entries.recentIndexes[(key as ValueKey).value],
-                        itemBuilder: (context, index) =>
-                            _viewOf(entries.recent[index]),
+                  center: entries.older.isEmpty ? null : _recentKey,
+                  slivers: [
+                    if (header != null) SteadySliver(child: header),
+                    if (entries.older.isNotEmpty)
+                      _inSafeArea(
+                        // Before the center, a list grows upwards.
+                        SliverList.builder(
+                          itemCount: entries.older.length,
+                          itemBuilder: (context, index) => _viewOf(
+                            entries.older[entries.older.length - 1 - index],
+                          ),
+                        ),
                       ),
-              ),
-              if (error != null)
-                _inSafeArea(
-                  SliverToBoxAdapter(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: StatusLine(kind: StatusKind.error, label: error),
+                    _inSafeArea(
+                      key: _recentKey,
+                      entries.older.isEmpty && entries.recent.isEmpty
+                          ? SliverToBoxAdapter(
+                              child: _viewModel.cardToSend == null
+                                  ? const ChatIntro()
+                                  : JoinedCard(
+                                      card: _viewModel.cardToSend!,
+                                      course: _viewModel.courseToSend!,
+                                    ),
+                            )
+                          : SliverList.builder(
+                              itemCount: entries.recent.length,
+                              findChildIndexCallback: (key) => entries
+                                  .recentIndexes[(key as ValueKey).value],
+                              itemBuilder: (context, index) =>
+                                  _viewOf(entries.recent[index]),
+                            ),
                     ),
-                  ),
+                    if (error != null)
+                      _inSafeArea(
+                        SliverToBoxAdapter(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: StatusLine(
+                              kind: StatusKind.error,
+                              label: error,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (hasNotice && _viewModel.areAnswersInvented)
+                      _inSafeArea(
+                        const SliverToBoxAdapter(child: TrialNotice()),
+                      ),
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: AppSizes.spaceL),
+                    ),
+                  ],
                 ),
-              if (hasNotice && _viewModel.areAnswersInvented)
-                _inSafeArea(const SliverToBoxAdapter(child: TrialNotice())),
-              const SliverToBoxAdapter(
-                child: SizedBox(height: AppSizes.spaceL),
               ),
-            ],
+            ),
           ),
         ),
-      ),
+        Positioned(
+          right: AppSizes.pageMargin,
+          bottom: AppSizes.spaceM,
+          child: SafeArea(
+            top: false,
+            left: false,
+            bottom: false,
+            child: ValueListenableBuilder(
+              valueListenable: _isFarFromEnd,
+              builder: (context, isFar, _) => isFar
+                  ? ReturnToEndButton(onPressed: _returnToEnd)
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -462,6 +544,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
     entry,
     key: ValueKey(entry.key),
     onRetry: _retry,
+    onEdit: _edit,
+    canEdit: _viewModel.canEdit,
     readPhoto: _viewModel.readPhoto,
   );
 

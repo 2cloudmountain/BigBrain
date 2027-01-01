@@ -190,6 +190,28 @@ void main() {
     }
   });
 
+  testWidgets('a button goes back to the end', (tester) async {
+    usePhone(tester);
+    final app = TestApp();
+    final id = await addConversation(app, count: 50, answer: _answer);
+    await app.open(tester, Routes.conversation(id));
+    final button = find.byTooltip('Aller à la fin');
+    expect(button, findsNothing);
+    final position = _position(tester);
+    position.jumpTo(position.pixels - 100);
+    await tester.pumpAndSettle();
+    expect(button, findsNothing, reason: 'still near');
+    position.jumpTo(position.minScrollExtent);
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(_toEnd(tester), lessThan(1));
+    expect(findMarkdown('Fin 50.').hitTestable(), findsOneWidget);
+    expect(button, findsNothing);
+    await app.close(tester);
+  });
+
   testWidgets('follows the text, but never against the user', (tester) async {
     usePhone(tester);
     final chat = ScriptedChat();

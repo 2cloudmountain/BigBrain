@@ -1,4 +1,5 @@
 import 'package:big_brain/domain/models/ai_exception.dart';
+import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/ai_usage.dart';
 import 'package:big_brain/domain/models/chat_exchange.dart';
 import 'package:big_brain/domain/models/chat_message.dart';
@@ -160,6 +161,80 @@ void main() {
       ..write('Voilà.')
       ..end();
     await settleChat(tester);
+    await app.close(tester);
+  });
+
+  testWidgets('a question is corrected, or not', (tester) async {
+    final chat = ScriptedChat();
+    final app = TestApp(chat: chat);
+    final first = await app.chats.addQuestion(
+      'Question 1',
+      photos: [AiFile(AiFileType.jpeg, await testPhoto(1).readAsBytes())],
+    );
+    final id = first.conversationId;
+    await app.chats.endAnswer(first.answerId, AnswerState.stopped);
+    final second = await app.chats.addQuestion(
+      'Question 2',
+      conversationId: id,
+    );
+    app.chats.appendText(second.answerId, 'Réponse 2');
+    await app.chats.endAnswer(second.answerId, AnswerState.complete);
+    await app.open(tester, Routes.chat);
+    router.push(Routes.conversation(id));
+    await tester.pumpAndSettle();
+    final edit = find.byTooltip('Modifier la question');
+    String field() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    // Given up with the cross, then with "back": the draft returns.
+    await tester.enterText(find.byType(TextField), 'Brouillon');
+    await tester.tap(edit.last);
+    await tester.pumpAndSettle();
+    expect(field(), 'Question 2');
+    expect(find.textContaining('la réponse sera remplacée'), findsOneWidget);
+    await tester.tap(find.byTooltip('Annuler la modification'));
+    await tester.pumpAndSettle();
+    expect(field(), 'Brouillon');
+    await tester.scrollUntilVisible(
+      edit.first,
+      -100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(edit.first);
+    await tester.pumpAndSettle();
+    expect(field(), 'Question 1');
+    expect(find.text('1 photo'), findsOneWidget);
+    expect(find.textContaining('la suite de la conversation'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationScreen), findsOneWidget);
+    expect(field(), 'Brouillon');
+    expect(find.text('1 photo'), findsNothing);
+    expect(await app.db.select(app.db.messages).get(), hasLength(4));
+
+    await tester.tap(edit.first);
+    await tester.pumpAndSettle();
+    await _ask(tester, 'Question corrigée');
+    expect(find.text('Question 1'), findsNothing);
+    expect(find.text('Question 2'), findsNothing);
+    expect(find.text('Question corrigée'), findsOneWidget);
+    expect(find.textContaining('Modification'), findsNothing);
+    expect(field(), 'Brouillon');
+    // Not during an answer.
+    final button = tester.widget<IconButton>(
+      find.ancestor(of: edit, matching: find.byType(IconButton)).first,
+    );
+    expect(button.onPressed, isNull);
+    chat
+      ..start()
+      ..write('Nouvelle réponse.')
+      ..end();
+    await settleChat(tester);
+    expect(findMarkdown('Nouvelle réponse.'), findsOneWidget);
+    final messages = await app.chats.getMessages(id);
+    expect(messages, hasLength(2));
+    expect(messages.first.photos, hasLength(1));
+    expect(app.chatFiles.saved, hasLength(1));
     await app.close(tester);
   });
 
