@@ -75,6 +75,23 @@ void main() {
     expect(find.textContaining('après', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('the text after a closing \$\$ is shown, and its formula too', (
+    WidgetTester tester,
+  ) async {
+    await showMarkdown(
+      tester,
+      '\$\$\nx^2\n\$\$.\nDonc la suite converge vers \$l\$.\n\nFin',
+    );
+
+    expect(find.byType(Math), findsNWidgets(2));
+    expect(find.byType(MathError), findsNothing);
+    expect(
+      find.textContaining('Donc la suite converge vers', findRichText: true),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an image is never loaded: only its text is shown', (
     WidgetTester tester,
   ) async {

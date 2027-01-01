@@ -65,6 +65,10 @@ const _aboveEmptyBullet = {
     'un\nmot\n- \n- deux',
     '<p>un\nmot</p><ul><li></li><li>deux</li></ul>',
   ),
+  'the text after a formula': (
+    '\$\$\nx\n\$\$ mot\n- ',
+    '<p><math display="true">x</math>mot</p><ul><li></li></ul>',
+  ),
   'a quote': (
     '> mot\n> - ',
     '<blockquote><p>mot</p><ul><li></li></ul></blockquote>',

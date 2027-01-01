@@ -345,6 +345,16 @@ void main() {
       );
     });
 
+    test('the text after a closing \$\$ goes on with the next lines', () {
+      expect(
+        body('\$\$\na==b\n\$\$ où\n    [[c]] ==d=='),
+        '\$\$\na==b\n\$\$ où\n    c **d**',
+      );
+      // Nothing after it: the next line can be a code.
+      const code = '\$\$\na\n\$\$\n    [[c]]';
+      expect(body(code), code);
+    });
+
     test('keep their | in a table', () {
       expect(
         body('| a | b |\n|---|---|\n| \$|x|\$ | \$\\|y\\|\$ |\n\n\$|z|\$'),

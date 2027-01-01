@@ -1,5 +1,7 @@
 import 'package:markdown/markdown.dart' as md;
 
+import 'math_syntax.dart';
+
 /// Reads as text the lines starting with "[" on which the Markdown package
 /// stops with an error: the course could not be opened.
 ///
@@ -108,11 +110,13 @@ class EmptyBulletSyntax extends md.BlockSyntax {
   @override
   RegExp get pattern => _never;
 
-  /// Only inside a paragraph: on its own line, the "-" is left to the lists.
+  /// Only inside a paragraph, or the text after a formula: at the start of a
+  /// block, the "-" is left to the lists.
   @override
   bool canParse(md.BlockParser parser) =>
       _bullet.hasMatch(parser.current.content) &&
-      parser.currentSyntax is md.ParagraphSyntax &&
+      (parser.currentSyntax is md.ParagraphSyntax ||
+          parser.currentSyntax is MathBlockSyntax) &&
       parser.linesToConsume.length > 1;
 
   /// Never called at the start of a block: see [canParse].

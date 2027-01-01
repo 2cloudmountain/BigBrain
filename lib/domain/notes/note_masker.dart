@@ -173,7 +173,8 @@ class NoteMasker {
             final math = text.substring(i, end);
             final before = text.substring(text.lastIndexOf('\n', i) + 1, i);
             if (math.contains('\n') && before.trim().isEmpty) {
-              canStartCode = true;
+              // The text after the formula is a paragraph.
+              canStartCode = _lineAt(text, end).trim().isEmpty;
             }
             // The reader stops a formula at the first blank line. LaTeX has
             // none in a formula, so nothing is lost.

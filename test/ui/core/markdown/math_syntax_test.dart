@@ -171,5 +171,93 @@ void main() {
         '<p><math display="true">a \\\$\$\nb</math></p>',
       );
     });
+
+    group('a closing \$\$ followed by something', () {
+      test('punctuation, then another line', () {
+        expect(
+          toHtml('\$\$\nx^2\n\$\$.\nDonc la suite converge vers \$l\$.\n\nFin'),
+          '<p><math display="true">x^2</math>.\n'
+          'Donc la suite converge vers <math>l</math>.</p>\n'
+          '<p>Fin</p>',
+        );
+        expect(
+          toHtml('\$\$\nx\n\$\$,\n\nFin'),
+          '<p><math display="true">x</math>,</p>\n<p>Fin</p>',
+        );
+      });
+
+      test('text with its own formulas and styles', () {
+        expect(
+          toHtml('\$\$\nx\n\$\$ où \$x>0\$ et **\$y\$**'),
+          '<p><math display="true">x</math>où <math>x>0</math> et '
+          '<strong><math>y</math></strong></p>',
+        );
+        expect(
+          toHtml('\$\$\nx\n\$\$ puis \$\$y\$\$ et \$\$\nz\n\$\$.'),
+          '<p><math display="true">x</math>puis '
+          '<math display="true">y</math> et '
+          '<math display="true">z</math>.</p>',
+        );
+      });
+
+      test('after the end of the formula', () {
+        expect(
+          toHtml('\$\$ f(x)\n+ g(x) \$\$ pour \$x\$'),
+          '<p><math display="true">f(x)\n+ g(x)</math>pour '
+          '<math>x</math></p>',
+        );
+      });
+
+      test('the next block is not taken', () {
+        expect(
+          toHtml('\$\$\nx\n\$\$.\n- a'),
+          '<p><math display="true">x</math>.</p>\n<ul>\n<li>a</li>\n</ul>',
+        );
+        expect(
+          toHtml('\$\$\nx\n\$\$.\n\$\$\ny\n\$\$'),
+          '<p><math display="true">x</math>.</p>\n'
+          '<p><math display="true">y</math></p>',
+        );
+      });
+
+      test('a formula that started in the middle of a line', () {
+        expect(
+          toHtml('On a \$\$\nx\n\$\$ où \$x>0\$.\nDonc \$y\$.'),
+          '<p>On a <math display="true">x</math> où <math>x>0</math>.\n'
+          'Donc <math>y</math>.</p>',
+        );
+        expect(
+          toHtml('On a \$\$\nx\n\$\$\nDonc \$y\$.'),
+          '<p>On a <math display="true">x</math>\nDonc <math>y</math>.</p>',
+        );
+      });
+
+      test(r'an escaped \$$ is still a part of the formula', () {
+        expect(
+          toHtml('\$\$\na \\\$\$ b\nc\n\$\$.'),
+          '<p><math display="true">a \\\$\$ b\nc</math>.</p>',
+        );
+        // Here, the \ is a part of the line break before it.
+        expect(
+          toHtml('\$\$\na \\\\\$\$\n\nFin'),
+          '<p><math display="true">a \\\\</math></p>\n<p>Fin</p>',
+        );
+      });
+
+      test(r'a $$ closed or hidden above does not stop a formula', () {
+        for (final above in [
+          r'On a $$a$$ :',
+          r'Le code `$$` :',
+          r'Un \$$ :',
+          r'Deux $a$$b$ :',
+        ]) {
+          expect(
+            toHtml('$above\n\$\$\nx\n- y\n\$\$'),
+            endsWith('</p>\n<p><math display="true">x\n- y</math></p>'),
+            reason: above,
+          );
+        }
+      });
+    });
   });
 }

@@ -36,6 +36,9 @@ md.Element mathElement(
 /// ```
 ///
 /// A block syntax reads whole lines, before the text of the lines is parsed.
+/// The formula ends at the first $$; the text after it, if any, stays in the
+/// same paragraph.
+///
 /// It also works inside a quote (callout): the quote gives its lines to the
 /// block syntaxes without their "> ".
 class MathBlockSyntax extends md.BlockSyntax {
@@ -47,10 +50,17 @@ class MathBlockSyntax extends md.BlockSyntax {
   /// static final: the RegExp is built once, not at each line of the text.
   static final _opening = RegExp(r'^ {0,3}\$\$(?!.*\$\$)(.*)$');
 
-  /// Closing line: ends with $$ (spaces after allowed), maybe after the end
-  /// of the formula (x^2 $$). (?<!\\) refuses an escaped \$$.
-  /// Group 1: what comes before the $$.
-  static final _closing = RegExp(r'^(.*?)(?<!\\)\$\$\s*$');
+  /// A $$, or an escaped character, which is not the start of one.
+  static final _closing = RegExp(r'\\.|\$\$');
+
+  /// What can hold a $$ in the text before an opening line: an escaped
+  /// character, a code, a $$ formula or a $ formula.
+  /// Group 1: the closing $$ of the $$ formula, absent if it is still open.
+  static final _textPart = RegExp(
+    r'\\[^]|`[^`]*`'
+    r'|\$\$(?:\\[^]|[^\\$]|\$(?!\$))*(\$\$)?'
+    r'|\$(?:\\.|[^\\$\n])+\$',
+  );
 
   static final _blank = RegExp(r'^\s*$');
 
@@ -59,13 +69,30 @@ class MathBlockSyntax extends md.BlockSyntax {
 
   /// A $$ alone followed by a blank line does not open a formula: it is most
   /// likely the end of one that started in the middle of a line.
+  ///
+  /// Same for the $$ that closes a formula started in the text just above it
+  /// ("On a : $$"): MathInlineSyntax finds this formula.
   @override
   bool canParse(md.BlockParser parser) {
     final opening = _opening.firstMatch(parser.current.content);
     if (opening == null) return false;
     final next = parser.next;
-    return opening[1]!.trim().isNotEmpty ||
-        (next != null && !_blank.hasMatch(next.content));
+    return (opening[1]!.trim().isNotEmpty ||
+            (next != null && !_blank.hasMatch(next.content))) &&
+        !_closesTextFormula(parser);
+  }
+
+  /// True if the text above the current line, in the same paragraph, has a $$
+  /// still open.
+  bool _closesTextFormula(md.BlockParser parser) {
+    final syntax = parser.currentSyntax;
+    if (syntax is! md.ParagraphSyntax && syntax is! MathBlockSyntax) {
+      return false;
+    }
+    final above = parser.linesToConsume..removeLast();
+    return _textPart
+        .allMatches(above.map((line) => line.content).join('\n'))
+        .any((part) => part[0]!.startsWith(r'$$') && part[1] == null);
   }
 
   @override
@@ -78,23 +105,44 @@ class MathBlockSyntax extends md.BlockSyntax {
     // Takes every line up to the closing $$. If it is missing, stops at the
     // first blank line (LaTeX has none inside a formula), so that the rest
     // of the course is not taken for a formula.
+    var after = '';
     while (!parser.isDone) {
       final line = parser.current.content;
       if (_blank.hasMatch(line)) break;
       parser.advance();
-      final closing = _closing.firstMatch(line);
+      final closing = _closing
+          .allMatches(line)
+          .where((match) => match[0] == r'$$')
+          .firstOrNull;
       if (closing == null) {
         lines.add(line);
         continue;
       }
       // Closing line: keeps the end of the formula written before the $$.
-      if (closing[1]!.trim().isNotEmpty) lines.add(closing[1]!);
+      final before = line.substring(0, closing.start);
+      if (before.trim().isNotEmpty) lines.add(before);
+      after = line.substring(closing.end).trim();
       break;
     }
 
     // Put in a paragraph ('p'), like any text: the builder of the paragraph
     // then shows the formula on its own line.
-    return md.Element('p', [mathElement(lines.join('\n'), display: true)]);
+    return md.Element('p', [
+      mathElement(lines.join('\n'), display: true),
+      if (after.isNotEmpty) _readText(after, parser),
+    ]);
+  }
+
+  /// The text after the closing $$, which goes on with the next lines like any
+  /// paragraph ("$$." then "Donc..."). Its formulas and styles are read later,
+  /// by the inline syntaxes.
+  md.Node _readText(String firstLine, md.BlockParser parser) {
+    final lines = [firstLine];
+    while (!parser.isDone && interruptedBy(parser) == null) {
+      lines.add(parser.current.content);
+      parser.advance();
+    }
+    return md.UnparsedContent(lines.join('\n').trimRight());
   }
 }
 

@@ -23,6 +23,8 @@ void main() {
     ),
     ('unclosed code block', '```\na\n\nb'),
     ('display formula', '\$\$\na = b\n# c\n- d\n\$\$'),
+    ('display formula with text', '\$\$\na\n- b\n\$\$.\nDonc \$c\$\nsuite'),
+    ('formula in a text', 'On a \$\$\na\n\$\$ où \$c\$\nsuite'),
     ('callout', '> [!info] Titre\n> Texte\n>\n> \$\$\n> x\n> \$\$\n>\n> - a'),
     (
       'closed callout',

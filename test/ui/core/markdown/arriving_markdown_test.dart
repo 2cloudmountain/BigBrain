@@ -31,7 +31,12 @@ x = $1
 
 On conclut : $$
 \begin{cases} a \\ b \end{cases}
+$$ où $a > 0$.
+
 $$
+\frac{x}{2}
+$$.
+Donc **la limite** est $l$.
 
 Fin.
 ''';
