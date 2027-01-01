@@ -75,7 +75,7 @@ abstract final class ShapeLetters {
     p.rect(0, 0, 41, 150, _coral);
     p.pie(41, 75, 75, -90, 180, _blue);
     p.pie(41, 75, 41, 90, 180, p.dark);
-    p.pie(41, 75, 41, -90, 180, p.light);
+    p.pie(41, 75, 41, -90, 180, _apricot);
     p.arc(41, 75, 58, -90, 180);
     p.line(41, 0, 41, 34);
     p.line(41, 116, 41, 150);
@@ -92,7 +92,7 @@ abstract final class ShapeLetters {
       p.line(x, 8, x, 28);
     }
     p.rect(41, 0, 32, 40, p.dark);
-    p.rect(73, 0, 31, 40, _coral);
+    p.rect(73, 0, 31, 40, _apricot);
     p.pie(73, 0, 31, 0, 90, _blue);
     p.polygon(const [(41, 58), (92, 79), (41, 100)], p.dark);
   }
@@ -102,7 +102,7 @@ abstract final class ShapeLetters {
     _stemWithDisc(p, 0, 150);
     p.pie(38, 47, 47, -90, 90, p.dark);
     p.pie(38, 47, 47, 0, 90, _blue);
-    p.pie(38, 47, 18, -90, 180, p.light);
+    p.pie(38, 47, 18, -90, 180, _apricot);
     p.polygon(const [
       (38, 94),
       (62, 94),
@@ -121,12 +121,12 @@ abstract final class ShapeLetters {
       p.line(x, 6, x, 31);
     }
     final squares = [
-      (_coral, p.dark),
-      (p.dark, _apricot),
-      (_blue, _coral),
-      (_coral, p.dark),
-      (p.dark, _apricot),
-      (_blue, p.dark),
+      (_apricot, p.dark),
+      (p.dark, _coral),
+      (_blue, _apricot),
+      (_apricot, p.dark),
+      (p.dark, _coral),
+      (_blue, _apricot),
     ];
     const height = (capHeight - 37) / 6;
     for (final (row, (left, right)) in squares.indexed) {
@@ -138,8 +138,8 @@ abstract final class ShapeLetters {
   // Panel 6: two shapes crossing in black.
   static void _a(_Pen p, bool _) {
     p.disc(50, 100, 50, _blue);
-    p.rect(69, 50, 37, 100, _coral);
-    _bowlDetails(p);
+    p.rect(69, 50, 37, 100, _apricot);
+    _bowlDetails(p, p.light);
     p.line(100, 100, 106, 100);
   }
 
@@ -156,7 +156,7 @@ abstract final class ShapeLetters {
   // Panel 2: quarters side by side.
   static void _e(_Pen p, bool isRepeated) {
     final first = isRepeated ? _coral : _blue;
-    final second = isRepeated ? _blue : _coral;
+    final second = isRepeated ? _blue : _apricot;
     p.pie(50, 100, 50, 180, 90, first);
     p.pie(50, 100, 50, 270, 90, p.dark);
     p.pie(50, 92, 20, 180, 180, p.light);
@@ -175,7 +175,7 @@ abstract final class ShapeLetters {
   static void _g(_Pen p, bool _) {
     p.disc(50, 100, 50, _coral);
     p.rect(69, 50, 37, 106, _blue);
-    _bowlDetails(p);
+    _bowlDetails(p, _apricot);
     p.ring(56, 156, 50, 18, 0, 90, _blue);
     p.ring(56, 156, 50, 18, 90, 52, p.dark);
     p.arc(56, 156, 34, 0, 90);
@@ -185,12 +185,11 @@ abstract final class ShapeLetters {
   static void _h(_Pen p, bool _) {
     p.rect(0, 0, 38, 150, _coral);
     p.polygon(const [(0, 150), (38, 40), (38, 150)], p.dark);
-    p.rect(0, 0, 38, 38, _blue);
+    p.rect(0, 0, 38, 38, _apricot);
     p.line(0, 0, 38, 38);
     p.ring(38, 110, 60, 22, -90, 90, _blue);
     p.arc(38, 110, 41, -90, 90);
-    p.rect(60, 110, 38, 40, _coral);
-    p.rect(60, 110, 38, 10, _apricot);
+    p.rect(60, 110, 38, 40, _apricot);
     p.line(60, 110, 98, 110);
   }
 
@@ -200,7 +199,7 @@ abstract final class ShapeLetters {
     p.pie(20, 22, 21, -90, 180, _coral);
     p.rect(1, 52, 38, 98, _blue);
     p.pie(20, 92, 19, 180, 180, _coral);
-    p.rect(1, 92, 38, 11, _apricot);
+    p.rect(1, 92, 38, 58, _apricot);
     p.line(1, 92, 39, 92);
     for (final x in const [8.0, 16.0, 24.0, 32.0]) {
       p.line(x, 118, x, 150);
@@ -210,10 +209,10 @@ abstract final class ShapeLetters {
   // Panel 7: the dots.
   static void _l(_Pen p, bool _) {
     p.rect(0, 0, 38, 150, _blue);
-    p.disc(19, 19, 13, p.light);
+    p.disc(19, 19, 13, _apricot);
     p.disc(19, 56, 13, p.dark);
     p.disc(19, 94, 13, _coral);
-    p.disc(19, 131, 13, p.light);
+    p.disc(19, 131, 13, _apricot);
   }
 
   // Panel 3: the target.
@@ -237,17 +236,18 @@ abstract final class ShapeLetters {
   // Panel 1.
   static void _s(_Pen p, bool isRepeated) {
     final top = isRepeated ? p.dark : _blue;
+    final accent = isRepeated ? _coral : _apricot;
     final bottom = isRepeated ? _blue : p.dark;
     p.ring(32, 82, 32, 6, 90, 180, top);
     p.rect(32, 50, 20, 26, top);
-    p.pie(50, 50, 27, 0, 90, _coral);
+    p.pie(50, 50, 27, 0, 90, accent);
     p.ring(48, 118, 32, 6, -90, 180, bottom);
     p.rect(28, 124, 20, 26, bottom);
-    p.rect(0, 124, 29, 26, _coral);
+    p.rect(0, 124, 29, 26, accent);
     for (final x in const [6.0, 13.0, 20.0]) {
       p.line(x, 124, x, 150);
     }
-    p.rect(31, 88, 18, 26, _coral);
+    p.rect(31, 88, 18, 26, accent);
   }
 
   // Panel 4.
@@ -255,7 +255,7 @@ abstract final class ShapeLetters {
     p.polygon(const [(26, 50), (26, 82), (0, 82)], p.dark);
     p.rect(26, 10, 38, 140, _blue);
     p.polygon(const [(26, 150), (64, 60), (64, 150)], p.dark);
-    p.rect(64, 50, 22, 32, _coral);
+    p.rect(64, 50, 22, 32, _apricot);
     p.disc(45, 31, 12, _apricot);
     p.line(64, 66, 86, 66);
     p.pie(64, 150, 22, -90, 90, _coral);
@@ -264,17 +264,17 @@ abstract final class ShapeLetters {
   static void _stemWithDisc(_Pen p, double top, double height) {
     final square = top + height - 50;
     p.rect(0, top, 38, height - 50, _blue);
-    p.rect(0, square, 38, 50, _coral);
+    p.rect(0, square, 38, 50, _apricot);
     p.line(0, square + 25, 38, square + 25);
     p.disc(19, square + 25, 14, _black);
   }
 
   /// Crossing, hole and thin lines of the "a" and the "g".
-  static void _bowlDetails(_Pen p) {
+  static void _bowlDetails(_Pen p, Color hole) {
     // The part of the disc that the stem covers.
     final angle = math.acos(19 / 50) * 180 / math.pi;
     p.segment(50, 100, 50, -angle, angle * 2, p.dark);
-    p.disc(44, 100, 18, p.light);
+    p.disc(44, 100, 18, hole);
     p.line(0, 100, 26, 100);
     p.arc(44, 100, 31, 90, 180);
   }

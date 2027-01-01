@@ -124,7 +124,8 @@ Lecture des tables :
 - Grille commune : haut des majuscules 0, haut des minuscules 50, ligne de base 150, bas du « g » 207 ; 9 entre deux lettres. Traits de 1,6 à l'écran, comme dans les tableaux.
 - D'où vient chaque lettre : D, tableau 0 ; F, i, s, 1 ; R, e, é, r, 2 ; c, o, 3 ; h, t, 4 ; T, 5 ; a, g, 6 ; l, 7.
 - En mode sombre, le noir et le crème s'échangent, sauf les traits et les petits ronds noirs posés sur une couleur : le bord d'une lettre doit ressortir du fond. Les autres couleurs ne changent pas.
-- Le crème et l'abricot restent à l'intérieur d'une lettre ou entre deux couleurs plus fortes : au bord, ils se perdraient dans le fond clair.
+- **Équilibre des couleurs** : l'abricot couvre environ un cinquième d'un mot (au moins 15 %), sinon le mot paraît seulement bleu et rose.
+- Le crème reste à l'intérieur d'une lettre ou entre deux couleurs plus fortes : au bord, il se perdrait dans le fond clair. L'abricot peut toucher le bord, si une forme noire ou bleue de la même lettre garde sa silhouette.
 - Une lettre répétée dans un mot (les « s » de Dossiers) peut échanger ses couleurs une fois sur deux.
 - Nouvel onglet avec une lettre absente : la dessiner dans `ShapeLetters`, d'après un tableau. Ces lettres ne servent qu'au mot géant.
 
