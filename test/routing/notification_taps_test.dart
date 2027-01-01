@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/services/background/generation_background.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/routing/notification_taps.dart';
 import 'package:big_brain/routing/router.dart';
+import 'package:big_brain/ui/chat/conversation_screen.dart';
+import 'package:big_brain/ui/chat/conversations_screen.dart';
+import 'package:big_brain/ui/core/design/pending_photos.dart';
 import 'package:big_brain/ui/core/design/pick_field.dart';
 import 'package:big_brain/ui/course_reader/course_reader_screen.dart';
 import 'package:big_brain/ui/generation/generation_screen.dart';
@@ -14,6 +18,7 @@ import 'package:big_brain/ui/subjects/subject_picker_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../helpers/scripted_chat.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_files.dart';
 
@@ -47,7 +52,8 @@ void main() {
       generations: app.generations,
       courses: app.courses,
     );
-    await taps.open((target: target, generationId: id));
+    // Not awaited: it may be waiting for the answer to a question.
+    unawaited(taps.open((target: target, generationId: id)));
     await tester.pumpAndSettle();
   }
 
@@ -202,6 +208,255 @@ void main() {
       await app.close(tester);
     });
   }
+
+  group('a question not sent in a conversation:', () {
+    const question = 'Quitter sans envoyer\u00A0?';
+    const draft = 'Pourquoi cette suite converge ?';
+
+    Future<void> openConversation(WidgetTester tester, TestApp app) async {
+      await app.open(tester, Routes.chat);
+      unawaited(router.push(Routes.newConversation));
+      await tester.pumpAndSettle();
+    }
+
+    Finder inConversation(Finder finder) =>
+        find.descendant(of: find.byType(ConversationScreen), matching: finder);
+
+    Future<void> write(WidgetTester tester, TestApp app, String text) async {
+      await openConversation(tester, app);
+      await tester.enterText(inConversation(find.byType(TextField)), text);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> choosePhoto(WidgetTester tester) async {
+      await tester.tap(inConversation(find.byTooltip('Ajouter une photo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Galerie'));
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the text stays under the progress screen', (tester) async {
+      final app = TestApp();
+      final id = await addFinished(tester, app);
+      await write(tester, app, draft);
+
+      await tap(tester, app, GenerationTapTarget.course, id);
+      expect(find.byType(GenerationScreen), findsOneWidget);
+      // Again, now that the conversation is hidden.
+      await tap(tester, app, GenerationTapTarget.course, id);
+      expect(find.byType(GenerationScreen), findsOneWidget);
+      await back(tester);
+      expect(find.byType(GenerationScreen), findsNothing);
+      expect(find.text(draft), findsOneWidget);
+
+      // An ordinary "back" asks nothing.
+      await back(tester);
+      expect(find.byType(ConversationScreen), findsNothing);
+      expect(find.text(question), findsNothing);
+      // And nothing is left to protect.
+      await tap(tester, app, GenerationTapTarget.course, id);
+      expect(find.byType(CourseReaderScreen), findsOneWidget);
+      await app.close(tester);
+    });
+
+    testWidgets('a photo without text stays too', (tester) async {
+      final app = TestApp();
+      final id = await addFinished(tester, app);
+      app.picker.photos = [testPhoto(1)];
+      await openConversation(tester, app);
+      await choosePhoto(tester);
+      await tester.pumpAndSettle();
+
+      await tap(tester, app, GenerationTapTarget.course, id);
+      expect(find.byType(GenerationScreen), findsOneWidget);
+      await back(tester);
+      expect(find.text('1 photo'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Supprimer la photo'));
+      await tester.pumpAndSettle();
+      await tap(tester, app, GenerationTapTarget.course, id);
+      expect(find.byType(CourseReaderScreen), findsOneWidget);
+      await app.close(tester);
+    });
+
+    testWidgets('a photo still being prepared is not lost', (tester) async {
+      final app = TestApp();
+      final id = await addFinished(tester, app);
+      app.picker.photos = [testPhoto(1)];
+      final gate = Completer<void>();
+      await app.open(
+        tester,
+        Routes.chat,
+        pages: PageRepository(
+          app.picker,
+          shrink: (bytes) async {
+            await gate.future;
+            return bytes;
+          },
+        ),
+      );
+      unawaited(router.push(Routes.newConversation));
+      await tester.pumpAndSettle();
+      await choosePhoto(tester);
+      // No pumpAndSettle: the ring turns until the photo is ready.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PendingPhotos), findsOneWidget);
+
+      await NotificationTaps(
+        router: router,
+        generations: app.generations,
+        courses: app.courses,
+      ).open((target: GenerationTapTarget.course, generationId: id));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(GenerationScreen), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+      await back(tester);
+      expect(find.text('1 photo'), findsOneWidget);
+      await app.close(tester);
+    });
+
+    for (final text in ['', ' \n ']) {
+      testWidgets('a blank draft ("${text.trim()}", ${text.length}) blocks '
+          'nothing', (tester) async {
+        final app = TestApp();
+        final id = await addFinished(tester, app);
+        await write(tester, app, text);
+        await tap(tester, app, GenerationTapTarget.course, id);
+        expect(find.byType(CourseReaderScreen), findsOneWidget);
+        expect(find.byType(GenerationScreen), findsNothing);
+        await app.close(tester);
+      });
+    }
+
+    testWidgets('the draft of the Tchat tab blocks nothing, and stays', (
+      tester,
+    ) async {
+      final app = TestApp();
+      final id = await addFinished(tester, app);
+      await app.open(tester, Routes.chat);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ConversationsScreen),
+          matching: find.byType(TextField),
+        ),
+        draft,
+      );
+      await tap(tester, app, GenerationTapTarget.course, id);
+      expect(find.byType(CourseReaderScreen), findsOneWidget);
+      router.go(Routes.chat);
+      await tester.pumpAndSettle();
+      expect(find.text(draft), findsOneWidget);
+      await app.close(tester);
+    });
+
+    testWidgets('"courses in progress" asks', (tester) async {
+      final app = TestApp();
+      final id = await addFinished(tester, app);
+      await write(tester, app, draft);
+
+      // From the progress screen: back to the draft, like "back".
+      await tap(tester, app, GenerationTapTarget.progress, id);
+      await tap(tester, app, GenerationTapTarget.courses, 0);
+      expect(find.byType(GenerationScreen), findsNothing);
+      expect(find.text(question), findsNothing);
+      expect(find.text(draft), findsOneWidget);
+
+      await tap(tester, app, GenerationTapTarget.courses, 0);
+      expect(find.text(question), findsOneWidget);
+      await tester.tap(find.text('Rester'));
+      await tester.pumpAndSettle();
+      expect(find.text(draft), findsOneWidget);
+
+      await tap(tester, app, GenerationTapTarget.courses, 0);
+      await tester.tap(find.text('Quitter'));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, Routes.courses);
+      expect(
+        find.byType(ConversationScreen, skipOffstage: false),
+        findsNothing,
+      );
+      await app.close(tester);
+    });
+
+    testWidgets('a correction is not given up by "courses in progress"', (
+      tester,
+    ) async {
+      final app = TestApp();
+      final conversation = await addConversation(app);
+      await app.open(tester, Routes.chat);
+      unawaited(router.push(Routes.conversation(conversation)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Modifier la question'));
+      await tester.pumpAndSettle();
+      await tester.enterText(inConversation(find.byType(TextField)), draft);
+      await tester.pumpAndSettle();
+
+      await tap(tester, app, GenerationTapTarget.courses, 0);
+      expect(find.text(question), findsOneWidget);
+      await tester.tap(find.text('Rester'));
+      await tester.pumpAndSettle();
+      expect(find.text(draft), findsOneWidget);
+
+      // "Back" still only gives up the correction, without a question.
+      await back(tester);
+      expect(find.text(question), findsNothing);
+      expect(find.byType(ConversationScreen), findsOneWidget);
+      expect(find.text(draft), findsNothing);
+      await app.close(tester);
+    });
+
+    for (final button in ['Ouvrir le cours', 'Voir les fiches']) {
+      testWidgets('"$button" asks', (tester) async {
+        final app = TestApp();
+        var id = await addFinished(tester, app);
+        if (button == 'Voir les fiches') {
+          final courseId = await app.addCourse(
+            await app.subjects.addSubject('Analyse'),
+            'Suites',
+          );
+          id = (await app.generations.addCardsGeneration(courseId))!.id;
+          unawaited(app.generator.run(id));
+          for (var i = 0; i < 5; i++) {
+            await tester.pump(const Duration(milliseconds: 1));
+          }
+        }
+        await write(tester, app, draft);
+        await tap(tester, app, GenerationTapTarget.course, id);
+
+        Future<void> press() async {
+          await tester.ensureVisible(find.text(button));
+          await tester.tap(find.text(button));
+          await tester.pumpAndSettle();
+          expect(find.text(question), findsOneWidget);
+        }
+
+        await press();
+        await tester.tap(find.text('Rester'));
+        await tester.pumpAndSettle();
+        expect(find.byType(GenerationScreen), findsOneWidget);
+        await back(tester);
+        expect(find.text(draft), findsOneWidget);
+
+        await tap(tester, app, GenerationTapTarget.course, id);
+        await press();
+        await tester.tap(find.text('Quitter'));
+        await tester.pumpAndSettle();
+        expect(find.byType(GenerationScreen), findsNothing);
+        expect(
+          find.byType(ConversationScreen, skipOffstage: false),
+          findsNothing,
+        );
+        await app.close(tester);
+      });
+    }
+  });
 
   group('folders:', () {
     late TestApp app;

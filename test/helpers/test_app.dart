@@ -120,11 +120,12 @@ class TestApp {
   }
 
   /// Shows the app at the address [location], or a part of it with
-  /// [routerConfig].
+  /// [routerConfig]. [pages] replaces the preparation of the photos.
   Future<void> open(
     WidgetTester tester,
     String location, {
     GoRouter? routerConfig,
+    PageRepository? pages,
   }) async {
     // The router is shared by all the tests: go there before drawing, so that
     // the screen left by the previous test is not built.
@@ -144,7 +145,8 @@ class TestApp {
           Provider<GenerationBackground>.value(value: background),
           Provider<PageRepository>.value(
             // Shrinking needs a real thread: tested apart.
-            value: PageRepository(picker, shrink: (bytes) async => bytes),
+            value:
+                pages ?? PageRepository(picker, shrink: (bytes) async => bytes),
           ),
           Provider<BackupRepository>.value(
             value: BackupRepository(db, backupFiles, lock: importLock),

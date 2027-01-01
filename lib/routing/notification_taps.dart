@@ -34,7 +34,11 @@ class NotificationTaps {
           _router.closeAllAndGo(location);
         }
       case GenerationTapTarget.courses:
-        if (_hasWorkToLose) {
+        if (LeaveGuard.losesWorkOnBack) {
+          if (await LeaveGuard.confirmLeavingAll()) {
+            _router.closeAllAndGo(Routes.courses);
+          }
+        } else if (_hasWorkToLose) {
           // Like "back": the screen asks before losing anything.
           await _navigator?.maybePop();
         } else {
@@ -72,7 +76,8 @@ class NotificationTaps {
   }
 
   /// True if a screen, even hidden under another one, refuses to close without
-  /// a question (pages not sent, card being edited), or if a dialog is open.
+  /// a question (pages not sent, card being edited), if a question not sent
+  /// would be lost, or if a dialog is open.
   bool get _hasWorkToLose {
     // Hidden: for example the pages of a new course, under the folder picker.
     if (LeaveGuard.isWorkOpen) return true;

@@ -23,6 +23,7 @@ import '../core/design/poster_message.dart';
 import '../core/design/return_to_end_button.dart';
 import '../core/design/status_line.dart';
 import '../core/design/steady_sliver.dart';
+import '../core/leave_guard.dart';
 import 'chat_entry_view.dart';
 import 'chat_intro.dart';
 import 'chat_texts.dart';
@@ -258,6 +259,37 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _focusNode.unfocus();
   }
 
+  /// True if closing this screen loses a question not sent.
+  bool get _hasDraft =>
+      _viewModel.isEditing ||
+      _viewModel.photos.isNotEmpty ||
+      _viewModel.toPrepare > 0 ||
+      _controller.text.trim().isNotEmpty;
+
+  /// Not for "back", which closes the conversation at once: only for what
+  /// closes all the screens.
+  Future<bool> _confirmLeaving() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Quitter sans envoyer\u00A0?'),
+        content: const Text('La question en cours d’écriture sera oubliée.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Rester'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Quitter'),
+          ),
+        ],
+      ),
+    );
+    return leave == true;
+  }
+
   void _returnToEnd() {
     _followsEnd = true;
     _goToEnd();
@@ -294,9 +326,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
               onPopInvokedWithResult: (didPop, _) {
                 if (!didPop) _cancelEditing();
               },
-              child: constraints.maxWidth >= AppSizes.wideBreakpoint
-                  ? _buildWide(context, constraints)
-                  : _buildCompact(context, constraints),
+              child: ListenableBuilder(
+                listenable: _controller,
+                builder: (context, child) => LeaveGuard(
+                  hasWorkToLose: _hasDraft,
+                  confirmLeaving: _confirmLeaving,
+                  child: child!,
+                ),
+                child: constraints.maxWidth >= AppSizes.wideBreakpoint
+                    ? _buildWide(context, constraints)
+                    : _buildCompact(context, constraints),
+              ),
             );
           },
         ),
