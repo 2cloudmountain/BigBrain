@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -40,7 +42,8 @@ class ClaudeClient {
   /// If the API asks to wait longer than this, give up and tell the user.
   static const _longestWait = Duration(minutes: 2);
 
-  /// Time to send the photos and get the first reply.
+  /// Longest wait for the first reply. It starts again each time a piece of the
+  /// photos or of the PDF leaves: on a slow connection, they need much longer.
   static const _startTimeout = Duration(minutes: 5);
 
   /// Longest silence once the answer has started. The API regularly sends
@@ -92,23 +95,12 @@ class ClaudeClient {
     final encoded = JsonUtf8Encoder().convert(body);
 
     for (var attempt = 0; ; attempt++) {
-      // A request can only be sent once: a new one for each attempt.
-      final request =
-          (whenStopped == null
-                ? http.Request('POST', _url)
-                : http.AbortableRequest(
-                    'POST',
-                    _url,
-                    abortTrigger: whenStopped,
-                  ))
-            ..headers.addAll({
-              'content-type': 'application/json; charset=utf-8',
-              'x-api-key': key,
-              'anthropic-version': '2026-10-21',
-              'anthropic-beta': ?beta,
-            })
-            ..bodyBytes = encoded;
-      final response = await _client.send(request).timeout(_startTimeout);
+      final response = await _sendOnce(encoded, {
+        'content-type': 'application/json; charset=utf-8',
+        'x-api-key': key,
+        'anthropic-version': '2026-10-21',
+        'anthropic-beta': ?beta,
+      }, whenStopped);
       if (response.statusCode == 200) return response;
 
       final error = _readError(
@@ -133,6 +125,55 @@ class ClaudeClient {
       if (isAbandoned != null && await isAbandoned()) throw error;
     }
   }
+
+  /// One attempt. After [_startTimeout] it throws a TimeoutException, and closes
+  /// the connection: a request left alone would go on, slow down the next one,
+  /// and be billed if it arrives whole.
+  Future<http.StreamedResponse> _sendOnce(
+    List<int> body,
+    Map<String, String> headers,
+    Future<void>? whenStopped,
+  ) async {
+    final abort = Completer<void>();
+    if (whenStopped != null) _abortWhen(whenStopped, abort);
+
+    final tooLate = Completer<http.StreamedResponse>();
+    void giveUp() {
+      // First, so that the error of the closed connection is ignored.
+      tooLate.completeError(TimeoutException('no reply', _startTimeout));
+      if (!abort.isCompleted) abort.complete();
+    }
+
+    var timer = Timer(_startTimeout, giveUp);
+    final request =
+        _ClaudeRequest(
+            _url,
+            abortTrigger: abort.future,
+            onProgress: () {
+              // Not active: it is over.
+              if (!timer.isActive) return;
+              timer.cancel();
+              timer = Timer(_startTimeout, giveUp);
+            },
+          )
+          ..headers.addAll(headers)
+          ..bodyBytes = body;
+    try {
+      // Not only the abort: it has no effect while the connection opens.
+      return await Future.any([_client.send(request), tooLate.future]);
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  /// Apart, to keep only [abort] in memory: [whenStopped] can last much longer
+  /// than the request and its photos.
+  static void _abortWhen(Future<void> whenStopped, Completer<void> abort) =>
+      unawaited(
+        whenStopped.whenComplete(() {
+          if (!abort.isCompleted) abort.complete();
+        }),
+      );
 
   /// Error returned instead of an answer: {"error": {"type": "...", ...}}.
   AiException _readError(int status, String body, String key) {
@@ -212,4 +253,42 @@ class ClaudeClient {
   /// Reads an answer to its end, and ignores it.
   Future<void> drain(http.StreamedResponse response) =>
       response.stream.timeout(_silenceTimeout).drain<void>();
+}
+
+/// A request that can be aborted, like http.AbortableRequest (which cannot be
+/// extended), and that tells when its body moves forward.
+class _ClaudeRequest extends http.Request with http.Abortable {
+  _ClaudeRequest(
+    Uri url, {
+    required this.abortTrigger,
+    required this.onProgress,
+  }) : super('POST', url);
+
+  @override
+  final Future<void> abortTrigger;
+
+  /// Called each time a piece has left and the next one is asked for. So never
+  /// for a request of one piece.
+  final void Function() onProgress;
+
+  static const _pieceSize = 64 * 1024;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(_pieces());
+  }
+
+  /// The connection only asks for the next piece once it has room for it.
+  Stream<List<int>> _pieces() async* {
+    final bytes = bodyBytes;
+    for (var start = 0; start < bytes.length; start += _pieceSize) {
+      if (start > 0) onProgress();
+      yield Uint8List.sublistView(
+        bytes,
+        start,
+        min(start + _pieceSize, bytes.length),
+      );
+    }
+  }
 }
