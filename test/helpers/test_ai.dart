@@ -55,13 +55,14 @@ http.Response claudeError(
   int status,
   String type, {
   String? code,
+  String message = 'Some message',
   Map<String, String> headers = const {},
 }) => http.Response(
   jsonEncode({
     'type': 'error',
     'error': {
       'type': type,
-      'message': 'Some message',
+      'message': message,
       if (code != null) 'details': {'error_code': code},
     },
   }),

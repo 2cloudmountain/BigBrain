@@ -156,6 +156,7 @@ class ClaudeClient {
       _ => false,
     };
     return AiException(switch (status) {
+      400 => _kindOfInvalidRequest(error['message']),
       401 => AiErrorKind.invalidKey,
       402 => AiErrorKind.noCredit,
       403 || 404 => AiErrorKind.forbidden,
@@ -166,6 +167,25 @@ class ClaudeClient {
       _ => AiErrorKind.unexpected,
     }, detail);
   }
+
+  /// A 400 is a mistake of the app, except in two cases. The API has no code for
+  /// them: only the message tells. If its text changes, the user only gets a
+  /// less precise error.
+  static AiErrorKind _kindOfInvalidRequest(Object? message) =>
+      switch (message) {
+        final String text when _ownSpendLimit.hasMatch(text) =>
+          AiErrorKind.noCredit,
+        final String text when text.contains('prompt is too long') =>
+          AiErrorKind.tooLarge,
+        _ => AiErrorKind.unexpected,
+      };
+
+  /// The limit that the user set in the Claude Console. From
+  /// platform.claude.com, "Rate limits", "Setting your own spend limit", read
+  /// on 2027-01-01.
+  static final _ownSpendLimit = RegExp(
+    '^You have reached your specified (workspace )?API usage limits',
+  );
 
   /// The events of a streamed answer, one JSON object per "data: {...}" line.
   /// Throws an AiException if the API gives up during the answer.

@@ -197,21 +197,15 @@ class ClaudeChatService implements ChatService {
   /// Not null if [error] is the refusal of the history itself. Nothing was
   /// answered, so nothing is billed.
   ///
-  /// The API has no code for these two cases: its documentation says to look
-  /// at the message for the first one. If the text of the second one changes,
-  /// the user only gets a less precise error.
+  /// The API has no code for the first case: its documentation says to look at
+  /// the message. ClaudeClient recognizes the second one, a history too long.
   static UnusableHistoryException? _unusableHistory(AiException error) {
     final detail = error.detail ?? '';
     if (!detail.startsWith('400 ')) return null;
-    if (_invalidThinking.hasMatch(detail)) {
-      return UnusableHistoryException(error);
-    }
-    if (detail.contains('prompt is too long')) {
-      return UnusableHistoryException(
-        AiException(AiErrorKind.tooLarge, detail),
-      );
-    }
-    return null;
+    return _invalidThinking.hasMatch(detail) ||
+            error.kind == AiErrorKind.tooLarge
+        ? UnusableHistoryException(error)
+        : null;
   }
 
   static final _invalidThinking = RegExp(

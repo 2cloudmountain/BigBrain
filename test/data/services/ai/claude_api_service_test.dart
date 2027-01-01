@@ -272,6 +272,40 @@ void main() {
       expect(sent, hasLength(1));
     });
 
+    // The API gives the same status and type to all of these.
+    for (final (message, kind) in [
+      (
+        'You have reached your specified API usage limits. You will regain '
+            'access on 2027-02-01 at 00:00 UTC.',
+        AiErrorKind.noCredit,
+      ),
+      (
+        'You have reached your specified workspace API usage limits. You will '
+            'regain access on 2027-02-01 at 00:00 UTC.',
+        AiErrorKind.noCredit,
+      ),
+      (
+        'prompt is too long: 1000001 tokens > 1000000 maximum',
+        AiErrorKind.tooLarge,
+      ),
+      ('max_tokens: must be positive', AiErrorKind.unexpected),
+      (
+        'messages.0: "You have reached your specified API usage limits"',
+        AiErrorKind.unexpected,
+      ),
+    ]) {
+      test('400, $message', () async {
+        await expectLater(
+          service(
+            (_) => claudeError(400, 'invalid_request_error', message: message),
+          ).ask(request),
+          throwsAi(kind),
+        );
+        expect(sent, hasLength(1));
+        expect(waits, isEmpty);
+      });
+    }
+
     test('an error page that is not JSON', () {
       expect(
         service((_) => http.Response('<html>', 502)).ask(request),

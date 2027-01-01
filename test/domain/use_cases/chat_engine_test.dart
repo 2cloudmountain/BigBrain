@@ -644,6 +644,34 @@ void main() {
     expect(lastText(1), endsWith('Q3'));
   });
 
+  test('spending limit chosen by the user: the history and the photos stay, '
+      'and the same question can be sent again', () async {
+    final photo = AiFile(AiFileType.jpeg, Uint8List.fromList([1, 2, 3]));
+    server
+      ..answer([thinking('s'), textBlock('Un.')])
+      ..error(
+        400,
+        'You have reached your specified API usage limits. You will regain '
+        'access on 2027-02-01 at 00:00 UTC.',
+      )
+      ..answer([textBlock('Deux.')])
+      ..answer([textBlock('Trois.')]);
+    final ids = await ask('Q1', photos: [photo]);
+    final second = await ask('Q2', to: ids.conversationId, photos: [photo]);
+    final answer = await answerOf(second);
+    expect(answer.state, AnswerState.failed);
+    expect(answer.error!.kind, AiErrorKind.noCredit);
+    expect(answer.usage, isEmpty);
+    expect(server.bodies, hasLength(2));
+    expect(await historyOf(second), hasLength(3));
+
+    expect(await engine.retry(ids.conversationId, second.answerId), isTrue);
+    await engine.whenIdle(ids.conversationId);
+    expect(server.bodies[2], server.bodies[1]);
+    await ask('Q3', to: ids.conversationId);
+    expectAppendOnly();
+  });
+
   group('new history from the messages', () {
     const refused =
         'messages.1.content.0: Invalid `signature` in `thinking` block. The '
