@@ -93,6 +93,33 @@ class DefinitionLineSyntax extends md.LinkReferenceDefinitionSyntax {
   }
 }
 
+/// Ends a paragraph at an empty bullet ("-" alone), which then starts a list.
+///
+/// The Markdown package takes this "-" for the underline of a heading, so it
+/// does not make a paragraph of the lines above. But the rule of the lists comes
+/// before the one of these headings and takes the "-": the lines were lost.
+class EmptyBulletSyntax extends md.BlockSyntax {
+  const EmptyBulletSyntax();
+
+  static final _bullet = RegExp(r'^ {0,3}-\s*$');
+  static final _never = RegExp(r'(?!)');
+
+  /// Only [canParse] decides, as in [BracketTextSyntax].
+  @override
+  RegExp get pattern => _never;
+
+  /// Only inside a paragraph: on its own line, the "-" is left to the lists.
+  @override
+  bool canParse(md.BlockParser parser) =>
+      _bullet.hasMatch(parser.current.content) &&
+      parser.currentSyntax is md.ParagraphSyntax &&
+      parser.linesToConsume.length > 1;
+
+  /// Never called at the start of a block: see [canParse].
+  @override
+  md.Node? parse(md.BlockParser parser) => null;
+}
+
 /// Reads a footnote that ends with a list or a table.
 ///
 /// The Markdown package adds a link at its end, but a list or a table only

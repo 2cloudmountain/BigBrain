@@ -7,8 +7,8 @@ final _fence = RegExp(r'^ {0,3}(`{3,}|~{3,})(.*)$');
 final _blank = RegExp(r'^\s*$');
 
 /// The start of a line whose meaning is not known yet: a title sign, a list
-/// marker, a line of a table, a rule... "-" alone under a text would even turn
-/// this text into a title.
+/// marker, a line of a table, a rule... "--" under a text would even turn this
+/// text into a title.
 final _loneMarker = RegExp(r'^\s*([-*+_=]+|#{1,6}|\d+[.)]?|`{1,2}|~{1,2})\s*$');
 
 /// The first line of a callout before its end: its type, then its title, are

@@ -41,6 +41,52 @@ const _texts = {
   'a link definition never closed': ('[mot]: <a\\', 'mot'),
 };
 
+/// Texts above an empty bullet, which the Markdown package dropped, and the
+/// HTML they must give.
+const _aboveEmptyBullet = {
+  'an element of a list': (
+    '- mot\n  - \n- deux\n',
+    '<ul><li>mot<ul><li></li></ul></li><li>deux</li></ul>',
+  ),
+  'an element, with a tab': (
+    '- mot\n\t- \n- deux',
+    '<ul><li>mot<ul><li></li></ul></li><li>deux</li></ul>',
+  ),
+  'a bullet without a space': (
+    '- mot\n  -',
+    '<ul><li>mot<ul><li></li></ul></li></ul>',
+  ),
+  'a numbered element': (
+    '1. mot\n   - \n2. deux',
+    '<ol><li>mot<ul><li></li></ul></li><li>deux</li></ol>',
+  ),
+  'a paragraph': ('mot\n- ', '<p>mot</p><ul><li></li></ul>'),
+  'a paragraph of two lines': (
+    'un\nmot\n- \n- deux',
+    '<p>un\nmot</p><ul><li></li><li>deux</li></ul>',
+  ),
+  'a quote': (
+    '> mot\n> - ',
+    '<blockquote><p>mot</p><ul><li></li></ul></blockquote>',
+  ),
+  'a line with a tag': ('<b> mot\n- ', '<p><b> mot</p><ul><li></li></ul>'),
+  'an empty bullet and a table': (
+    'mot\n-\n|---|',
+    '<p>mot</p><table><thead><tr><th>-</th></tr></thead></table>',
+  ),
+};
+
+String _toHtml(String text) => md
+    .renderToHtml(
+      md.Document(
+        blockSyntaxes: appBlockSyntaxes,
+        extensionSet: md.ExtensionSet.gitHubFlavored,
+        encodeHtml: false,
+      ).parseLines(const LineSplitter().convert(text)),
+    )
+    // The line breaks between two tags are only there for the eye.
+    .replaceAll(RegExp(r'(?<=>)\n|\n(?=<)'), '');
+
 void main() {
   for (final MapEntry(key: name, value: (text, word)) in _texts.entries) {
     testWidgets('$name is shown', (tester) async {
@@ -64,6 +110,45 @@ void main() {
       );
     });
   }
+
+  for (final MapEntry(key: name, value: (text, html))
+      in _aboveEmptyBullet.entries) {
+    test('the text above an empty bullet is kept: $name', () {
+      expect(_toHtml(text), html);
+      expect(splitMarkdownBlocks(text).map(_toHtml).join(), html);
+    });
+  }
+
+  test('the text of a task above an empty bullet is kept', () {
+    expect(
+      _toHtml('- [ ] mot\n  - \n- [x] deux'),
+      allOf(contains('mot<ul><li></li></ul>'), contains('deux')),
+    );
+  });
+
+  testWidgets('the text above an empty bullet is on the screen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTheme,
+        home: const Scaffold(body: MathMarkdown('- Important\n  - \n- deux\n')),
+      ),
+    );
+    expect(
+      find.textContaining('Important', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('•'), findsNWidgets(3));
+  });
+
+  test('a line of - or = under a text still makes a heading', () {
+    expect(_toHtml('Titre\n---'), '<h2>Titre</h2>');
+    expect(_toHtml('Titre\n--'), '<h2>Titre</h2>');
+    expect(_toHtml('Titre\n==='), '<h1>Titre</h1>');
+    expect(_toHtml('Titre\n='), '<h1>Titre</h1>');
+    expect(_toHtml('- Titre\n  ---'), '<ul><li><h2>Titre</h2></li></ul>');
+  });
 
   test('a real table, a heading and a list keep their meaning', () {
     // Below a rule with another number of cells, only "[" was a problem.

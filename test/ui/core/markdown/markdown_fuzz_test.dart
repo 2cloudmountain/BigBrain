@@ -311,6 +311,7 @@ const _trickyFragments = <String>[
   '> [!abstract] Imbriqué\n> > [!tip] Sous-encadré\n> > Texte accentué : été, cœur, naïve',
   '| Col A | Col B |\n|---|---|\n| \$x\$ | \$\\lvert y \\rvert\$ |\n| éàç | 🔥 |',
   '- élément 1 avec \$a\$\n  - sous-élément\n1. point un\n2. point deux',
+  '- élément\n  - \n- suite',
   '- liste avec encadré\n\n  > [!note] Dans liste\n  > Contenu',
   '```dart\n> [!info] Pas un encadré\n\$x + y\$\n```',
   '~~~\n\$\$\npas une formule\n\$\$\n~~~',
