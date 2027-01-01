@@ -84,7 +84,10 @@ void main() {
     await tap('Afficher la réponse');
     now = DateTime(2026, 12, 21, 4, 10);
     await tap('Facile');
-    await tap('Terminer');
+    // The session goes on with the card of the new day: leave it for later.
+    expect(find.text('Session terminée'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     expect(find.text('1 à revoir'), findsOneWidget);
     expect(find.text('Réviser 1 fiche'), findsOneWidget);

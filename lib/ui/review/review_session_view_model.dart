@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../domain/models/card.dart' as model;
+import '../../domain/models/card_phase.dart';
 import '../../domain/models/review_grade.dart';
 import '../../domain/scheduling/leech.dart';
 import '../../domain/scheduling/review_day.dart';
@@ -45,7 +46,8 @@ typedef _LastAnswer = ({
 ///
 /// Loads the due cards (due before the end of the review day) and the new ones
 /// up to the daily limit of the settings, keeps them in a [ReviewQueue], and
-/// saves each answer through [CardRepository.saveReview].
+/// saves each answer through [CardRepository.saveReview]. If the session stays
+/// open until another review day, the queue is filled again for that day.
 class ReviewSessionViewModel extends ChangeNotifier {
   /// Starts loading the session queue right away.
   ///
@@ -61,7 +63,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
     this.subjectId,
     this.courseIds,
     this.clock = DateTime.now,
-  }) {
+  }) : _queueDay = ReviewDay.of(clock()) {
     _load();
   }
 
@@ -79,6 +81,12 @@ class ReviewSessionViewModel extends ChangeNotifier {
   final DateTime Function() clock;
 
   final ReviewQueue _queue = ReviewQueue();
+
+  /// Review day whose cards are in the queue.
+  ReviewDay _queueDay;
+
+  /// True if the queue was changed by "Annuler" or an edit. See [_fillQueue].
+  bool _isQueueChanged = false;
   final Set<int> _reviewedCardIds = <int>{};
   final Map<ReviewGrade, int> _gradeCounts = {
     for (final grade in ReviewGrade.values) grade: 0,
@@ -103,7 +111,8 @@ class ReviewSessionViewModel extends ChangeNotifier {
   /// Current lifecycle state of the session.
   ReviewSessionState get state => _state;
 
-  /// True while an answer is being written to the database.
+  /// True while an answer is being written to the database, or while the cards
+  /// of a new day are being read.
   bool get isSaving => _isSaving;
 
   /// Error message from the last failed save (for a SnackBar), or null.
@@ -246,10 +255,13 @@ class ReviewSessionViewModel extends ChangeNotifier {
       lapses: hasLapsed ? card.lapses + 1 : card.lapses,
     );
 
+    await _fillQueueIfDayChanged();
+    if (_isDisposed) return null;
+
     _queue.remove(card.id);
-    // A step that ends after the review day is for tomorrow's session.
+    // A step that ends after the review day is for the next one.
     if (newState.phase.hasSteps &&
-        newState.dueAt.isBefore(ReviewDay.of(now).end)) {
+        newState.dueAt.isBefore(ReviewDay.of(clock()).end)) {
       _queue.addAnswered(answered, now);
     }
     _queue.showNext(clock());
@@ -293,6 +305,9 @@ class ReviewSessionViewModel extends ChangeNotifier {
     _totalAnswers--;
     _lastAnswer = null;
 
+    await _fillQueueIfDayChanged();
+    if (_isDisposed) return null;
+
     // Also removes the card from its new place in the queue, if it has one.
     _queue.showAgain(last.card);
     _isSaving = false;
@@ -317,6 +332,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
             flag: edited.flag,
           );
 
+    _isQueueChanged = true;
     _queue.updateCards(update);
     final last = _lastAnswer;
     if (last != null) {
@@ -364,6 +380,9 @@ class ReviewSessionViewModel extends ChangeNotifier {
     }
 
     _forgetLastAnswerOf(card.id);
+    await _fillQueueIfDayChanged();
+    if (_isDisposed) return (card: card, error: null);
+
     _queue.remove(card.id);
     _isSaving = false;
     _state = _nextStateAfterRemoval();
@@ -398,6 +417,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
     // Null if the card had already left the session: it must not come back.
     final queued = _queue.find(cardId);
+    if (!_isDisposed) await _fillQueueIfDayChanged();
     if (!_isDisposed) {
       final isCurrent = _queue.current?.id == cardId;
       _forgetLastAnswerOf(cardId);
@@ -416,7 +436,8 @@ class ReviewSessionViewModel extends ChangeNotifier {
   /// instance when the user taps "Annuler" after closing the review screen).
   Future<String?> undoSuspend(model.Card card) => _undoSuspend(card.id, card);
 
-  /// [queued]: the card to put back in the queue, or null for none.
+  /// [queued]: the card to put back in the queue, or null if it had already
+  /// left the session. It then comes back only if a new day has made it due.
   Future<String?> _undoSuspend(int cardId, model.Card? queued) async {
     try {
       await _cardRepository.setSuspended(cardId, false);
@@ -425,9 +446,21 @@ class ReviewSessionViewModel extends ChangeNotifier {
       return 'Impossible de réactiver la fiche.';
     }
 
-    if (_isDisposed || queued == null) return null;
+    if (_isDisposed) return null;
 
-    _requeueCard(queued.copyWith(suspended: false));
+    if (queued != null) {
+      _requeueCard(queued.copyWith(suspended: false));
+      return null;
+    }
+    try {
+      final card = await _cardRepository.getCard(cardId);
+      if (!_isDisposed && card.reviewState.dueAt.isBefore(_queueDay.end)) {
+        _requeueCard(card);
+      }
+    } catch (error) {
+      // The card is active again: it will be in the next session.
+      debugPrint('ReviewSessionViewModel.undoSuspend: $error');
+    }
     return null;
   }
 
@@ -472,6 +505,9 @@ class ReviewSessionViewModel extends ChangeNotifier {
     }
 
     _forgetLastAnswerOf(card.id);
+    await _fillQueueIfDayChanged();
+    if (_isDisposed) return (deleted: deleted, card: card, error: null);
+
     _queue.remove(card.id);
     _isSaving = false;
     _state = _nextStateAfterRemoval();
@@ -512,6 +548,7 @@ class ReviewSessionViewModel extends ChangeNotifier {
   }
 
   void _requeueCard(model.Card card) {
+    _isQueueChanged = true;
     _queue.add(card);
     if (_queue.current == null) {
       _queue.showNext(clock());
@@ -522,9 +559,61 @@ class ReviewSessionViewModel extends ChangeNotifier {
 
   Future<void> _load() async {
     try {
-      final today = ReviewDay.of(clock());
+      await _fillQueue();
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel._load: $error');
+      _state = ReviewSessionState.error;
+    }
+    if (!_isDisposed) notifyListeners();
+  }
 
-      final dueCards = await _cardRepository.getDueCards(
+  /// To call when the app comes back: the day may have changed meanwhile.
+  ///
+  /// The card on screen stays there, on the same side. Ignored during a save:
+  /// a successful one checks the day itself.
+  Future<void> refreshIfDayChanged() async {
+    if (_state == ReviewSessionState.loading ||
+        _isSaving ||
+        ReviewDay.of(clock()) == _queueDay) {
+      return;
+    }
+    _isSaving = true;
+    notifyListeners();
+
+    await _fillQueueIfDayChanged();
+    if (_isDisposed) return;
+
+    _isSaving = false;
+    notifyListeners();
+  }
+
+  /// Like Anki, a new review day brings its due cards and its new ones.
+  ///
+  /// If they cannot be read, the session goes on with the cards it has, and the
+  /// next call tries again.
+  Future<void> _fillQueueIfDayChanged() async {
+    if (ReviewDay.of(clock()) == _queueDay) return;
+    try {
+      await _fillQueue();
+    } catch (error) {
+      debugPrint('ReviewSessionViewModel._fillQueueIfDayChanged: $error');
+    }
+  }
+
+  /// Fills the queue with the cards of today. Nothing changes before they are
+  /// all read. The card on screen stays there if it is still to be reviewed.
+  Future<void> _fillQueue() async {
+    ReviewDay today;
+    List<model.Card> dueCards;
+    List<model.Card> newCards;
+    model.Card? onScreen;
+    bool isLimitReached;
+    do {
+      _isQueueChanged = false;
+      today = ReviewDay.of(clock());
+
+      onScreen = await _readCardOnScreen(today);
+      dueCards = await _cardRepository.getDueCards(
         subjectId: subjectId,
         courseIds: courseIds,
         before: today.end,
@@ -533,14 +622,14 @@ class ReviewSessionViewModel extends ChangeNotifier {
       final introducedToday = await _cardRepository
           .countNewCardsReviewedBetween(today.start, today.end);
       final remainingNew = math.max(0, newCardsPerDay - introducedToday);
-      final newCards = remainingNew > 0
+      newCards = remainingNew > 0
           ? await _cardRepository.getNewCards(
               subjectId: subjectId,
               courseIds: courseIds,
               limit: remainingNew,
             )
           : const <model.Card>[];
-      final isLimitReached =
+      isLimitReached =
           dueCards.isEmpty &&
           remainingNew == 0 &&
           (await _cardRepository.getNewCards(
@@ -549,20 +638,43 @@ class ReviewSessionViewModel extends ChangeNotifier {
             limit: 1,
           )).isNotEmpty;
 
+      if (onScreen?.reviewState.phase == CardPhase.newCard) {
+        // It is one of the new cards of today.
+        newCards = newCards
+            .where((card) => card.id != onScreen!.id)
+            .take(math.max(0, remainingNew - 1))
+            .toList();
+      }
       if (_isDisposed) return;
+      // What was just read may already be out of date.
+    } while (_isQueueChanged || ReviewDay.of(clock()) != today);
 
-      _queue.fill(due: dueCards, fresh: newCards, now: clock());
-
-      _isNewCardLimitReached = isLimitReached;
-      _state = _queue.current == null
-          ? ReviewSessionState.empty
-          : ReviewSessionState.question;
-    } catch (error) {
-      debugPrint('ReviewSessionViewModel._load: $error');
-      if (_isDisposed) return;
-      _state = ReviewSessionState.error;
+    _queue.fill(due: dueCards, fresh: newCards, now: clock());
+    _queueDay = today;
+    _isNewCardLimitReached = isLimitReached;
+    if (onScreen != null) {
+      _queue.showAgain(onScreen);
+    } else {
+      _state = _nextStateAfterRemoval();
     }
-    notifyListeners();
+  }
+
+  /// The card on screen as it is now in the database, or null if there is none
+  /// or if it is no longer to be reviewed [today].
+  Future<model.Card?> _readCardOnScreen(ReviewDay today) async {
+    final id = _queue.current?.id;
+    if (id == null) return null;
+    final model.Card card;
+    try {
+      card = await _cardRepository.getCard(id);
+    } on StateError {
+      return null; // Deleted.
+    }
+    final isToReview =
+        !card.suspended &&
+        (card.reviewState.phase == CardPhase.newCard ||
+            card.reviewState.dueAt.isBefore(today.end));
+    return isToReview ? card : null;
   }
 
   @override

@@ -68,6 +68,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
   static const int _allSubjectsArtIndex = 1;
 
   late final ReviewSessionViewModel _viewModel;
+  late final AppLifecycleListener _lifecycleListener;
 
   /// Number of leech notices on screen: two for a moment, when one replaces
   /// another.
@@ -85,11 +86,15 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
       courseIds: widget.courseIds,
       clock: widget.clock,
     );
+    _lifecycleListener = AppLifecycleListener(
+      onResume: _viewModel.refreshIfDayChanged,
+    );
   }
 
   @override
   void dispose() {
     ReviewSessionScreen._openCount--;
+    _lifecycleListener.dispose();
     _viewModel.dispose();
     super.dispose();
   }

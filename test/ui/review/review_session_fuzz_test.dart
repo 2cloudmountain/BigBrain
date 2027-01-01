@@ -67,6 +67,10 @@ class _Run {
   // The open session.
   late ReviewSessionViewModel vm;
   final Set<int> queue = {};
+  late bool Function(int courseId) isInSession;
+
+  /// The review day of the cards in [queue].
+  late ReviewDay queueDay;
   final Map<ReviewGrade, int> grades = {};
   final Set<int> answered = {};
   ({int id, ReviewState before, ReviewGrade grade, bool isFirst})? last;
@@ -136,8 +140,13 @@ class _Run {
     card.reviews.add((at: last, wasNew: true));
   }
 
-  /// The ids that a session opened now must contain.
-  Set<int> expectedSession(bool Function(int courseId) isChosen) {
+  /// The ids that a session opened now must contain. [onScreen] is the card
+  /// that a new day must leave on screen: if it is new, it is one of the new
+  /// cards of that day.
+  Set<int> expectedSession(
+    bool Function(int courseId) isChosen, {
+    int? onScreen,
+  }) {
     final today = ReviewDay.of(now);
     final active = model.values.where((c) => !c.isDeleted && !c.isSuspended);
     final introduced = model.values
@@ -152,11 +161,33 @@ class _Run {
         if (card.state.phase != CardPhase.newCard &&
             card.state.dueAt.isBefore(today.end))
           card.id,
-      ...chosen
-          .where((c) => c.state.phase == CardPhase.newCard)
-          .take(max(0, limit - introduced))
-          .map((c) => c.id),
+      ...{
+        if (isNewOnScreen(onScreen)) onScreen!,
+        ...chosen
+            .where((c) => c.state.phase == CardPhase.newCard)
+            .map((c) => c.id),
+      }.take(max(isNewOnScreen(onScreen) ? 1 : 0, limit - introduced)),
     };
+  }
+
+  bool isNewOnScreen(int? id) {
+    final card = model[id];
+    return card != null &&
+        !card.isDeleted &&
+        !card.isSuspended &&
+        card.state.phase == CardPhase.newCard;
+  }
+
+  bool get isNewDay => ReviewDay.of(now) != queueDay;
+
+  /// The queue is filled again when something is done on a new day.
+  void fillIfNewDay({int? onScreen}) {
+    if (!isNewDay) return;
+    queueDay = ReviewDay.of(now);
+    final expected = expectedSession(isInSession, onScreen: onScreen);
+    queue
+      ..clear()
+      ..addAll(expected);
   }
 
   Future<void> open() async {
@@ -169,12 +200,11 @@ class _Run {
           ]
         : null;
     log.add('open at $now, folder $subjectId, courses $courseIds');
-    final expected = expectedSession(
-      (id) =>
-          (inside?.contains(id) ?? true) && (courseIds?.contains(id) ?? true),
-    );
+    isInSession = (id) =>
+        (inside?.contains(id) ?? true) && (courseIds?.contains(id) ?? true);
+    final expected = expectedSession(isInSession);
 
-    final today = ReviewDay.of(now);
+    final today = queueDay = ReviewDay.of(now);
     // The number announced before opening the session.
     final announced = subjectId == null
         ? await cards
@@ -287,8 +317,10 @@ class _Run {
       if (rng.nextInt(3) == 0) vm.undoLastAnswer(),
       if (rng.nextInt(3) == 0) vm.suspendCurrentCard(),
       if (rng.nextInt(3) == 0) vm.deleteCurrentCard(),
-      // "Annuler" in a message works even during a save.
-      if (undos.isNotEmpty && rng.nextBool()) undoRemoval(),
+      if (rng.nextInt(3) == 0) vm.refreshIfDayChanged(),
+      // "Annuler" in a message works even during a save. On a new day, the
+      // queue would depend on which one ends first.
+      if (!isNewDay && undos.isNotEmpty && rng.nextBool()) undoRemoval(),
     ];
     await Future.wait([saving, ...others]);
 
@@ -304,14 +336,16 @@ class _Run {
     if (!next.phase.hasSteps || !next.dueAt.isBefore(ReviewDay.of(now).end)) {
       queue.remove(card.id);
     }
+    fillIfNewDay();
   }
 
   Future<void> undoAnswer() async {
     log.add('undo of the answer');
     final undone = last;
+    final onScreen = vm.currentCard?.id;
     final others = [
       if (rng.nextInt(3) == 0) vm.undoLastAnswer(),
-      if (undos.isNotEmpty && rng.nextBool()) undoRemoval(),
+      if (!isNewDay && undos.isNotEmpty && rng.nextBool()) undoRemoval(),
     ];
     expect(await vm.undoLastAnswer(), isNull, reason: reason);
     await Future.wait(others);
@@ -322,6 +356,7 @@ class _Run {
       ..reviews.removeLast();
     if (undone.isFirst) answered.remove(card.id);
     grades[undone.grade] = grades[undone.grade]! - 1;
+    fillIfNewDay(onScreen: onScreen);
     queue.add(card.id);
     last = null;
     expect(vm.currentCard!.id, card.id, reason: reason);
@@ -344,6 +379,19 @@ class _Run {
     }
     queue.remove(card.id);
     if (last?.id == card.id) last = null;
+    fillIfNewDay();
+  }
+
+  /// The app comes back: the card on screen must not move.
+  Future<void> comeBack() async {
+    log.add('come back');
+    final (card, state, isBack) = (vm.currentCard, vm.state, vm.isBackVisible);
+    fillIfNewDay(onScreen: card?.id);
+    await vm.refreshIfDayChanged();
+    if (card == null) return;
+    expect(vm.currentCard!.id, card.id, reason: reason);
+    expect(vm.state, state, reason: reason);
+    expect(vm.isBackVisible, isBack, reason: reason);
   }
 
   Future<void> undoRemoval() async {
@@ -385,6 +433,7 @@ class _Run {
     switch (rng.nextInt(16)) {
       case 0 || 1 || 2:
         waitABit();
+        if (rng.nextBool()) await comeBack();
       case 3 || 4:
         await undoAnswer();
       case 5 when hasCard:
@@ -406,6 +455,7 @@ class _Run {
   /// Answers until the end: each card left must come on screen.
   Future<void> finish() async {
     log.add('finish');
+    await comeBack();
     final expected = {...queue};
     final shown = <int>{};
     for (var i = 0; hasCard; i++) {
