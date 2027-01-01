@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +35,7 @@ import 'data/services/files/generation_files.dart';
 import 'data/services/files/page_picker.dart';
 import 'data/services/notes/note_picker.dart';
 import 'data/services/notes/note_writer.dart';
+import 'data/startup_cleanup.dart';
 import 'domain/models/ai_choice.dart';
 import 'domain/scheduling/fsrs_scheduler.dart';
 import 'domain/scheduling/scheduler.dart';
@@ -148,14 +148,7 @@ Future<void> main() async {
     );
   }
 
-  try {
-    await generations.deleteUnusedFiles();
-    await chats.deleteUnusedFiles();
-  } on FileSystemException {
-    // Only wasted space: tried again at the next launch.
-  }
-  // Before the screens: no answer can be in progress yet.
-  await chats.markInterruptedAnswers();
+  await cleanUpAtLaunch(generations: generations, chats: chats);
   // unawaited: the app opens at once, the generations continue behind it.
   unawaited(generator.resumeInterrupted());
 

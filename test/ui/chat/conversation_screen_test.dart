@@ -1,3 +1,4 @@
+import 'package:big_brain/data/startup_cleanup.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/ai_usage.dart';
@@ -549,6 +550,42 @@ void main() {
     expect(_stop, findsOneWidget);
     await tester.tap(_stop);
     await settleChat(tester);
+    await app.close(tester);
+  });
+
+  testWidgets('a cut answer that the launch could not end (phone full)', (
+    tester,
+  ) async {
+    final chat = ScriptedChat();
+    final app = TestApp(chat: chat);
+    final ids = await app.chats.addQuestion('Un ?');
+    await app.db.customStatement(
+      'CREATE TRIGGER full BEFORE UPDATE ON messages '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    await cleanUpAtLaunch(generations: app.generations, chats: app.chats);
+    // pumpAndSettle inside: it would fail if something turned forever.
+    await app.open(tester, Routes.conversation(ids.conversationId));
+    expect(find.text('Réponse interrompue'), findsOneWidget);
+
+    // Still full: the user knows why, and nothing is sent.
+    await tester.tap(_retry);
+    await settleChat(tester);
+    expect(find.textContaining('Impossible de réessayer.'), findsOneWidget);
+    expect(find.text('Réponse interrompue'), findsOneWidget);
+    expect(chat.calls, isEmpty);
+
+    await app.db.customStatement('DROP TRIGGER full');
+    await tester.tap(_retry);
+    await pumpChat(tester);
+    chat
+      ..start()
+      ..write('Voilà.')
+      ..end();
+    await settleChat(tester);
+    expect(findMarkdown('Voilà.'), findsOneWidget);
+    expect(find.text('Réponse interrompue'), findsNothing);
+    expect(_retry, findsNothing);
     await app.close(tester);
   });
 
