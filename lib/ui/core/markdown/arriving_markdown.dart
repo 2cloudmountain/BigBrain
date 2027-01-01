@@ -111,22 +111,50 @@ String _withoutOpenLine(String block) {
   }
   // A table is only one once its second line (|---|---|) is there.
   final lines = block.split('\n');
-  final firstRow = lines.indexWhere((l) => l.trimLeft().startsWith('|'));
+  final firstRow = lines.indexWhere(_isTableRow);
   if (firstRow >= 0 && lines.length - firstRow <= 2) {
     return lines.take(firstRow).map((l) => '$l\n').join();
   }
   return block;
 }
 
+bool _isTableRow(String line) =>
+    line.replaceFirst(_quotePrefix, '').trimLeft().startsWith('|');
+
+final _heading = RegExp(r'^ {0,3}#{1,6}\s');
+final _listItem = RegExp(r'^\s*([-*+]|\d+[.)])\s');
+final _calloutTitle = RegExp(r'^ {0,3}(> ?)+\[!');
+
+/// Where the text of the last line of [block] starts: a bold text or a code can
+/// go on over several lines, but not from a list item to the next one.
+int _lastTextStart(String block) {
+  var start = 0;
+  var offset = 0;
+  String? previous;
+  for (final line in block.split('\n')) {
+    final content = line.replaceFirst(_quotePrefix, '');
+    if (previous == null ||
+        _listItem.hasMatch(content) ||
+        _heading.hasMatch(content) ||
+        _isTableRow(line) ||
+        _calloutTitle.hasMatch(previous) ||
+        _heading.hasMatch(previous.replaceFirst(_quotePrefix, ''))) {
+      start = offset;
+    }
+    offset += line.length + 1;
+    previous = line;
+  }
+  return start;
+}
+
 /// Closes the bold text or the code that is open at the end of [block].
 String _closeMarks(String block) {
   // A formula can contain these signs: they are not marks there.
-  final start = block.lastIndexOf('\n') + 1;
-  final line = block
-      .substring(start)
+  final text = block
+      .substring(_lastTextStart(block))
       .replaceAll(RegExp(r'\\.'), '')
-      .replaceAll(RegExp(r'\$\$.+?\$\$|\$[^$]+\$'), '');
-  final withoutCode = line.replaceAll(RegExp('`[^`]*`'), '');
+      .replaceAll(RegExp(r'\$\$[^]+?\$\$|\$[^$\n]+\$'), '');
+  final withoutCode = text.replaceAll(RegExp('`[^`]*`'), '');
   if (withoutCode.contains('`')) {
     return block.endsWith('`')
         ? block.substring(0, block.length - 1)

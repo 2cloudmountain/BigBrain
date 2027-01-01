@@ -69,6 +69,9 @@ class BackupViewModel extends ChangeNotifier {
       }
       return 'Un cours est en préparation. Attendez la fin ou abandonnez-le, '
           'puis recommencez.';
+    } on AnswerArrivingException {
+      return 'L’IA est en train de répondre dans le Tchat. Attendez la fin ou '
+          'arrêtez-la, puis recommencez.';
     } on BackupException catch (error) {
       debugPrint('BackupViewModel: $error');
       return switch (error.problem) {

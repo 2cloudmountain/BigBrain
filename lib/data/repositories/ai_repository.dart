@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../domain/models/ai_choice.dart';
 import '../../domain/models/ai_provider.dart';
 import '../../domain/models/ai_request.dart';
@@ -15,7 +17,7 @@ class MalformedKeyException implements Exception {
 /// The AI, as seen by the rest of the app: the settings, and [ask], which
 /// sends each request to the chosen provider.
 class AiRepository {
-  const AiRepository({
+  AiRepository({
     required this._storage,
     required this._fake,
     required this._claude,
@@ -31,6 +33,10 @@ class AiRepository {
   final ChatService _claudeChat;
 
   final AiChoice _choice;
+  final _providerChanges = StreamController<void>.broadcast();
+
+  /// Emits when the user chooses another provider.
+  Stream<void> get providerChanges => _providerChanges.stream;
 
   /// Otherwise a choice saved earlier is ignored: the setting that shows it
   /// would not be visible.
@@ -66,8 +72,10 @@ class AiRepository {
     return AiProvider.values.asNameMap()[name] ?? _defaultProvider;
   }
 
-  Future<void> setProvider(AiProvider provider) =>
-      _storage.writeProvider(provider.name, isTrial: isTrial);
+  Future<void> setProvider(AiProvider provider) async {
+    await _storage.writeProvider(provider.name, isTrial: isTrial);
+    _providerChanges.add(null);
+  }
 
   /// The last 4 characters of the saved key, null if there is no key.
   /// The whole key never leaves the data layer.

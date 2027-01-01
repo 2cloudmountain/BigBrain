@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -37,6 +38,7 @@ void main() {
   late ChatEngine engine;
   late FakeClaudeServer server;
   late ChatService service;
+  late List<Duration> waits;
 
   final photo = AiFile(AiFileType.jpeg, Uint8List.fromList([1, 2, 3]));
 
@@ -51,10 +53,11 @@ void main() {
   setUp(() async {
     folder = Directory.systemTemp.createTempSync('chat_extras');
     server = FakeClaudeServer();
+    waits = [];
     service = ClaudeChatService(
       client: server.client,
       readKey: () async => testKey,
-      wait: (_) async {},
+      wait: (delay) async => waits.add(delay),
     );
     db = AppDatabase(NativeDatabase.memory());
     chats = ChatRepository(
@@ -205,6 +208,33 @@ void main() {
       ]);
       await ask('Q');
       expect(server.titleRequests, hasLength(1));
+      // Nor a pause before giving up.
+      expect(waits, isEmpty);
+    });
+
+    test('question corrected while it is written: the title is about the new '
+        'one', () async {
+      final released = Completer<void>();
+      server
+        ..answer([textBlock('R1')])
+        ..answer([textBlock('R2')])
+        ..titleReplies.add(() async {
+          await released.future;
+          return http.StreamedResponse(
+            Stream.fromIterable(claudeEvents([textBlock('Ancien')]).map(sse)),
+            200,
+          );
+        })
+        ..title('Nouveau');
+      final first = await engine.ask('Groupes ?');
+      final id = first.conversationId;
+      await engine.whenIdle(id);
+      await pumpEventQueue(times: 200);
+      await ask('Espaces ?', to: id, replacing: first.questionId);
+      released.complete();
+      await pumpEventQueue(times: 200);
+      expect(await titleOf(id), 'Nouveau');
+      expect('${server.titleRequests.last['messages']}', contains('Espaces'));
     });
 
     test('an answer that is not complete gives no title', () async {

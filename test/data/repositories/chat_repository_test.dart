@@ -394,11 +394,19 @@ void main() {
     'titles: the one of the AI never replaces the one of the user',
     () async {
       final a = await chats.addQuestion('a');
-      await chats.saveGeneratedTitle(a.conversationId, 'De l’IA');
+      await chats.saveGeneratedTitle(
+        a.conversationId,
+        'De l’IA',
+        answerId: a.answerId,
+      );
       await chats.addConversationUsage(a.conversationId, [usage]);
       final b = await chats.addQuestion('b');
       await chats.renameConversation(b.conversationId, 'De moi');
-      await chats.saveGeneratedTitle(b.conversationId, 'De l’IA');
+      await chats.saveGeneratedTitle(
+        b.conversationId,
+        'De l’IA',
+        answerId: b.answerId,
+      );
       await chats.addConversationUsage(b.conversationId, [usage]);
       for (final (ids, title) in [(a, 'De l’IA'), (b, 'De moi')]) {
         final conversation = await chats

@@ -115,7 +115,7 @@ DocumentSection _find(
     );
   }
   throw ReadingException(
-    'Section introuvable dans « ${document.title} ». Ses sections :\n'
+    'Section introuvable dans « ${asData(document.title)} ». Ses sections :\n'
     '${_list(named.where((s) => s.level <= 3).map((s) => s.path))}',
   );
 }
@@ -147,14 +147,16 @@ String _plan(
         '${'  ' * max(0, s.level - 2)}- ${asData(s.title)} '
             '(${lengthOf(s)} caractères)',
   ].join('\n');
-  // As deep as possible, without being too long itself.
+  // As deep as possible, without being too long itself. Not above the largest
+  // sections: nothing would be left.
+  final largest = inside.fold(6, (level, s) => min(level, s.level));
   var plan = '';
-  for (var level = 6; level > 0; level--) {
+  for (var level = 6; level >= largest; level--) {
     plan = planTo(level);
     if (plan.length <= _maxPlanLength) break;
   }
   if (plan.length > _maxPlanLength) {
-    plan = '${plan.substring(0, _maxPlanLength)}\n…';
+    plan = '${plan.substring(0, safeCut(plan, _maxPlanLength))}\n…';
   }
   final parts = (length / maxReadingLength).ceil();
   return '« ${asData(document.title)} » (id ${document.id})'

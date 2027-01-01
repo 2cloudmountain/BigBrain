@@ -96,6 +96,33 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('the course opened from the question cannot start another review '
+      'nor change the cards of this one', (tester) async {
+    await start(tester);
+    await tap(tester, find.text('Afficher la réponse'));
+    await tap(tester, _question);
+    await tap(tester, find.text('Suites'));
+    for (final icon in [Icons.school_outlined, Icons.style_outlined]) {
+      expect(find.byIcon(icon), findsOneWidget);
+      await tap(tester, find.byIcon(icon));
+      expect(find.textContaining('Une révision est en cours'), findsOneWidget);
+      expect(findMarkdown('Texte de Suites'), findsOneWidget);
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Bien'));
+    expect(await app.db.select(app.db.reviews).get(), hasLength(1));
+
+    // Once the review is closed, both work again.
+    router.go(Routes.document(course));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Réviser ce cours'));
+    expect(find.text('Afficher la réponse'), findsOneWidget);
+    await app.close(tester);
+  });
+
   testWidgets('card or course deleted before sending: the copy leaves anyway', (
     tester,
   ) async {

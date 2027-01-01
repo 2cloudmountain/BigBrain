@@ -127,6 +127,8 @@ class ClaudeClient {
         delay = Duration(seconds: asked);
       }
       if (delay > _longestWait) throw error;
+      // Before the pause too: nobody must wait for an attempt never made.
+      if (isAbandoned != null && await isAbandoned()) throw error;
       await _wait(delay);
       if (isAbandoned != null && await isAbandoned()) throw error;
     }

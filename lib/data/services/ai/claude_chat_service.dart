@@ -329,7 +329,7 @@ class _ClaudeAnswer {
       case {'type': 'thinking_delta', 'thinking': final String text}:
         _add(index, 'thinking', text);
       case {'type': 'signature_delta', 'signature': final String signature}:
-        _blocks[index]!['signature'] = signature;
+        _add(index, 'signature', signature);
       case {'type': 'input_json_delta', 'partial_json': final String json}:
         _add(index, 'input', json);
     }

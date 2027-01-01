@@ -103,4 +103,20 @@ void main() {
     expect(find.byType(Callout), findsOneWidget);
     expect(arrivingMarkdown(_answer), _answer);
   });
+
+  test('bold or code over several lines, and a table in a callout', () {
+    for (final (text, shown) in [
+      ('a **b\nc**', 'a **b\nc**'),
+      ('a **b\nc** d', 'a **b\nc** d'),
+      ('a **b\nc', 'a **b\nc**'),
+      ('a `b\nc` d', 'a `b\nc` d'),
+      ('> a **b\n> c** d', '> a **b\n> c** d'),
+      // Each item is a text of its own.
+      ('- a ** b\n- c', '- a ** b\n- c'),
+      ('- a\n- **b', '- a\n- **b**'),
+      ('> [!info] T\n> | a | b |\n> |--', '> [!info] T\n'),
+    ]) {
+      expect(arrivingMarkdown(text), shown, reason: text);
+    }
+  });
 }

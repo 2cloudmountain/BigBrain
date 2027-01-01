@@ -426,12 +426,22 @@ class ChatRepository {
       _conversationUpdate(id)
           .write(ConversationsCompanion(title: Value(title)));
 
-  /// The title written by the AI. Ignored if there is one already: the user may
-  /// have chosen it meanwhile.
-  Future<void> saveGeneratedTitle(String id, String title) =>
-      (_conversationUpdate(id)..where((c) => c.title.isNull())).write(
-        ConversationsCompanion(title: Value(title)),
-      );
+  /// The title written by the AI from the answer [answerId]. Ignored if there is
+  /// one already: the user may have chosen it meanwhile.
+  ///
+  /// Returns false, and changes nothing, if this answer was deleted meanwhile
+  /// (question corrected): the title would be about something else.
+  Future<bool> saveGeneratedTitle(
+    String id,
+    String title, {
+    required String answerId,
+  }) => _db.transaction(() async {
+    if (await _messageById(answerId).getSingleOrNull() == null) return false;
+    await (_conversationUpdate(id)..where((c) => c.title.isNull())).write(
+      ConversationsCompanion(title: Value(title)),
+    );
+    return true;
+  });
 
   /// Saves the summary of a conversation from its start to the message
   /// [messageId] included. It starts a new history: the old one is deleted.

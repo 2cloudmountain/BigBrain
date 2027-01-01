@@ -384,6 +384,22 @@ void main() {
     expect(await db.select(db.generations).get(), hasLength(1));
   });
 
+  test('refused while the AI answers in the chat, then accepted', () async {
+    await fill();
+    await backups.export(BackupDestination.otherApp);
+    files.toChoose = files.shared;
+    final backup = (await backups.choose())!;
+    final chats = ChatRepository(db: db, files: MemoryFiles());
+    final ids = await chats.addQuestion('Et ensuite ?');
+    final refused = throwsA(isA<AnswerArrivingException>());
+    await expectLater(backups.choose(), refused);
+    await expectLater(backups.restore(backup), refused);
+    expect(await chats.getMessages(ids.conversationId), hasLength(2));
+    await chats.endAnswer(ids.answerId, AnswerState.stopped);
+    await backups.restore(backup);
+    expect(await chats.getMessages(ids.conversationId), isEmpty);
+  });
+
   test('nothing chosen; an empty app can be exported', () async {
     expect(await backups.choose(), isNull);
     await backups.export(BackupDestination.otherApp);

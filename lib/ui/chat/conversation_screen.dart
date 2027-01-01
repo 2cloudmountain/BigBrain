@@ -193,12 +193,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         _isGoingToEnd = false;
-        if (!mounted || !_followsEnd || !_scrollController.hasClients) return;
+        if (!mounted || !_scrollController.hasClients) return;
+        if (!_followsEnd) {
+          // Moved before it was placed: shown where it is, never left hidden.
+          _isPlaced.value = true;
+          return;
+        }
         final position = _scrollController.position;
         // Never against the finger of the user. The list also moves by itself,
         // when it becomes shorter: that move must not win over the end.
         if (position.isScrollingNotifier.value &&
             position.userScrollDirection != ScrollDirection.idle) {
+          _isPlaced.value = true;
           return;
         }
         final distance = position.maxScrollExtent - position.pixels;
@@ -258,6 +264,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   void _retry(String answerId) {
+    // The correction would delete the new answer.
+    if (_viewModel.isEditing) _cancelEditing();
     _followsEnd = true;
     _viewModel.retry(answerId);
   }
@@ -455,8 +463,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
             child: ValueListenableBuilder(
               valueListenable: _isPlaced,
               // The first frame would show another part of the conversation.
-              builder: (context, isPlaced, child) =>
-                  Visibility.maintain(visible: isPlaced, child: child!),
+              builder: (context, isPlaced, child) => Visibility.maintain(
+                visible: isPlaced,
+                // What is hidden must not be moved.
+                child: IgnorePointer(ignoring: !isPlaced, child: child),
+              ),
               child: ValueListenableBuilder(
                 valueListenable: _viewModel.entries,
                 builder: (context, entries, _) => CustomScrollView(

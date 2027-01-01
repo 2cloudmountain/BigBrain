@@ -304,4 +304,32 @@ void main() {
     expect(findMarkdown('Fin 5.').hitTestable(), findsOneWidget);
     await app.close(tester);
   });
+
+  testWidgets('moved while it is placed at its end: never left hidden', (
+    tester,
+  ) async {
+    usePhone(tester);
+    final app = TestApp();
+    final id = await addConversation(app, count: 20, answer: _answer);
+    await app.open(tester, Routes.chat);
+    router.go(Routes.conversation(id));
+    bool isHidden() => tester
+        .widgetList<Visibility>(
+          find.ancestor(
+            of: find.byType(CustomScrollView, skipOffstage: false).last,
+            matching: find.byType(Visibility, skipOffstage: false),
+          ),
+        )
+        .any((v) => !v.visible);
+    // The list is there, but not at its end yet.
+    final text = find.byType(MathMarkdown, skipOffstage: false);
+    for (var i = 0; i < 50 && text.evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
+    expect(isHidden(), isTrue);
+    await tester.dragFrom(const Offset(200, 400), const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(isHidden(), isFalse);
+    await app.close(tester);
+  });
 }

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show OrderingTerm, TableInfo;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:image_picker/image_picker.dart' show XFile;
 
+import '../../domain/models/chat_message.dart' show AnswerState;
 import '../services/backup/backup_codec.dart';
 import '../services/backup/backup_files.dart';
 import '../services/database/app_database.dart';
@@ -18,6 +19,12 @@ class CourseInPreparationException implements Exception {
   const CourseInPreparationException({this.cardsOnly = false});
 
   final bool cardsOnly;
+}
+
+/// Thrown when the AI is answering in the chat: its answer would go on, paid
+/// for, and be saved over the imported conversations.
+class AnswerArrivingException implements Exception {
+  const AnswerArrivingException();
 }
 
 /// Where the user wants to put a backup.
@@ -88,8 +95,8 @@ class BackupRepository {
   /// Lets the user choose a file, and checks it. Changes nothing in the app.
   /// null if the user chose nothing.
   ///
-  /// Throws a BackupException if the file cannot be used, and a
-  /// CourseInPreparationException.
+  /// Throws a BackupException if the file cannot be used, a
+  /// CourseInPreparationException, or an AnswerArrivingException.
   Future<Backup?> choose() async {
     await _checkNothingInPreparation();
     final file = await _files.choose();
@@ -120,8 +127,8 @@ class BackupRepository {
   /// The photos of the replaced conversations are deleted at the next launch.
   ///
   /// In one transaction: if anything fails, everything stays as it was.
-  /// Throws a CourseInPreparationException, or an ImportInProgressException if
-  /// notes are being imported.
+  /// Throws a CourseInPreparationException, an AnswerArrivingException, or an
+  /// ImportInProgressException if notes are being imported.
   Future<void> restore(Backup backup) async {
     _lock.take(backup);
     try {
@@ -171,9 +178,16 @@ class BackupRepository {
               ..where((g) => g.courseId.isNull())
               ..limit(1))
             .get();
-    if (unfinished.isEmpty) return;
-    throw CourseInPreparationException(
-      cardsOnly: unfinished.single.cardsForCourseId != null,
-    );
+    if (unfinished.isNotEmpty) {
+      throw CourseInPreparationException(
+        cardsOnly: unfinished.single.cardsForCourseId != null,
+      );
+    }
+    final arriving =
+        await (_db.select(_db.messages)
+              ..where((m) => m.state.equalsValue(AnswerState.inProgress))
+              ..limit(1))
+            .get();
+    if (arriving.isNotEmpty) throw const AnswerArrivingException();
   }
 }

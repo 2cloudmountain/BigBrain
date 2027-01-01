@@ -50,6 +50,34 @@ class _QuestionComposerState extends State<QuestionComposer> {
   /// True while "Photo" and "Galerie" are shown.
   bool _isChoosingPhotos = false;
 
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void didUpdateWidget(QuestionComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode == widget.focusNode) return;
+    oldWidget.focusNode.removeListener(_onFocus);
+    widget.focusNode.addListener(_onFocus);
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  /// The user writes, or corrects a question: the choices would take the room
+  /// of the keyboard, or hide the photos of the question.
+  void _onFocus() {
+    if (widget.focusNode.hasFocus && _isChoosingPhotos) {
+      setState(() => _isChoosingPhotos = false);
+    }
+  }
+
   void _send() {
     setState(() => _isChoosingPhotos = false);
     // The keyboard would hide the answer.

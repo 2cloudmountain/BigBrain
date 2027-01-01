@@ -142,14 +142,18 @@ class _SummaryMark extends StatelessWidget {
             horizontal: AppSizes.pageMargin,
             vertical: AppSizes.spaceM,
           ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppSizes.maxReadingWidth,
-            ),
-            child: Text(
-              'Pour l’IA, les messages au-dessus sont résumés. Vous pouvez '
-              'toujours les relire ici.',
-              style: AppText.small.copyWith(color: colors.inkSoft),
+          // Align: the list imposes its width, a maximum alone is ignored.
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppSizes.maxReadingWidth,
+              ),
+              child: Text(
+                'Pour l’IA, les messages au-dessus sont résumés. Vous pouvez '
+                'toujours les relire ici.',
+                style: AppText.small.copyWith(color: colors.inkSoft),
+              ),
             ),
           ),
         ),

@@ -269,4 +269,31 @@ void main() {
       await app.close(tester);
     });
   }
+
+  for (final (size, scale, keyboard) in [
+    (const Size(320, 568), 2.0, 220.0),
+    (const Size(740, 360), 1.0, 180.0),
+  ]) {
+    testWidgets('an error fits over the keyboard: $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final app = TestApp();
+      await app.open(tester, Routes.chat);
+      // One too many: the message says it.
+      app.picker.photos = [for (var i = 1; i <= 6; i++) testPhoto(i)];
+      await tester.tap(find.byTooltip('Ajouter une photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Galerie'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('photos au maximum'), findsOneWidget);
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      await app.close(tester);
+    });
+  }
 }

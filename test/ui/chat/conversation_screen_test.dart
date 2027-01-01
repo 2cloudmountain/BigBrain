@@ -551,4 +551,45 @@ void main() {
     await settleChat(tester);
     await app.close(tester);
   });
+
+  testWidgets('"Réessayer" gives up the correction; the photo choices close '
+      'when writing', (tester) async {
+    final chat = ScriptedChat();
+    final app = TestApp(chat: chat);
+    final id = await addConversation(app);
+    final last = await app.chats.addQuestion('Question 2', conversationId: id);
+    await app.chats.endAnswer(last.answerId, AnswerState.stopped);
+    await app.open(tester, Routes.conversation(id));
+    String field() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    await tester.enterText(find.byType(TextField), 'Brouillon');
+    await tester.tap(find.byTooltip('Ajouter une photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Galerie'), findsOneWidget);
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(find.text('Galerie'), findsNothing);
+
+    await tester.tap(find.byTooltip('Ajouter une photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Modifier la question').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Galerie'), findsNothing);
+    expect(find.byTooltip('Annuler la modification'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Réessayer'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Réessayer'));
+    await pumpChat(tester);
+    expect(find.byTooltip('Arrêter'), findsOneWidget);
+    expect(find.byTooltip('Annuler la modification'), findsNothing);
+    expect(field(), 'Brouillon');
+    chat
+      ..start()
+      ..write('Voilà.')
+      ..end();
+    await settleChat(tester);
+    await app.close(tester);
+  });
 }

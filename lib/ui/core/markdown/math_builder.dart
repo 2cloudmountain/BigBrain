@@ -67,7 +67,8 @@ class MathBuilder extends MarkdownElementBuilder {
     final punctuation = element.attributes[punctuationAttribute] ?? '';
     // Said and drawn after the last piece, in the same widget: they cannot be
     // on two lines. The code of an unreadable formula is long text instead.
-    final isGlued = punctuation.isNotEmpty && !unreadable;
+    // An empty formula has no piece at all.
+    final isGlued = punctuation.isNotEmpty && !unreadable && parts.isNotEmpty;
     return Text.rich(
       TextSpan(
         children: [

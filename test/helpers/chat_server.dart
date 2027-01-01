@@ -69,7 +69,8 @@ List<Map<String, Object?>> claudeEvents(
       'thinking' => [
         for (final piece in _halves(block['thinking'] as String))
           {'type': 'thinking_delta', 'thinking': piece},
-        {'type': 'signature_delta', 'signature': block['signature']},
+        for (final piece in _halves(block['signature'] as String))
+          {'type': 'signature_delta', 'signature': piece},
       ],
       'tool_use' => [
         for (final piece in _halves(jsonEncode(block['input'])))

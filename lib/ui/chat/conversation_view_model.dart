@@ -56,6 +56,8 @@ class ConversationViewModel extends ChangeNotifier {
     } else if (_cardId != null) {
       _loadCard(_cardId);
     }
+    // The Tchat tab stays alive while the user is in the settings.
+    _providerSubscription = _ai.providerChanges.listen((_) => _loadNotice());
     _loadNotice();
   }
 
@@ -70,6 +72,7 @@ class ConversationViewModel extends ChangeNotifier {
 
   late final StreamSubscription<List<CourseSummary>> _coursesSubscription;
   late final StreamSubscription<SubjectTree> _subjectsSubscription;
+  late final StreamSubscription<void> _providerSubscription;
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   late final _builder = ConversationEntriesBuilder(
@@ -219,12 +222,13 @@ class ConversationViewModel extends ChangeNotifier {
   }
 
   Future<void> _loadNotice() async {
+    final before = _areAnswersInvented;
     try {
       _areAnswersInvented = await _ai.mustTellAnswersAreInvented();
     } catch (error) {
       debugPrint('ConversationViewModel: ${error.runtimeType}');
     }
-    if (_areAnswersInvented) notifyListeners();
+    if (_areAnswersInvented != before) notifyListeners();
   }
 
   /// See PagePicker: the photos taken for a conversation never go to another
@@ -518,6 +522,7 @@ class ConversationViewModel extends ChangeNotifier {
     _isDisposed = true;
     _coursesSubscription.cancel();
     _subjectsSubscription.cancel();
+    _providerSubscription.cancel();
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }

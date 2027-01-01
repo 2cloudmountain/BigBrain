@@ -14,7 +14,9 @@ import '../core/design/flat_icon_button.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/markdown/math_markdown.dart';
+import '../core/snack_bars.dart';
 import '../note_export/course_export.dart';
+import '../review/review_session_screen.dart';
 import 'course_reader_view_model.dart';
 
 /// Shows one course: its Markdown text with the formulas.
@@ -351,8 +353,10 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
         // Disabled until the course is loaded (or if loading failed).
         onPressed: course == null
             ? null
-            : () => context.push(
-                Routes.reviewCourses(course.subjectId, [course.id]),
+            : () => _unlessReviewing(
+                () => context.push(
+                  Routes.reviewCourses(course.subjectId, [course.id]),
+                ),
               ),
         onFlat: onFlat,
       ),
@@ -361,9 +365,13 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
         tooltip: 'Fiches de ce cours',
         onPressed: course == null
             ? null
-            : widget.isAboveTabs
-            ? () => context.push(Routes.documentCards(course.id))
-            : () => context.go(Routes.courseCards(course.subjectId, course.id)),
+            : () => _unlessReviewing(
+                () => widget.isAboveTabs
+                    ? context.push(Routes.documentCards(course.id))
+                    : context.go(
+                        Routes.courseCards(course.subjectId, course.id),
+                      ),
+              ),
         onFlat: onFlat,
       ),
       if (canExport)
@@ -376,6 +384,16 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
           onFlat: onFlat,
         ),
     ];
+  }
+
+  /// See ReviewSessionScreen.isOpen. Checked at the tap: the review can close
+  /// while this screen is shown.
+  void _unlessReviewing(VoidCallback open) {
+    if (!ReviewSessionScreen.isOpen) return open();
+    showMessage(
+      ScaffoldMessenger.of(context),
+      'Une révision est en cours. Terminez-la ou fermez-la d’abord.',
+    );
   }
 
   Widget _buildAction({

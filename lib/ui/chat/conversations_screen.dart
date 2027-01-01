@@ -156,7 +156,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               return Column(
                 children: [
                   Expanded(child: body),
-                  ..._buildComposer(constraints),
+                  _buildComposer(constraints),
                 ],
               );
             },
@@ -166,13 +166,19 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
-  List<Widget> _buildComposer(BoxConstraints constraints) {
+  Widget _buildComposer(BoxConstraints constraints) {
     final error = _next.actionError;
-    return [
+    final children = [
+      // Over a keyboard, the field comes first: the error scrolls in what is
+      // left.
       if (error != null)
-        Semantics(
-          liveRegion: true,
-          child: StatusLine(kind: StatusKind.error, label: error),
+        Flexible(
+          child: SingleChildScrollView(
+            child: Semantics(
+              liveRegion: true,
+              child: StatusLine(kind: StatusKind.error, label: error),
+            ),
+          ),
         ),
       // In a low window, only the conversation says it.
       if (_next.areAnswersInvented &&
@@ -186,6 +192,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         onSend: _send,
       ),
     ];
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    );
   }
 
   Widget _buildBody(BuildContext context, {required bool isWide}) {

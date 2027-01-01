@@ -317,6 +317,22 @@ void main() {
         y(mark),
         lessThan(y(find.text('Question 2', skipOffstage: false))),
       );
+      // Not wider than the text on a big screen.
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        mark,
+        -100,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(tester.getSize(mark).width, lessThanOrEqualTo(680));
       await app.close(tester);
     });
   });
@@ -340,6 +356,7 @@ void main() {
     await app.chats.saveGeneratedTitle(
       id,
       'Un titre bien plus long que celui par défaut, sur plusieurs lignes',
+      answerId: (await app.chats.getMessages(id)).last.id,
     );
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(line).dy, y);
@@ -367,6 +384,26 @@ void main() {
     await app.close(tester);
     app = await _start(tester);
     expect(find.text(inventedAnswersText), findsNothing);
+    await app.close(tester);
+  });
+
+  testWidgets('free trial: the Tchat tab follows the choice of the AI', (
+    tester,
+  ) async {
+    final ai = testAiRepository(choice: AiChoice.trial);
+    final app = TestApp(ai: ai);
+    await app.open(tester, Routes.chat);
+    for (final (provider, isShown) in [
+      (AiProvider.claude, false),
+      (AiProvider.fake, true),
+    ]) {
+      await ai.setProvider(provider);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(inventedAnswersText),
+        isShown ? findsOneWidget : findsNothing,
+      );
+    }
     await app.close(tester);
   });
 }

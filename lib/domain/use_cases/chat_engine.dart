@@ -284,6 +284,7 @@ class ChatEngine {
   /// next complete answer gives one more chance, and only one. Never throws.
   Future<void> _writeTitle(String conversationId, ChatService service) async {
     if (!_titling.add(conversationId)) return;
+    var isOutdated = false;
     try {
       final conversation = await _chats.getConversation(conversationId);
       if (conversation == null || conversation.title != null) return;
@@ -317,12 +318,21 @@ class ChatEngine {
         conversationId: conversationId,
       );
       final title = cleanTitle(text);
-      if (title != null) await _chats.saveGeneratedTitle(conversationId, title);
+      if (title != null) {
+        isOutdated = !await _chats.saveGeneratedTitle(
+          conversationId,
+          title,
+          answerId: answer.id,
+        );
+      }
     } catch (_) {
       // The conversation keeps its default title.
     } finally {
       _titling.remove(conversationId);
     }
+    // The question was corrected meanwhile. If its new answer already ended, it
+    // found this title being written, and asked for none.
+    if (isOutdated) await _writeTitle(conversationId, service);
   }
 
   /// Makes a call that is not an answer: its text is returned, not shown, and

@@ -50,6 +50,13 @@ class ReviewSessionScreen extends StatefulWidget {
   /// Clock passed to [ReviewSessionViewModel] (defaults to [DateTime.now]).
   final DateTime Function() clock;
 
+  static int _openCount = 0;
+
+  /// True if a review is open, even under other screens (a question to the AI,
+  /// then a course). It keeps its cards as they were: grading or deleting them
+  /// elsewhere meanwhile would make its next grade wrong, or impossible.
+  static bool get isOpen => _openCount > 0;
+
   @override
   State<ReviewSessionScreen> createState() => _ReviewSessionScreenState();
 }
@@ -69,6 +76,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
   @override
   void initState() {
     super.initState();
+    ReviewSessionScreen._openCount++;
     _viewModel = ReviewSessionViewModel(
       context.read<CardRepository>(),
       context.read<Scheduler>(),
@@ -81,6 +89,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
 
   @override
   void dispose() {
+    ReviewSessionScreen._openCount--;
     _viewModel.dispose();
     super.dispose();
   }

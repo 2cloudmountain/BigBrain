@@ -240,4 +240,9 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('the punctuation after an empty formula stays', (tester) async {
+    await show(tester, r'Avant ${}$. Après');
+    expect(find.textContaining('.', findRichText: true), findsWidgets);
+  });
 }
