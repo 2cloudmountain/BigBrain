@@ -2,26 +2,34 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/repositories/ai_repository.dart';
+import '../../data/repositories/card_repository.dart';
 import '../../data/repositories/chat_repository.dart';
+import '../../data/repositories/course_repository.dart';
+import '../../data/repositories/page_repository.dart';
+import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/conversation.dart';
+import '../../domain/use_cases/chat_engine.dart';
 import '../../routing/router.dart';
-import '../core/design/action_block.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
-import '../core/design/app_text.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/design/tab_scroll_scaffold.dart';
 import '../core/snack_bars.dart';
+import 'chat_intro.dart';
 import 'chat_texts.dart';
+import 'conversation_view_model.dart';
 import 'conversations_view_model.dart';
+import 'question_composer.dart';
+import 'trial_notice.dart';
 
 /// Tchat tab: the conversations with the AI, the most recent first.
 ///
 /// Follows template A ("Onglet") in DESIGN.md: giant word ("T|chat"), reading
-/// rows, and "Nouvelle conversation" above the navigation. On wide screens, this
-/// action is under the giant word, as in the Fiches tab.
+/// rows, and the message bar above the navigation, always there: sending a
+/// question creates a conversation and opens it.
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({super.key, this.clock = DateTime.now});
 
@@ -38,10 +46,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   late final ConversationsViewModel _viewModel;
   late final AppLifecycleListener _lifecycleListener;
 
+  /// The conversation that the next question will create.
+  late ConversationViewModel _next;
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+
   @override
   void initState() {
     super.initState();
     _viewModel = ConversationsViewModel(context.read<ChatRepository>());
+    _next = _createNext()..recoverPhotos();
     // "Aujourd’hui" is wrong the next morning.
     _lifecycleListener = AppLifecycleListener(onResume: () => setState(() {}));
   }
@@ -49,12 +63,41 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   void dispose() {
     _lifecycleListener.dispose();
+    _controller.dispose();
+    _focusNode.dispose();
+    _next.dispose();
     _viewModel.dispose();
     super.dispose();
   }
 
-  // push: a conversation is above the tabs, and closing it returns here.
-  void _openNew() => context.push(Routes.newConversation);
+  ConversationViewModel _createNext() => ConversationViewModel(
+    chats: context.read<ChatRepository>(),
+    engine: context.read<ChatEngine>(),
+    courseRepository: context.read<CourseRepository>(),
+    cards: context.read<CardRepository>(),
+    pages: context.read<PageRepository>(),
+    ai: context.read<AiRepository>(),
+    subjects: context.read<SubjectRepository>(),
+    showsCosts: false,
+  );
+
+  void _open(String conversationId) {
+    // Otherwise the keyboard would come back with this tab.
+    _focusNode.unfocus();
+    // push: a conversation is above the tabs, and closing it returns here.
+    context.push(Routes.conversation(conversationId));
+  }
+
+  Future<void> _send() async {
+    final sent = _next;
+    final text = _controller.text;
+    final isSent = await sent.ask(text);
+    if (!mounted || !isSent) return;
+    if (_controller.text == text) _controller.clear();
+    setState(() => _next = _createNext());
+    _open(sent.conversationId!);
+    sent.dispose();
+  }
 
   Future<void> _delete(Conversation conversation) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -94,12 +137,43 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
           return ListenableBuilder(
-            listenable: _viewModel,
-            builder: (context, _) => _buildBody(context, isWide: isWide),
+            listenable: Listenable.merge([_viewModel, _next]),
+            builder: (context, _) {
+              final body = _buildBody(context, isWide: isWide);
+              if (_viewModel.isLoading || _viewModel.hasError) return body;
+              return Column(
+                children: [
+                  Expanded(child: body),
+                  ..._buildComposer(constraints),
+                ],
+              );
+            },
           );
         },
       ),
     );
+  }
+
+  List<Widget> _buildComposer(BoxConstraints constraints) {
+    final error = _next.actionError;
+    return [
+      if (error != null)
+        Semantics(
+          liveRegion: true,
+          child: StatusLine(kind: StatusKind.error, label: error),
+        ),
+      // In a low window, only the conversation says it.
+      if (_next.areAnswersInvented &&
+          constraints.maxHeight >= AppSizes.lowWindowHeight)
+        const TrialNotice(),
+      QuestionComposer(
+        viewModel: _next,
+        controller: _controller,
+        focusNode: _focusNode,
+        maxHeight: constraints.maxHeight * AppSizes.messageBarMaxFraction,
+        onSend: _send,
+      ),
+    ];
   }
 
   Widget _buildBody(BuildContext context, {required bool isWide}) {
@@ -118,32 +192,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       leftPart: 'T',
       rightPart: 'chat',
       isWide: isWide,
-      headerExtra: isWide
-          ? _constrainWide(
-              isWide: true,
-              child: PrimaryActionBlock(
-                label: untitledConversation,
-                trailing: const Icon(Icons.add),
-                onPressed: _openNew,
-              ),
-            )
-          : null,
-      bottomActionLabel: isWide ? null : untitledConversation,
-      bottomActionIcon: isWide ? null : Icons.add,
-      onBottomAction: _openNew,
-      collapsedActions: [
-        CompactActionSquare(
-          icon: Icons.add,
-          tooltip: untitledConversation,
-          onPressed: _openNew,
-        ),
-      ],
       slivers: conversations.isEmpty
-          ? [
-              SliverToBoxAdapter(
-                child: _constrainWide(isWide: isWide, child: _buildEmpty()),
-              ),
-            ]
+          ? [const SliverToBoxAdapter(child: ChatIntro())]
           : [
               if (!isWide)
                 SliverToBoxAdapter(
@@ -167,18 +217,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
   }
 
-  Widget _buildEmpty() => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSizes.pageMargin,
-      vertical: AppSizes.spaceXl,
-    ),
-    child: Text(
-      'Aucune conversation. Touchez «\u00A0$untitledConversation\u00A0» pour '
-      'poser une question sur vos cours.',
-      style: AppText.heading.copyWith(color: AppColors.of(context).ink),
-    ),
-  );
-
   Widget _buildRow(Conversation conversation) {
     return ReadingRow(
       key: ValueKey(conversation.id),
@@ -189,7 +227,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       ),
       backgroundColor: AppColors.of(context).page,
       showBottomHairline: true,
-      onTap: () => context.push(Routes.conversation(conversation.id)),
+      onTap: () => _open(conversation.id),
       trailing: PopupMenuButton<void>(
         tooltip: 'Options',
         icon: const Icon(Icons.more_vert),

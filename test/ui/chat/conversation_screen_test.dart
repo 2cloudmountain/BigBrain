@@ -50,8 +50,6 @@ void main() {
     final subject = await app.subjects.addSubject('Analyse 1');
     final course = await app.addCourse(subject, 'Suites réelles');
     await app.open(tester, Routes.chat);
-    await tester.tap(find.text('Nouvelle conversation'));
-    await tester.pumpAndSettle();
     expect(
       find.text(
         'Posez une question sur vos cours, ou envoyez la photo d’un exercice.',
@@ -338,7 +336,7 @@ void main() {
     expect(find.text('Cette conversation n’existe plus.'), findsOneWidget);
     await tester.tap(find.text('Retour aux conversations'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Aucune conversation.'), findsOneWidget);
+    expect(find.textContaining('Posez une question'), findsOneWidget);
     router.go(Routes.conversation('unknown'));
     await tester.pumpAndSettle();
     expect(find.text('Cette conversation n’existe plus.'), findsOneWidget);

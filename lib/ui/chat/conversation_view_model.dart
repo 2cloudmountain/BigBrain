@@ -115,6 +115,9 @@ class ConversationViewModel extends ChangeNotifier {
 
   ValueListenable<ConversationEntries> get entries => _entries;
 
+  /// null until the first question of a new conversation is saved.
+  String? get conversationId => _id;
+
   String get title => _conversation?.title ?? untitledConversation;
 
   /// Of the whole conversation. null: nothing to show.

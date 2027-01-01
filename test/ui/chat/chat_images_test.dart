@@ -60,6 +60,13 @@ void main() {
         for (var i = 1; i <= 4; i++) (await tester.runAsync(() => _page(i)))!,
       ];
       await app.open(tester, Routes.chat);
+      await _save(tester, '$name-tab-empty.png');
+      for (final title in ['Suites monotones', 'Noyau et image']) {
+        final id = await addConversation(app);
+        await app.chats.renameConversation(id, title);
+      }
+      await tester.pumpAndSettle();
+      await _save(tester, '$name-tab.png');
       router.push(Routes.newConversation);
       await tester.pumpAndSettle();
       await draw('intro');

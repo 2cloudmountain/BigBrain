@@ -31,6 +31,7 @@ abstract final class Routes {
   static const exportNotes = '/export-notes';
   static const newConversation = '/conversations/new';
 
+  // The Tchat tab starts a conversation by itself, without this route.
   /// New conversation with a card and its course joined to the first question,
   /// e.g. /conversations/new?card=12. Open it with push: "back" returns to the
   /// review.

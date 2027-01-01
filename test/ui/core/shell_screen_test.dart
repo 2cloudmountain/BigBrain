@@ -246,7 +246,7 @@ void main() {
       // Switch to Tchat and verify it displays and works.
       await tester.tap(find.text('Tchat'));
       await tester.pumpAndSettle();
-      expect(find.text('Nouvelle conversation'), findsOneWidget);
+      expect(find.text('Votre question'), findsOneWidget);
 
       // Switch to Réglages and verify it displays and works.
       await tester.tap(find.text('Réglages'));

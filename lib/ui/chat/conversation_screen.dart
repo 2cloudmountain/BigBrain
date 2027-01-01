@@ -14,24 +14,23 @@ import '../../routing/router.dart';
 import '../core/design/action_block.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
-import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
-import '../core/design/choice_row.dart';
 import '../core/design/collapsed_bar.dart';
 import '../core/design/colored_header.dart';
 import '../core/design/header_note.dart';
-import '../core/design/message_bar.dart';
 import '../core/design/message_top_bar.dart';
-import '../core/design/pending_photos.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/steady_sliver.dart';
 import '../core/tap_guard.dart';
 import 'chat_entry_view.dart';
+import 'chat_intro.dart';
 import 'chat_texts.dart';
 import 'conversation_entries.dart';
 import 'conversation_view_model.dart';
 import 'joined_card.dart';
+import 'question_composer.dart';
+import 'trial_notice.dart';
 
 /// One conversation with the AI, or a new one.
 ///
@@ -94,9 +93,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _isGoingToEnd = false;
   bool _isJumping = false;
   double _lastPixels = 0;
-
-  /// True while "Photo" and "Galerie" are shown.
-  bool _isChoosingPhotos = false;
 
   /// What was drawn for each entry. Flutter does not rebuild a widget given
   /// again: only what changed in the conversation is drawn.
@@ -203,23 +199,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<void> _send() async {
     final text = _controller.text;
     _followsEnd = true;
-    if (_isChoosingPhotos) setState(() => _isChoosingPhotos = false);
     final isSent = await _viewModel.ask(text);
     if (!mounted) return;
     if (isSent && _controller.text == text) _controller.clear();
     _goToEnd();
   }
 
-  void _togglePhotoChoice() {
-    // The keyboard would leave no room for the choices.
-    if (!_isChoosingPhotos) _focusNode.unfocus();
-    setState(() => _isChoosingPhotos = !_isChoosingPhotos);
-  }
-
-  Future<void> _addPhotos(Future<void> Function() add) async {
-    setState(() => _isChoosingPhotos = false);
-    await add();
-    // A message about these photos is at the end of the list.
+  /// A message about these photos is at the end of the list.
+  void _onPhotosAdded() {
     if (!mounted || _viewModel.actionError == null) return;
     _followsEnd = true;
     _goToEnd();
@@ -351,7 +338,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ],
           ),
         ),
-        if (_viewModel.areAnswersInvented && !isLow) _buildNotice(context),
+        if (_viewModel.areAnswersInvented && !isLow) const TrialNotice(),
         _buildBottom(constraints),
       ],
     );
@@ -376,7 +363,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   ),
                 ),
                 if (_viewModel.areAnswersInvented && !isLow)
-                  _buildNotice(context),
+                  const TrialNotice(),
                 _buildBottom(constraints),
               ],
             ),
@@ -388,9 +375,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Widget _buildBottom(BoxConstraints constraints) {
     final isAnswering = _viewModel.isAnswering;
-    final photos = _viewModel.photos;
-    final toPrepare = _viewModel.toPrepare;
-    final isChoosing = _isChoosingPhotos && _viewModel.canAddPhotos;
     // The second tap of a double tap on "Envoyer" must not stop the answer.
     return TapGuard(
       restartOn: isAnswering,
@@ -401,68 +385,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
               isBottomOfScreen: true,
               onPressed: _viewModel.stop,
             )
-          : MessageBar(
+          : QuestionComposer(
+              viewModel: _viewModel,
               controller: _controller,
               focusNode: _focusNode,
               maxHeight: constraints.maxHeight * AppSizes.messageBarMaxFraction,
-              onSend: _viewModel.canSend ? _send : null,
-              hasPhotos: photos.isNotEmpty,
-              leading: IconButton(
-                onPressed: _viewModel.canAddPhotos ? _togglePhotoChoice : null,
-                icon: Icon(isChoosing ? Icons.close : Icons.add),
-                tooltip: isChoosing ? 'Fermer' : 'Ajouter une photo',
-              ),
-              above: isChoosing
-                  ? ChoiceRow(
-                      items: [
-                        ChoiceItem(
-                          icon: Icons.photo_camera_outlined,
-                          label: 'Photo',
-                          onPressed: () => _addPhotos(_viewModel.takePhoto),
-                        ),
-                        ChoiceItem(
-                          icon: Icons.photo_library_outlined,
-                          label: 'Galerie',
-                          onPressed: () => _addPhotos(_viewModel.choosePhotos),
-                        ),
-                      ],
-                    )
-                  : photos.isEmpty && toPrepare == 0
-                  ? null
-                  : PendingPhotos(
-                      photos: photos,
-                      toPrepare: toPrepare,
-                      onRemove: _viewModel.isSending
-                          ? null
-                          : _viewModel.removePhoto,
-                    ),
+              onSend: _send,
+              onPhotosAdded: _onPhotosAdded,
             ),
-    );
-  }
-
-  /// In a free trial only.
-  Widget _buildNotice(BuildContext context) {
-    final colors = AppColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.page,
-        border: Border(
-          bottom: BorderSide(color: colors.line, width: AppSizes.hairline),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSizes.pageMargin,
-          vertical: AppSizes.spaceS,
-        ),
-        child: SizedBox(
-          width: double.infinity,
-          child: Text(
-            inventedAnswersText,
-            style: AppText.small.copyWith(color: colors.ink),
-          ),
-        ),
-      ),
     );
   }
 
@@ -501,7 +431,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 entries.older.isEmpty && entries.recent.isEmpty
                     ? SliverToBoxAdapter(
                         child: _viewModel.cardToSend == null
-                            ? _buildIntro(context)
+                            ? const ChatIntro()
                             : JoinedCard(
                                 card: _viewModel.cardToSend!,
                                 course: _viewModel.courseToSend!,
@@ -525,7 +455,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   ),
                 ),
               if (hasNotice && _viewModel.areAnswersInvented)
-                _inSafeArea(SliverToBoxAdapter(child: _buildNotice(context))),
+                _inSafeArea(const SliverToBoxAdapter(child: TrialNotice())),
               const SliverToBoxAdapter(
                 child: SizedBox(height: AppSizes.spaceL),
               ),
@@ -547,36 +477,4 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// which are on the sides.
   static Widget _inSafeArea(Widget sliver, {Key? key}) =>
       SliverSafeArea(key: key, top: false, bottom: false, sliver: sliver);
-
-  Widget _buildIntro(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSizes.pageMargin,
-        vertical: AppSizes.spaceXl,
-      ),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Posez une question sur vos cours, ou envoyez la photo d’un '
-                'exercice.',
-                style: AppText.heading.copyWith(color: colors.ink),
-              ),
-              const SizedBox(height: AppSizes.spaceM),
-              Text(
-                'L’IA cherche dans vos cours, vos TD et vos annales. Elle ne '
-                'modifie rien dans l’app.',
-                style: AppText.body.copyWith(color: colors.ink),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
