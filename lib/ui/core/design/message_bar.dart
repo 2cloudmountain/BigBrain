@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../tap_guard.dart';
 import 'action_block.dart';
 import 'app_colors.dart';
 import 'app_sizes.dart';
@@ -19,6 +20,7 @@ class MessageBar extends StatelessWidget {
     required this.focusNode,
     required this.onSend,
     required this.maxHeight,
+    this.onStop,
     this.hasPhotos = false,
     this.above,
     this.leading,
@@ -29,6 +31,10 @@ class MessageBar extends StatelessWidget {
 
   /// null while the question is being saved.
   final VoidCallback? onSend;
+
+  /// Not null while the AI answers: its square then replaces the arrow. The
+  /// text stays, and can be written meanwhile.
+  final VoidCallback? onStop;
 
   /// True if there is something to send even without text.
   final bool hasPhotos;
@@ -123,11 +129,19 @@ class MessageBar extends StatelessWidget {
                             ),
                           ),
                         ),
-                        CompactActionSquare(
-                          icon: Icons.arrow_upward,
-                          tooltip: 'Envoyer',
-                          onPressed: canSend ? onSend : null,
-                          dimension: AppSizes.messageBarHeight,
+                        // The second tap of a double tap on the arrow must not
+                        // stop the answer. And a tap on the square just after
+                        // the end must not send what is being written.
+                        TapGuard(
+                          restartOn: onStop != null,
+                          child: CompactActionSquare(
+                            icon: onStop != null
+                                ? Icons.stop
+                                : Icons.arrow_upward,
+                            tooltip: onStop != null ? 'Arrêter' : 'Envoyer',
+                            onPressed: onStop ?? (canSend ? onSend : null),
+                            dimension: AppSizes.messageBarHeight,
+                          ),
                         ),
                       ],
                     ),

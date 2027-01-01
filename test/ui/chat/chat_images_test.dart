@@ -88,6 +88,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       await send('Je bloque à la question 2. Comment commencer ?');
+      await tester.pump(const Duration(milliseconds: 400));
+      await _save(tester, '$name-answering.png');
       chat
         ..start()
         ..write(

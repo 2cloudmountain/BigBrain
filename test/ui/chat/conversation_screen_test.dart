@@ -5,6 +5,7 @@ import 'package:big_brain/domain/models/chat_message.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/chat/conversation_screen.dart';
 import 'package:big_brain/ui/core/design/action_block.dart';
+import 'package:big_brain/ui/core/design/message_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,11 +13,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../helpers/scripted_chat.dart';
 import '../../helpers/test_ai.dart';
 import '../../helpers/test_app.dart';
+import '../../helpers/test_files.dart';
 
 const _paid = 'Réessayer est un nouvel appel payant.';
 
 final _send = find.byTooltip('Envoyer');
-final _stop = find.text('Arrêter');
+final _stop = find.byTooltip('Arrêter');
 final _retry = find.text('Réessayer');
 
 bool _canSend(WidgetTester tester) =>
@@ -64,8 +66,8 @@ void main() {
     await _ask(tester, 'Pourquoi ?');
     expect(find.text('Pourquoi ?'), findsOneWidget);
     expect(find.text('Réflexion…'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
     expect(_stop, findsOneWidget);
+    expect(_send, findsNothing);
 
     chat
       ..start()
@@ -114,6 +116,50 @@ void main() {
     await tester.tap(find.text('Suites réelles'));
     await tester.pumpAndSettle();
     expect(find.text('Cours utilisés'), findsOneWidget);
+    await app.close(tester);
+  });
+
+  testWidgets('the next question is written during the answer', (tester) async {
+    final chat = ScriptedChat();
+    final app = await _start(tester, chat);
+    await tester.showKeyboard(find.byType(TextField));
+    await _ask(tester, 'Pourquoi ?');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.focusNode!.hasFocus, isFalse, reason: 'the answer is seen');
+    final bar = tester.getRect(find.byType(MessageBar));
+    chat
+      ..start()
+      ..write('Parce que.');
+    await tester.enterText(find.byType(TextField), 'Et ensuite ?');
+    app.picker.photos = [testPhoto(1)];
+    await tester.tap(find.byTooltip('Ajouter une photo'));
+    await pumpChat(tester);
+    await tester.tap(find.text('Galerie'));
+    await pumpChat(tester);
+    expect(find.text('1 photo'), findsOneWidget);
+    await tester.tap(find.byTooltip('Supprimer la photo'));
+    await pumpChat(tester);
+    // Same place, same height.
+    expect(tester.getRect(find.byType(MessageBar)), bar);
+    expect(_stop, findsOneWidget);
+
+    chat.end();
+    await tester.pump();
+    await tester.pump();
+    // Meant for the square: must not send.
+    await tester.tapAt(bar.centerRight - const Offset(30, 0));
+    await settleChat(tester);
+    expect(_stop, findsNothing);
+    expect(find.text('Et ensuite ?'), findsOneWidget);
+    expect(await app.db.select(app.db.messages).get(), hasLength(2));
+    await tester.tap(_send);
+    await pumpChat(tester);
+    expect(await app.db.select(app.db.messages).get(), hasLength(4));
+    chat
+      ..start()
+      ..write('Voilà.')
+      ..end();
+    await settleChat(tester);
     await app.close(tester);
   });
 

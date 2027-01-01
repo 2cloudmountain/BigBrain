@@ -276,7 +276,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Encore ?');
       await _tapSend(tester);
       expect(find.text('Résumé des messages précédents…'), findsOneWidget);
-      expect(find.text('Arrêter'), findsOneWidget);
+      expect(find.byTooltip('Arrêter'), findsOneWidget);
       expect(chat.requests.last.purpose, ChatPurpose.summary);
       chat.write('Le résumé');
       await pumpChat(tester);

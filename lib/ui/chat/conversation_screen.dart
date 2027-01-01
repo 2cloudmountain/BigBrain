@@ -22,7 +22,6 @@ import '../core/design/message_top_bar.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/steady_sliver.dart';
-import '../core/tap_guard.dart';
 import 'chat_entry_view.dart';
 import 'chat_intro.dart';
 import 'chat_texts.dart';
@@ -36,7 +35,8 @@ import 'trial_notice.dart';
 ///
 /// Follows template E ("Lecture") in DESIGN.md: the colored header scrolls away
 /// and gives way to a bar; on wide screens, it is a column on the left. At the
-/// bottom, the message bar, or "Arrêter" while the AI answers.
+/// bottom, the message bar, always there: the next question can be written
+/// while the AI answers.
 ///
 /// The list opens at its end and follows the text that arrives, until the user
 /// scrolls up. Its end grows downwards from a fixed point and the older entries
@@ -339,7 +339,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ),
         ),
         if (_viewModel.areAnswersInvented && !isLow) const TrialNotice(),
-        _buildBottom(constraints),
+        QuestionComposer(
+          viewModel: _viewModel,
+          controller: _controller,
+          focusNode: _focusNode,
+          maxHeight: constraints.maxHeight * AppSizes.messageBarMaxFraction,
+          onSend: _send,
+          onPhotosAdded: _onPhotosAdded,
+        ),
       ],
     );
   }
@@ -364,35 +371,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 ),
                 if (_viewModel.areAnswersInvented && !isLow)
                   const TrialNotice(),
-                _buildBottom(constraints),
+                QuestionComposer(
+                  viewModel: _viewModel,
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  maxHeight:
+                      constraints.maxHeight * AppSizes.messageBarMaxFraction,
+                  onSend: _send,
+                  onPhotosAdded: _onPhotosAdded,
+                ),
               ],
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildBottom(BoxConstraints constraints) {
-    final isAnswering = _viewModel.isAnswering;
-    // The second tap of a double tap on "Envoyer" must not stop the answer.
-    return TapGuard(
-      restartOn: isAnswering,
-      child: isAnswering
-          ? PrimaryActionBlock(
-              label: 'Arrêter',
-              trailing: const Icon(Icons.stop_outlined),
-              isBottomOfScreen: true,
-              onPressed: _viewModel.stop,
-            )
-          : QuestionComposer(
-              viewModel: _viewModel,
-              controller: _controller,
-              focusNode: _focusNode,
-              maxHeight: constraints.maxHeight * AppSizes.messageBarMaxFraction,
-              onSend: _send,
-              onPhotosAdded: _onPhotosAdded,
-            ),
     );
   }
 

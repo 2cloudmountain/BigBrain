@@ -85,7 +85,7 @@ void main() {
     expect(router.state.uri.path, Routes.conversation(created.id));
     expect(find.byType(ConversationScreen), findsOneWidget);
     expect(find.text('Par où commencer ?'), findsOneWidget);
-    expect(find.text('Arrêter'), findsOneWidget);
+    expect(find.byTooltip('Arrêter'), findsOneWidget);
     expect(app.chatFiles.saved, hasLength(1));
     chat
       ..start()

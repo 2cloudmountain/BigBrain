@@ -121,7 +121,7 @@ void main() {
         ..write('$_long\n\n> [!info] $_long\n> \$x\$');
       await pumpChat(tester);
       await check('writing');
-      await tester.tap(find.text('Arrêter'));
+      await tester.tap(find.byTooltip('Arrêter'));
       await settleChat(tester);
       await check('stopped');
       final position = tester.state<ScrollableState>(_list).position;

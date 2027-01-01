@@ -40,6 +40,8 @@ class _QuestionComposerState extends State<QuestionComposer> {
 
   void _send() {
     setState(() => _isChoosingPhotos = false);
+    // The keyboard would hide the answer.
+    widget.focusNode.unfocus();
     widget.onSend();
   }
 
@@ -67,6 +69,7 @@ class _QuestionComposerState extends State<QuestionComposer> {
       focusNode: widget.focusNode,
       maxHeight: widget.maxHeight,
       onSend: viewModel.canSend ? _send : null,
+      onStop: viewModel.isAnswering ? viewModel.stop : null,
       hasPhotos: photos.isNotEmpty,
       leading: IconButton(
         onPressed: viewModel.canAddPhotos ? _togglePhotoChoice : null,
