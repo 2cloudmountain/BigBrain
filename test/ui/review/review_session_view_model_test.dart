@@ -489,12 +489,17 @@ void main() {
           final state = (await cards.watchCardsOfCourse(groupsCourse).first)
               .single
               .reviewState;
-          expect(
-            previews[answer],
-            state.phase.hasSteps
-                ? state.dueAt.difference(now)
-                : Duration(days: state.intervalDays),
-          );
+          final preview = previews[answer]!;
+          if (state.phase.hasSteps) {
+            // Without the random part of the saved delay: 25 % at most.
+            expect(preview.inSeconds, isIn([60, 330, 600, 900]));
+            expect(
+              state.dueAt.difference(now).inSeconds,
+              inInclusiveRange(preview.inSeconds, preview.inSeconds * 1.25),
+            );
+          } else {
+            expect(preview, Duration(days: state.intervalDays));
+          }
         }
         vm.dispose();
         await cards.deleteCard(id);
@@ -1103,6 +1108,40 @@ void main() {
       },
     );
 
+    test('cards learned together come back in another order', () async {
+      final start = DateTime(2026, 12, 21, 10);
+      var time = start;
+      for (var i = 1; i <= 9; i++) {
+        await insertCard(courseId: groupsCourse, front: 'Card $i');
+      }
+      final vm = await startSession(clock: () => time);
+      final learned = <int>[];
+      // One card is left, so that the steps wait for their time.
+      for (var i = 0; i < 8; i++) {
+        learned.add(vm.currentCard!.id);
+        vm.showAnswer();
+        expect(vm.previewDelay(ReviewGrade.good), const Duration(minutes: 10));
+        await vm.answer(ReviewGrade.good);
+      }
+
+      time = start.add(const Duration(minutes: 13));
+      // Shows a card whose delay is over, once the last new one is answered.
+      vm.showAnswer();
+      await vm.answer(ReviewGrade.easy);
+      final shown = <int>[];
+      final dueDates = <DateTime>[];
+      while (vm.state != ReviewSessionState.finished) {
+        shown.add(vm.currentCard!.id);
+        dueDates.add(vm.currentCard!.reviewState.dueAt);
+        vm.showAnswer();
+        await vm.answer(ReviewGrade.easy);
+      }
+      expect(shown, unorderedEquals(learned));
+      expect(shown, isNot(learned));
+      expect(dueDates, [...dueDates]..sort());
+      vm.dispose();
+    });
+
     test('closing the session keeps the step and its time', () async {
       var time = DateTime(2026, 12, 21, 10);
       await insertCard(courseId: groupsCourse, front: 'Card');
@@ -1121,7 +1160,11 @@ void main() {
         final next = await startSession(clock: () => time);
         expect(next.currentCard!.reviewState, state);
         expect(state.step, 1);
-        expect(state.dueAt, DateTime(2026, 12, 21, 10, 10).toUtc());
+        expect(
+          state.dueAt.difference(DateTime(2026, 12, 21, 10)).inSeconds,
+          // 10 minutes, and a random part of 25 % at most.
+          inInclusiveRange(600, 750),
+        );
         next.dispose();
       }
     });

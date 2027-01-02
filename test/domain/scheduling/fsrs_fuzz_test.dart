@@ -160,12 +160,16 @@ Map<ReviewGrade, ReviewState> _checkAnswers(
     expect(next.dueAt.isUtc, isTrue, reason: reason);
     expect(next.dueAt.isAfter(now), isTrue, reason: '$reason\n  next=$next');
 
+    final shown = scheduler.previewDelay(state, grade, now, cardId: cardId);
     final (phase, step, minutes) = _expectedStep(state, grade);
     expect((next.phase, next.step), (phase, step), reason: reason);
     if (minutes != null) {
+      final seconds = (minutes * 60).round();
+      // The button shows the exact delay; the saved one is up to 25 % longer.
+      expect(shown, Duration(seconds: seconds), reason: reason);
       expect(
         next.dueAt.difference(now).inSeconds,
-        minutes * 60,
+        inInclusiveRange(seconds, seconds + seconds ~/ 4),
         reason: reason,
       );
       expect(
@@ -175,6 +179,7 @@ Map<ReviewGrade, ReviewState> _checkAnswers(
       );
     } else {
       expect(next.intervalDays, inInclusiveRange(1, _maxDays), reason: reason);
+      expect(shown, Duration(days: next.intervalDays), reason: reason);
       // The date must agree with the number of days shown on the button.
       expect(
         _dayNumber(next.dueAt) - _dayNumber(now),

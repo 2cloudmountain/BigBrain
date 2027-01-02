@@ -177,16 +177,12 @@ class ReviewSessionViewModel extends ChangeNotifier {
     if (card == null) {
       throw StateError('No current card to preview.');
     }
-    final now = clock();
-    final next = _scheduler.schedule(
+    return _scheduler.previewDelay(
       card.reviewState,
       grade,
-      now,
+      clock(),
       cardId: card.id,
     );
-    return next.phase.hasSteps
-        ? next.dueAt.difference(now)
-        : Duration(days: next.intervalDays);
   }
 
   /// Records the user's [grade] for the current card and advances the queue.

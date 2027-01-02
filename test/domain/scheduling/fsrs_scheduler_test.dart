@@ -7,6 +7,7 @@ import 'package:big_brain/domain/models/review_state.dart';
 import 'package:big_brain/domain/scheduling/fsrs.dart';
 import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/domain/scheduling/review_day.dart';
+import 'package:big_brain/domain/scheduling/review_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -302,6 +303,74 @@ void main() {
               .intervalDays,
       };
       expect(days.length, greaterThan(5));
+    });
+
+    group('of the steps', () {
+      int seconds(ReviewState state, ReviewGrade grade, int card) =>
+          const FsrsScheduler()
+              .schedule(state, grade, now, cardId: card)
+              .dueAt
+              .difference(now)
+              .inSeconds;
+
+      final second = answer(fresh, [good]);
+      final failed = answer(known(30), [again]);
+
+      test('up to 25 % more, never less, and spread out', () {
+        for (final (state, grade, delay, more) in [
+          (fresh, again, 60, 15),
+          (fresh, hard, 330, 82),
+          (fresh, good, 600, 150),
+          (second, hard, 600, 150),
+          (known(30), again, 600, 150),
+          (failed, hard, 900, 225),
+        ]) {
+          final all = [
+            for (var card = 1; card <= 400; card++) seconds(state, grade, card),
+          ];
+          final where = '$state $grade';
+          expect(all, everyElement(inInclusiveRange(delay, delay + more - 1)));
+          expect(all.reduce(min), lessThan(delay + more * 0.1), reason: where);
+          expect(
+            all.reduce(max),
+            greaterThan(delay + more * 0.9),
+            reason: where,
+          );
+          // Cards added together do not keep the same order.
+          final pairs = all.length - 1;
+          var swapped = 0;
+          for (var i = 0; i < pairs; i++) {
+            if (all[i] > all[i + 1]) swapped++;
+          }
+          expect(swapped / pairs, inInclusiveRange(0.35, 0.65), reason: where);
+        }
+      });
+
+      test('always the same for one card and one review', () {
+        for (var card = 1; card <= 50; card++) {
+          expect(seconds(fresh, good, card), seconds(fresh, good, card));
+        }
+      });
+
+      test('stays within the time a session can show a card in advance', () {
+        for (final state in [fresh, second, known(30), failed]) {
+          for (final grade in ReviewGrade.values) {
+            for (var card = 1; card <= 400; card++) {
+              final next = const FsrsScheduler().schedule(
+                state,
+                grade,
+                now,
+                cardId: card,
+              );
+              if (!next.phase.hasSteps) continue;
+              expect(
+                next.dueAt.difference(now),
+                lessThan(ReviewQueue.learnAhead),
+              );
+            }
+          }
+        }
+      });
     });
 
     test('none for the shortest intervals', () {

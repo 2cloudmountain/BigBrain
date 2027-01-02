@@ -20,8 +20,8 @@ class FsrsScheduler implements Scheduler {
 
   final Fsrs fsrs;
 
-  /// Changes the intervals a little, so that cards learned together do not
-  /// always come back together.
+  /// Changes the intervals and the delays of the steps a little, so that cards
+  /// learned together do not always come back together.
   final bool fuzz;
 
   /// Delays of a card being learned.
@@ -46,41 +46,18 @@ class FsrsScheduler implements Scheduler {
         : math.max(0, ReviewDay.of(last).daysUntil(ReviewDay.of(now)));
     final memory = fsrs.next(state.memory, grade, elapsedDays: elapsedDays);
 
-    ReviewState inSteps(CardPhase phase, int step, Duration delay) =>
-        ReviewState(
-          phase: phase,
-          step: step,
-          intervalDays: phase == CardPhase.relearning
-              ? fsrs.interval(memory).round().clamp(1, maxIntervalDays)
-              : 0,
-          memory: memory,
-          lastReviewedAt: now.toUtc(),
-          dueAt: now.toUtc().add(delay),
-        );
-
-    if (state.phase == CardPhase.review) {
-      if (grade == ReviewGrade.again) {
-        return inSteps(CardPhase.relearning, 0, relearningSteps.first);
-      }
-    } else {
-      final phase = state.phase == CardPhase.relearning
-          ? CardPhase.relearning
-          : CardPhase.learning;
-      final steps = phase == CardPhase.relearning
-          ? relearningSteps
-          : learningSteps;
-      // If a later version has fewer steps than when the card was saved.
-      final step = math.min(state.step, steps.length - 1);
-      switch (grade) {
-        case ReviewGrade.again:
-          return inSteps(phase, 0, steps.first);
-        case ReviewGrade.hard:
-          return inSteps(phase, step, _hardDelay(steps, step));
-        case ReviewGrade.good when step + 1 < steps.length:
-          return inSteps(phase, step + 1, steps[step + 1]);
-        case ReviewGrade.good || ReviewGrade.easy:
-          break; // The steps are finished.
-      }
+    final next = _nextStep(state, grade);
+    if (next != null) {
+      return ReviewState(
+        phase: next.phase,
+        step: next.step,
+        intervalDays: next.phase == CardPhase.relearning
+            ? fsrs.interval(memory).round().clamp(1, maxIntervalDays)
+            : 0,
+        memory: memory,
+        lastReviewedAt: now.toUtc(),
+        dueAt: now.toUtc().add(_fuzzDelay(next.delay, state, cardId)),
+      );
     }
 
     final days = _intervalDays(state, grade, elapsedDays, cardId);
@@ -91,6 +68,52 @@ class FsrsScheduler implements Scheduler {
       lastReviewedAt: now.toUtc(),
       dueAt: _daysLater(now, days),
     );
+  }
+
+  @override
+  Duration previewDelay(
+    ReviewState state,
+    ReviewGrade grade,
+    DateTime now, {
+    required int cardId,
+  }) =>
+      _nextStep(state, grade)?.delay ??
+      Duration(days: schedule(state, grade, now, cardId: cardId).intervalDays);
+
+  /// The learning step that follows [grade], with its exact delay, or null if
+  /// the card then waits for days.
+  static ({CardPhase phase, int step, Duration delay})? _nextStep(
+    ReviewState state,
+    ReviewGrade grade,
+  ) {
+    if (state.phase == CardPhase.review) {
+      return grade == ReviewGrade.again
+          ? (phase: CardPhase.relearning, step: 0, delay: relearningSteps.first)
+          : null;
+    }
+    final phase = state.phase == CardPhase.relearning
+        ? CardPhase.relearning
+        : CardPhase.learning;
+    final steps = phase == CardPhase.relearning
+        ? relearningSteps
+        : learningSteps;
+    // If a later version has fewer steps than when the card was saved.
+    final step = math.min(state.step, steps.length - 1);
+    return switch (grade) {
+      ReviewGrade.again => (phase: phase, step: 0, delay: steps.first),
+      ReviewGrade.hard => (
+        phase: phase,
+        step: step,
+        delay: _hardDelay(steps, step),
+      ),
+      ReviewGrade.good when step + 1 < steps.length => (
+        phase: phase,
+        step: step + 1,
+        delay: steps[step + 1],
+      ),
+      // The steps are finished.
+      ReviewGrade.good || ReviewGrade.easy => null,
+    };
   }
 
   /// Midday of the review day which is [days] after the one of [now].
@@ -192,6 +215,14 @@ class FsrsScheduler implements Scheduler {
     // The minimum can leave a single day: one more, to still have a choice.
     if (last == first && last > 2 && last < maxIntervalDays) last++;
     return (first, last);
+  }
+
+  /// Adds up to a quarter of [delay], and 5 minutes at most, like Anki.
+  Duration _fuzzDelay(Duration delay, ReviewState state, int cardId) {
+    final position = _fuzzPosition(state, cardId);
+    if (position == null) return delay;
+    final most = math.min(delay.inSeconds ~/ 4, 5 * 60);
+    return delay + Duration(seconds: (position * most).floor());
   }
 
   /// Random, but always the same for one card and one review: the last answer

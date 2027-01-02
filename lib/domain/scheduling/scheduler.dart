@@ -9,10 +9,18 @@ abstract interface class Scheduler {
   /// Computes the next [ReviewState] from the current [state], the user's
   /// [grade], and the review date [now].
   ///
-  /// Always gives the same result for the same values, so that a grade button
-  /// can show in advance what will be saved. [cardId] makes the small random
-  /// part of the intervals different for each card.
+  /// Always gives the same result for the same values. [cardId] makes the small
+  /// random part of the delays different for each card.
   ReviewState schedule(
+    ReviewState state,
+    ReviewGrade grade,
+    DateTime now, {
+    required int cardId,
+  });
+
+  /// Delay to show on a grade button: minutes for a learning step, without the
+  /// random part that [schedule] adds, else the exact number of days.
+  Duration previewDelay(
     ReviewState state,
     ReviewGrade grade,
     DateTime now, {

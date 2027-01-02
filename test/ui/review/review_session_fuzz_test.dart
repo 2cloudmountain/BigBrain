@@ -304,9 +304,7 @@ class _Run {
     log.add('${grade.name} for ${card.id} at $now');
     expect(
       vm.previewDelay(grade),
-      next.phase.hasSteps
-          ? next.dueAt.difference(now)
-          : Duration(days: next.intervalDays),
+      _scheduler.previewDelay(card.state, grade, now, cardId: card.id),
       reason: reason,
     );
 
