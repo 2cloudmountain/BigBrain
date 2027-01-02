@@ -266,14 +266,18 @@ void main() {
       expect((content.single as Map)['input'], isA<Map<String, Object?>>());
     });
 
-    test('an empty text is not sent back: the API would refuse it', () async {
-      server.answer([thinking('s'), textBlock(''), textBlock('Oui')]);
-      final end = await askEnd();
-      expect((jsonDecode(end.answer!.content) as Map)['content'], [
-        thinking('s'),
-        textBlock('Oui'),
-      ]);
-    });
+    for (final blank in ['', '\n\n', ' ']) {
+      test('a text without words (${jsonEncode(blank)}) is not sent back: the '
+          'API would refuse it', () async {
+        server.answer([thinking('s'), textBlock(blank), textBlock('\nOui ')]);
+        final end = await askEnd();
+        expect((jsonDecode(end.answer!.content) as Map)['content'], [
+          thinking('s'),
+          // As received.
+          textBlock('\nOui '),
+        ]);
+      });
+    }
 
     test('the other reasons to stop give no answer to send back', () async {
       for (final (stop, reason) in [

@@ -283,6 +283,15 @@ void main() {
     expectAppendOnly();
   });
 
+  test('empty lines before a tool are not sent back', () async {
+    server
+      ..answer([textBlock('\n\n'), search('a')], stop: 'tool_use')
+      ..answer([textBlock('Oui.')]);
+    final ids = await ask('?');
+    expect(server.messages.last[1], assistant([search('a')]));
+    expect((await answerOf(ids)).text, 'Oui.');
+  });
+
   test('status: thinking, searching, reading, writing, then nothing', () async {
     server
       ..answer([search('a', 'noyau')], stop: 'tool_use')

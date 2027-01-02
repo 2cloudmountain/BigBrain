@@ -383,8 +383,11 @@ class _ClaudeAnswer {
       for (final (index, block) in _content.indexed)
         if (index >= fallback ||
             const {'text', 'fallback'}.contains(block['type']))
-          // The API sometimes gives an empty text, but refuses to receive it.
-          if (block['type'] != 'text' || block['text'] != '') block,
+          // The API sometimes gives a text that is empty or only has line
+          // breaks, but refuses to receive it.
+          if (block['type'] != 'text' ||
+              (block['text'] as String).trim().isNotEmpty)
+            block,
     ];
   }();
 
