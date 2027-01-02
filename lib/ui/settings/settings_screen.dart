@@ -208,18 +208,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             showBottomHairline: true,
           ),
       if (_viewModel.canChooseProvider)
-        ReadingRow(
-          leading: const Icon(Icons.science_outlined),
-          title: 'Utiliser la vraie IA',
-          subtitle: _viewModel.isTrial
-              ? 'Version d’essai. Désactivé : cours et réponses inventés, sans '
-                    'appel payant.'
-              : 'Mode debug seulement. Désactivé : cours d’exemple, sans appel '
-                    'payant.',
-          onTap: () => _chooseAi(!_viewModel.usesRealAi),
-          backgroundColor: colors.paper,
-          trailing: Switch(value: _viewModel.usesRealAi, onChanged: _chooseAi),
-          showBottomHairline: true,
+        // One element for a screen reader: alone, the switch has no name.
+        MergeSemantics(
+          child: ReadingRow(
+            leading: const Icon(Icons.science_outlined),
+            title: 'Utiliser la vraie IA',
+            subtitle: _viewModel.isTrial
+                ? 'Version d’essai. Désactivé : cours et réponses inventés, '
+                      'sans appel payant.'
+                : 'Mode debug seulement. Désactivé : cours d’exemple, sans '
+                      'appel payant.',
+            onTap: () => _chooseAi(!_viewModel.usesRealAi),
+            backgroundColor: colors.paper,
+            trailing: Switch(
+              value: _viewModel.usesRealAi,
+              onChanged: _chooseAi,
+            ),
+            showBottomHairline: true,
+          ),
         ),
       ReadingRow(
         leading: const Icon(Icons.payments_outlined),

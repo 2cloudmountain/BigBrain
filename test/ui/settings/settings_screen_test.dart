@@ -120,6 +120,26 @@ void main() {
     await trial.close(tester);
   });
 
+  testWidgets('a screen reader gets one element for the choice of the AI', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final app = TestApp();
+    await app.open(tester, Routes.settings);
+    Matcher isChoice({required bool isOn}) =>
+        isSemantics(hasToggledState: true, isToggled: isOn, hasTapAction: true);
+    final node = tester.getSemantics(find.byType(Switch));
+    expect(node.label, contains('Utiliser la vraie IA'));
+    expect(node, isChoice(isOn: true));
+    expect(tester.getSemantics(find.text('Utiliser la vraie IA')), same(node));
+
+    tester.semantics.tap(find.semantics.byLabel(RegExp('la vraie IA')));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(find.byType(Switch)), isChoice(isOn: false));
+    await app.close(tester);
+    semantics.dispose();
+  });
+
   testWidgets('new cards per day: refused if empty, then saved', (
     tester,
   ) async {
