@@ -241,6 +241,49 @@ void main() {
     );
   });
 
+  // flutter_math_fork stopped while placing them: nothing was drawn below.
+  for (final tex in [
+    r'\begin{pmatrix}\end{pmatrix}',
+    r'\begin{matrix} \end{matrix}',
+    r'\begin{vmatrix}\hline\end{vmatrix}',
+    r'\begin{smallmatrix}\end{smallmatrix}',
+    r'\begin{array}{}\end{array}',
+    r'A = \frac{1}{\sqrt{\begin{bmatrix}\end{bmatrix}}} + 1',
+  ]) {
+    for (final sign in [r'$$', r'$']) {
+      testWidgets('an empty matrix shows its code: $sign$tex', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ListView(
+                children: [
+                  const MathMarkdown('Avant'),
+                  MathMarkdown('$sign$tex$sign'),
+                  const MathMarkdown('Après'),
+                ],
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(tester.widget<MathError>(find.byType(MathError)).tex, tex);
+        expect(
+          tester.getRect(findMarkdown('Après').first).top,
+          greaterThan(tester.getRect(find.byType(MathError)).top),
+        );
+      });
+    }
+  }
+
+  testWidgets('a matrix with empty cells is drawn', (tester) async {
+    await show(
+      tester,
+      r'$$\begin{pmatrix}&\\&\end{pmatrix}$$ $\begin{pmatrix}{}\end{pmatrix}$ '
+      r'$$\begin{cases}\end{cases}$$ $$\begin{array}{c}\end{array}$$',
+    );
+    expect(find.byType(MathError), findsNothing);
+  });
+
   testWidgets('the punctuation after an empty formula stays', (tester) async {
     await show(tester, r'Avant ${}$. Après');
     expect(find.textContaining('.', findRichText: true), findsWidgets);

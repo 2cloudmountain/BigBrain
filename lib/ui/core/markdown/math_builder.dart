@@ -21,7 +21,7 @@ class MathBuilder extends MarkdownElementBuilder {
   ) {
     final tex = element.textContent;
     final display = element.attributes[displayAttribute] == 'true';
-    final math = Math.tex(
+    final formula = Math.tex(
       tex,
       mathStyle: display ? MathStyle.display : MathStyle.text,
       // Same size and color as the text around (bold inside **...**).
@@ -35,6 +35,13 @@ class MathBuilder extends MarkdownElementBuilder {
         return MathError(tex: tex, display: display);
       },
     );
+
+    // flutter_math_fork reads a matrix without any cell, but stops while placing
+    // it: nothing was drawn from there to the end of the page.
+    final isEmptyMatrix = _hasEmptyMatrix(formula.ast?.greenRoot);
+    final math = isEmptyMatrix
+        ? MathError(tex: tex, display: display)
+        : formula;
 
     if (display) {
       // On its own line, centered. A formula wider than the screen scrolls
@@ -54,9 +61,11 @@ class MathBuilder extends MarkdownElementBuilder {
     // texBreak cuts the formula after its = and + signs, so that a long
     // formula can continue on the next line, as on paper.
     List<Widget> parts;
-    var unreadable = math.parseError != null;
+    var unreadable = formula.parseError != null || isEmptyMatrix;
     try {
-      parts = _withTrailingSpace(math.texBreak().parts);
+      parts = isEmptyMatrix
+          ? [math]
+          : _withTrailingSpace(formula.texBreak().parts);
     } on Object catch (error) {
       // texBreak refuses a line break outside an environment (\\, \cr or
       // \newline), and onErrorFallback does not cover it: show the code too.
@@ -98,6 +107,12 @@ class MathBuilder extends MarkdownElementBuilder {
     );
   }
 }
+
+/// True if [node] has a matrix without any cell inside. An array without rows
+/// is not one: its columns are written before.
+bool _hasEmptyMatrix(GreenNode? node) =>
+    node is MatrixNode && node.cols == 0 ||
+    (node?.children.any(_hasEmptyMatrix) ?? false);
 
 Widget _withPunctuation(Widget part, String punctuation, TextStyle? style) =>
     Row(
