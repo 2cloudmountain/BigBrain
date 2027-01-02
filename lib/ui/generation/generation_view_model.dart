@@ -154,7 +154,7 @@ class GenerationViewModel extends ChangeNotifier {
   /// Returns null if it worked, otherwise the message to show.
   Future<String?> giveUp() async {
     try {
-      await _generations.deleteGeneration(generationId);
+      await _generator.abandon(generationId);
       return null;
     } catch (error) {
       debugPrint('GenerationViewModel.giveUp: $error');

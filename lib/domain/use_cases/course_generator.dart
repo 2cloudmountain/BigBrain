@@ -59,6 +59,9 @@ class CourseGenerator {
   /// The calls to [retry] that are not finished.
   final _retrying = <int, Future<void>>{};
 
+  /// The calls to the AI in progress, by generation. Completed by [abandon].
+  final _calls = <int, Completer<void>>{};
+
   /// The answers that could not be saved (phone full), by generation. Kept for
   /// the next attempt: they are already paid for.
   final _unsaved = <int, String>{};
@@ -106,6 +109,16 @@ class CourseGenerator {
     await _running[id];
     await _generations.clearError(id);
     await run(id);
+  }
+
+  /// Gives up a generation, even during a call to the AI: the call is stopped,
+  /// and what it has already used is counted.
+  Future<void> abandon(int id) async {
+    // First: if it fails, the work goes on.
+    await _generations.deleteGeneration(id);
+    _calls.remove(id)?.complete();
+    _steps.remove(id);
+    _showProgress();
   }
 
   /// Continues, one after the other, the generations cut by the closing of
@@ -242,6 +255,7 @@ class CourseGenerator {
   Future<void> _call(Generation generation, AiTask task) async {
     final unsaved = _unsaved[generation.id];
     if (unsaved != null) return _saveAgain(generation, task, unsaved);
+    final abandoned = _calls[generation.id] = Completer<void>();
     AiResponse? response;
     final start = _now();
     var duration = Duration.zero;
@@ -272,6 +286,7 @@ class CourseGenerator {
               : const [],
           isAbandoned: () async =>
               await _generations.getGeneration(generation.id) == null,
+          whenAbandoned: abandoned.future,
         ),
       );
       duration = _now().difference(start);
@@ -305,6 +320,8 @@ class CourseGenerator {
         _toAiException(error),
         response == null ? null : _toCall(task, response, duration),
       );
+    } finally {
+      _calls.remove(generation.id);
     }
   }
 

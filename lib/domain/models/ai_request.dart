@@ -45,6 +45,7 @@ class AiRequest {
     this.text = '',
     this.files = const [],
     this.isAbandoned,
+    this.whenAbandoned,
   });
 
   final AiTask task;
@@ -66,6 +67,10 @@ class AiRequest {
   /// True if nobody waits for the answer any more. Asked before each new
   /// attempt after a refusal of the AI: it would be paid for nothing.
   final Future<bool> Function()? isAbandoned;
+
+  /// Ends when the user gives up: the call is then stopped, even in the middle
+  /// of the answer. It fails with what it has used, if that is known.
+  final Future<void>? whenAbandoned;
 }
 
 /// The complete answer of the AI.

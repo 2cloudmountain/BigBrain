@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:big_brain/data/services/ai/claude_api_service.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/document_kind.dart';
@@ -15,8 +17,11 @@ import 'package:big_brain/ui/core/design/poster_message.dart';
 import 'package:big_brain/ui/core/design/step_line.dart';
 import 'package:big_brain/ui/generation/generation_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../helpers/test_ai.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/test_files.dart';
 
@@ -195,6 +200,49 @@ void main() {
     await work;
     expect(await app.db.select(app.db.generations).get(), isEmpty);
     expect(await app.db.select(app.db.courses).get(), isEmpty);
+    await app.close(tester);
+  });
+
+  testWidgets('giving up during a call stops it, counts it and removes its '
+      'notification', (tester) async {
+    final answer = StreamController<List<int>>();
+    var isCut = false;
+    final claude = ClaudeApiService(
+      // As the real client: once aborted, the answer ends with an error.
+      client: MockClient.streaming((request, _) async {
+        unawaited(
+          (request as http.Abortable).abortTrigger!.then((_) {
+            isCut = true;
+            answer.addError(http.RequestAbortedException());
+            return answer.close();
+          }),
+        );
+        return http.StreamedResponse(answer.stream, 200);
+      }),
+      readKey: () async => testKey,
+    );
+    final app = TestApp(ask: claude.ask);
+    final id = await addGeneration(app);
+    unawaited(app.generator.run(id));
+    await app.open(tester, Routes.settings);
+    router.go(Routes.generation(id));
+    answer.add(utf8.encode(claudeStream(['x' * 300], finished: false)));
+    await pumpABit(tester);
+    expect(app.background.log.last, 'progress {$id: course}');
+
+    await tester.tap(find.byTooltip('Abandonner ce cours'));
+    await pumpABit(tester);
+    await tester.tap(find.text('Abandonner'));
+    await tester.pumpAndSettle();
+    expect(app.background.log.last, 'progress {}');
+    expect(isCut, isTrue);
+    // Closing a stream needs a real moment: the time is simulated here.
+    await tester.runAsync(pumpEventQueue);
+    await pumpABit(tester);
+    // What is known, and the text received: 300 characters.
+    final expense = (await app.db.select(app.db.aiExpenses).get()).single;
+    expect((expense.inputTokens, expense.outputTokens), (120, 100));
+    expect(await app.db.select(app.db.generations).get(), isEmpty);
     await app.close(tester);
   });
 

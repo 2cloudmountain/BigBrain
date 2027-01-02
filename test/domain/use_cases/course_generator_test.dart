@@ -294,6 +294,44 @@ void main() {
     expect(await count('ai_expenses'), 1);
   });
 
+  test(
+    'abandoned during a call: stopped, and what it used is counted',
+    () async {
+      final called = Completer<void>();
+      final background = FakeGenerationBackground();
+      final generator = CourseGenerator(
+        background: background,
+        generations: generations,
+        loadPrompt: readAsset,
+        ask: (request) async {
+          called.complete();
+          await request.whenAbandoned;
+          throw const AiException(
+            AiErrorKind.network,
+            'abandoned',
+            AiResponse(
+              text: '',
+              model: 'test',
+              inputTokens: 7,
+              outputTokens: 3,
+            ),
+          );
+        },
+      );
+      final id = await add();
+      final work = generator.run(id);
+      await called.future;
+      await generator.abandon(id);
+      expect(background.log.last, 'progress {}');
+
+      await work;
+      expect(await generations.getGeneration(id), isNull);
+      final expense = (await db.select(db.aiExpenses).get()).single;
+      expect((expense.inputTokens, expense.outputTokens), (7, 3));
+      expect(background.log, isNot(contains(startsWith('failure'))));
+    },
+  );
+
   test('deleting the course does not start the generation again', () async {
     final id = await add();
     await generator.run(id);

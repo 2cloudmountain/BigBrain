@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:http/http.dart' as http;
 
 import '../../../domain/models/ai_exception.dart';
@@ -19,12 +22,18 @@ class ClaudeApiService implements AiService {
 
   @override
   Future<AiResponse> ask(AiRequest request) => _guard(() async {
+    var isAbandoned = false;
+    unawaited(request.whenAbandoned?.then((_) => isAbandoned = true));
     final response = await _claude.send(
       buildClaudeBody(request),
       beta: ClaudeClient.fallbackBeta,
       isAbandoned: request.isAbandoned,
+      whenStopped: request.whenAbandoned,
     );
-    return _readAnswer(_claude.events(response));
+    return _readAnswer(
+      _claude.events(response),
+      isAbandoned: () => isAbandoned,
+    );
   });
 
   /// Makes a tiny real call. Throws an AiException if the key does not work.
@@ -48,32 +57,56 @@ class ClaudeApiService implements AiService {
   ///
   /// The API sends events: message_start, then many content_block_delta (pieces
   /// of text), then message_delta (why it stopped) and message_stop.
-  Future<AiResponse> _readAnswer(Stream<Map<String, Object?>> events) async {
+  ///
+  /// The error of an answer stopped by the user ([isAbandoned]) contains what
+  /// it has used: it is billed too.
+  Future<AiResponse> _readAnswer(
+    Stream<Map<String, Object?>> events, {
+    required bool Function() isAbandoned,
+  }) async {
     final text = StringBuffer();
     var model = claudeModel;
     var inputTokens = 0;
     var outputTokens = 0;
     String? stopReason;
+    var started = false;
     var finished = false;
 
-    await for (final event in events) {
-      switch (event) {
-        case {'type': 'message_start', 'message': final Map message}:
-          model = message['model'] as String;
-          inputTokens = (message['usage'] as Map)['input_tokens'] as int;
-        case {
-          'type': 'content_block_delta',
-          'delta': {'type': 'text_delta', 'text': final String piece},
-        }:
-          text.write(piece);
-        case {'type': 'message_delta', 'delta': final Map delta}:
-          stopReason = delta['stop_reason'] as String?;
-          // The total since the beginning, not only the last piece.
-          outputTokens = (event['usage'] as Map)['output_tokens'] as int;
-        case {'type': 'message_stop'}:
-          finished = true;
-        // The other events (ping, thinking...) are not needed.
+    try {
+      await for (final event in events) {
+        switch (event) {
+          case {'type': 'message_start', 'message': final Map message}:
+            started = true;
+            model = message['model'] as String;
+            inputTokens = (message['usage'] as Map)['input_tokens'] as int;
+          case {
+            'type': 'content_block_delta',
+            'delta': {'type': 'text_delta', 'text': final String piece},
+          }:
+            text.write(piece);
+          case {'type': 'message_delta', 'delta': final Map delta}:
+            stopReason = delta['stop_reason'] as String?;
+            // The total since the beginning, not only the last piece.
+            outputTokens = (event['usage'] as Map)['output_tokens'] as int;
+          case {'type': 'message_stop'}:
+            finished = true;
+          // The other events (ping, thinking...) are not needed.
+        }
       }
+    } catch (_) {
+      if (!started || !isAbandoned()) rethrow;
+      // The API only gives the final count at the end. Estimated as in the
+      // chat: about 3 characters per token, without the hidden thinking.
+      throw AiException(
+        AiErrorKind.network,
+        'abandoned',
+        AiResponse(
+          text: text.toString(),
+          model: model,
+          inputTokens: inputTokens,
+          outputTokens: max(outputTokens, (text.length / 3).ceil()),
+        ),
+      );
     }
 
     // The connection closed before the end: the text is incomplete.

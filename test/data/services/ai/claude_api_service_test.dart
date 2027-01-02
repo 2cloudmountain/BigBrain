@@ -170,6 +170,58 @@ void main() {
       );
     });
 
+    for (final (name, start, tokens) in [
+      // 300 characters received: estimated, the API only counts at the end.
+      (
+        'during the answer: what it used',
+        claudeStream(['x' * 300], finished: false),
+        (120, 100),
+      ),
+      ('before the answer: nothing is known', '', null),
+    ]) {
+      test('abandoned $name', () async {
+        final abandoned = Completer<void>();
+        final answer = StreamController<List<int>>(
+          onListen: () => Timer.run(abandoned.complete),
+        )..add(utf8.encode(start));
+        final client = MockClient.streaming((request, _) async {
+          // As the real client: once aborted, the answer ends with an error.
+          unawaited(
+            (request as http.Abortable).abortTrigger!.then((_) {
+              answer.addError(http.RequestAbortedException());
+              return answer.close();
+            }),
+          );
+          return http.StreamedResponse(answer.stream, 200);
+        });
+        final call =
+            ClaudeApiService(client: client, readKey: () async => testKey).ask(
+              AiRequest(
+                task: AiTask.review,
+                instructions: 'x',
+                text: 'x',
+                whenAbandoned: abandoned.future,
+              ),
+            );
+        await expectLater(
+          call,
+          throwsA(
+            isA<AiException>().having(
+              (e) => switch (e.response) {
+                final response? => (
+                  response.inputTokens,
+                  response.outputTokens,
+                ),
+                null => null,
+              },
+              'tokens',
+              tokens,
+            ),
+          ),
+        );
+      });
+    }
+
     test('error in the middle of the answer: not sent again', () async {
       final start = claudeStream(['début'], finished: false);
       const error = '{"type":"error","error":{"type":"overloaded_error"}}';
