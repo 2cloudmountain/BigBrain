@@ -2,10 +2,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/repositories/browsing_memory_repository.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/course_summary.dart';
-import '../../domain/models/document_kind.dart';
 import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
 import '../core/design/action_block.dart';
@@ -19,29 +19,17 @@ import '../core/design/folder_row.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
-import '../core/document_kind_name.dart';
-import '../core/snack_bars.dart';
-import '../generation/create_cards.dart';
-import '../note_export/course_export.dart';
 import '../subjects/subject_name_dialog.dart';
 import '../subjects/subject_options_menu.dart';
-import '../subjects/subject_picker_screen.dart';
-import 'course_kind_dialog.dart';
+import 'course_options_menu.dart';
 import 'courses_view_model.dart';
+import 'folder_entries.dart';
+import 'resume_row.dart';
 
-/// Choices of the menu of a course.
-enum _CourseAction {
-  review,
-  createCards,
-  export,
-  rename,
-  move,
-  changeKind,
-  delete,
-}
-
-/// One folder: the folders inside it, then its courses. The path at the top
-/// leads to the folders that contain it, and "back" to its parent.
+/// One folder: the folders inside it, then its courses. The folders unfold in
+/// place, except those that have their own screen (see FolderScreens). The path
+/// at the top leads to the folders that contain it, and "back" to the closest
+/// one that has a screen.
 ///
 /// Follows template B ("Écran ouvert") in DESIGN.md:
 /// - Compact (< 1000 dp): full-bleed colored header for the folder, then
@@ -74,8 +62,9 @@ class _CoursesScreenState extends State<CoursesScreen> {
     // Inside the State, the constructor's values are reached with widget.
     _viewModel = CoursesViewModel(
       widget.subjectId,
-      context.read<CourseRepository>(),
       context.read<SubjectRepository>(),
+      context.read<CourseRepository>(),
+      context.read<BrowsingMemoryRepository>(),
     );
   }
 
@@ -94,13 +83,14 @@ class _CoursesScreenState extends State<CoursesScreen> {
     return ListenableBuilder(
       listenable: _viewModel,
       builder: (context, _) {
-        final parentId = _viewModel.subject?.parentId;
+        final backFolder = _viewModel.backFolder;
         // go_router only knows the root of the tab under this screen. Inside
-        // another folder, "back" is stopped here and opens the parent instead.
+        // another folder that has a screen, "back" is stopped here and opens
+        // that folder instead.
         return PopScope(
-          canPop: parentId == null,
+          canPop: backFolder == null,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _openFolder(parentId);
+            if (!didPop) _openFolder(backFolder?.id);
           },
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -129,6 +119,19 @@ class _CoursesScreenState extends State<CoursesScreen> {
   /// Opens another folder (null: the root) in place of this one.
   void _openFolder(int? id) =>
       context.go(id == null ? Routes.courses : Routes.subjectCourses(id));
+
+  /// Opens a folder of the path. One that only unfolds has no screen: it is
+  /// shown unfolded, in the closest one that has, or at the root.
+  void _openAncestor(Subject folder) {
+    final shown = _viewModel.closestWithScreen(folder.id);
+    if (shown?.id != folder.id) _viewModel.reveal(folder);
+    _openFolder(shown?.id);
+  }
+
+  /// go (not push): the reader is a sub-route of this screen, so "back" returns
+  /// here, wherever the course is.
+  void _openCourse(CourseSummary course) =>
+      context.go(Routes.courseReader(widget.subjectId, course.id));
 
   void _openNewCourse() => context.push(Routes.newCourseIn(widget.subjectId));
 
@@ -163,7 +166,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
       path: [
         if (subject != null) (name: 'Dossiers', onTap: () => _openFolder(null)),
         for (final ancestor in _viewModel.ancestors)
-          (name: ancestor.name, onTap: () => _openFolder(ancestor.id)),
+          (name: ancestor.name, onTap: () => _openAncestor(ancestor)),
       ],
       // The next actions on the open folder go in this menu.
       actions: [
@@ -178,9 +181,12 @@ class _CoursesScreenState extends State<CoursesScreen> {
             actions: _viewModel,
             tooltip: 'Options du dossier',
             iconColor: AppColors.onFlat,
-            canImport: true,
+            // Both are already on this screen.
+            canAdd: false,
             onDeleted: () {
-              if (mounted) _openFolder(subject.parentId);
+              if (mounted) {
+                _openFolder(_viewModel.closestWithScreen(subject.parentId)?.id);
+              }
             },
           ),
         ],
@@ -206,6 +212,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
       );
     }
 
+    final resumeRow = _buildResumeRow();
     if (_rowCount == 0) {
       return CustomScrollView(
         slivers: [
@@ -214,7 +221,10 @@ class _CoursesScreenState extends State<CoursesScreen> {
             child: SafeArea(
               top: false,
               bottom: false,
-              child: _buildEmptyMessage(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [?resumeRow, _buildEmptyMessage(context)],
+              ),
             ),
           ),
         ],
@@ -227,9 +237,14 @@ class _CoursesScreenState extends State<CoursesScreen> {
         SliverSafeArea(
           top: false,
           bottom: false,
-          sliver: SliverList.builder(
-            itemCount: _rowCount,
-            itemBuilder: (context, index) => _buildRow(index),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              if (resumeRow != null) SliverToBoxAdapter(child: resumeRow),
+              SliverList.builder(
+                itemCount: _rowCount,
+                itemBuilder: (context, index) => _buildRow(index),
+              ),
+            ],
           ),
         ),
       ],
@@ -241,12 +256,22 @@ class _CoursesScreenState extends State<CoursesScreen> {
     if (_viewModel.isLoading) {
       rightContent = const Center(child: StatusRing());
     } else if (_rowCount == 0) {
-      rightContent = SingleChildScrollView(child: _buildEmptyMessage(context));
+      rightContent = SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [?_buildResumeRow(), _buildEmptyMessage(context)],
+        ),
+      );
     } else {
-      rightContent = ListView.builder(
-        padding: EdgeInsets.zero,
-        itemCount: _rowCount,
-        itemBuilder: (context, index) => _buildRow(index),
+      final resumeRow = _buildResumeRow();
+      rightContent = CustomScrollView(
+        slivers: [
+          if (resumeRow != null) SliverToBoxAdapter(child: resumeRow),
+          SliverList.builder(
+            itemCount: _rowCount,
+            itemBuilder: (context, index) => _buildRow(index),
+          ),
+        ],
       );
     }
 
@@ -281,147 +306,55 @@ class _CoursesScreenState extends State<CoursesScreen> {
         : _buildCourseRow(_viewModel.courses[index - children.length]);
   }
 
-  Widget _buildFolderRow(Subject folder) => FolderRow(
-    name: folder.name,
-    artIndex: folder.id,
-    onTap: () => _openFolder(folder.id),
-    trailing: SubjectOptionsMenu(subject: folder, actions: _viewModel),
-  );
+  Widget _buildFolderRow(Subject folder) {
+    final hasOwnScreen = _viewModel.hasOwnScreen(folder);
+    final isOpen = !hasOwnScreen && _viewModel.isOpen(folder);
+    return FolderRow(
+      key: ValueKey(folder.id),
+      name: folder.name,
+      artIndex: folder.id,
+      onTap: () =>
+          hasOwnScreen ? _openFolder(folder.id) : _viewModel.toggle(folder),
+      trailing: SubjectOptionsMenu(
+        subject: folder,
+        actions: _viewModel,
+        onFolderAdded: () => _viewModel.reveal(folder),
+      ),
+      isOpen: hasOwnScreen ? null : isOpen,
+      entries: isOpen
+          ? folderEntries(
+              _viewModel,
+              folder,
+              openFolder: (folder) => _openFolder(folder.id),
+              openCourse: _openCourse,
+            )
+          : const [],
+    );
+  }
 
   Widget _buildCourseRow(CourseSummary course) {
     return ReadingRow(
       title: course.title,
-      // Most documents are courses: only the others say what they are.
-      subtitle: course.kind.isCorrection ? documentKindName(course.kind) : null,
-      trailing: _buildOptionsMenu(course),
+      subtitle: courseDetail(course),
+      trailing: CourseOptionsMenu(
+        course: course,
+        actions: _viewModel,
+        hasNoCards: _viewModel.hasNoCards(course),
+      ),
       backgroundColor: AppColors.of(context).paper,
       showBottomHairline: true,
-      // go (not push), as for the subjects: the reader is a sub-route.
-      onTap: () => context.go(Routes.courseReader(widget.subjectId, course.id)),
+      onTap: () => _openCourse(course),
     );
   }
 
-  Widget _buildOptionsMenu(CourseSummary course) {
-    return PopupMenuButton<_CourseAction>(
-      tooltip: 'Options',
-      icon: const Icon(Icons.more_vert),
-      onSelected: (action) {
-        switch (action) {
-          case _CourseAction.review:
-            // push: closing the session returns to this list.
-            context.push(Routes.reviewCourses(widget.subjectId, [course.id]));
-          case _CourseAction.createCards:
-            createCards(context, courseId: course.id, title: course.title);
-          case _CourseAction.export:
-            exportCourse(context, courseId: course.id);
-          case _CourseAction.rename:
-            _renameCourse(course);
-          case _CourseAction.move:
-            _moveCourse(course);
-          case _CourseAction.changeKind:
-            _changeKind(course);
-          case _CourseAction.delete:
-            _deleteCourse(course);
-        }
-      },
-      itemBuilder: (context) => [
-        const PopupMenuItem(
-          value: _CourseAction.review,
-          child: Text('Réviser'),
-        ),
-        if (_viewModel.hasNoCards(course))
-          const PopupMenuItem(
-            value: _CourseAction.createCards,
-            child: Text('Créer les fiches'),
-          ),
-        const PopupMenuItem(
-          value: _CourseAction.export,
-          child: Text('Exporter en Markdown'),
-        ),
-        const PopupMenuItem(
-          value: _CourseAction.rename,
-          child: Text('Renommer'),
-        ),
-        const PopupMenuItem(value: _CourseAction.move, child: Text('Déplacer')),
-        const PopupMenuItem(
-          value: _CourseAction.changeKind,
-          child: Text('Changer le type'),
-        ),
-        const PopupMenuItem(
-          value: _CourseAction.delete,
-          child: Text('Supprimer'),
-        ),
-      ],
-    );
-  }
-
-  /// Asks for the new title (the field starts with the current one).
-  Future<void> _renameCourse(CourseSummary course) => showDialog<void>(
-    context: context,
-    builder: (context) => SubjectNameDialog(
-      title: 'Renommer le cours',
-      fieldLabel: 'Titre du cours',
-      confirmLabel: 'Renommer',
-      initialName: course.title,
-      onConfirm: (title) => _viewModel.renameCourse(course, title),
+  /// The last course read, above the folders. Null if there is none.
+  Widget? _buildResumeRow() => switch (_viewModel.lastCourse) {
+    final course? when _viewModel.subject != null => ResumeRow(
+      course: course,
+      onTap: () => _openCourse(course),
     ),
-  );
-
-  Future<void> _moveCourse(CourseSummary course) => SubjectPickerScreen.open(
-    context,
-    SubjectPickerScreen(
-      title: 'Déplacer',
-      confirmLabel: 'Déplacer ici',
-      confirmIcon: Icons.drive_file_move_outlined,
-      artIndex: course.subjectId,
-      initialId: course.subjectId,
-      mustChange: true,
-      // Never null: the root is not proposed.
-      onConfirm: (id) => _viewModel.moveCourse(course, id!),
-    ),
-  );
-
-  Future<void> _changeKind(CourseSummary course) async {
-    final kind = await showDialog<DocumentKind>(
-      context: context,
-      builder: (context) => CourseKindDialog(course),
-    );
-    if (kind == null || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final error = await _viewModel.changeKind(course, kind);
-    if (error != null) showMessage(messenger, error);
-  }
-
-  /// Asks for confirmation, then deletes.
-  Future<void> _deleteCourse(CourseSummary course) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        // The title contains the one of the course, which can be long.
-        scrollable: true,
-        title: Text('Supprimer «\u00A0${course.title}\u00A0»\u00A0?'),
-        content: const Text(
-          'Ses fiches et leur historique de révision seront supprimés aussi. '
-          'Cette action est définitive.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
-    );
-    // null when the dialog is closed by tapping outside it.
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final error = await _viewModel.deleteCourse(course);
-    if (error != null) showMessage(messenger, error);
-  }
+    _ => null,
+  };
 
   Widget _buildEmptyMessage(BuildContext context) {
     final colors = AppColors.of(context);

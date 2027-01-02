@@ -75,6 +75,14 @@ abstract final class Routes {
   static String courseCards(int subjectId, int courseId) =>
       '${courseReader(subjectId, courseId)}/cards';
 
+  /// Reader of one course opened from the root of the Courses tab, e.g.
+  /// /courses/documents/7: "back" returns to the root, not to its folder.
+  static String courseFromRoot(int courseId) => '$courses/documents/$courseId';
+
+  /// Cards of a course opened with [courseFromRoot].
+  static String courseCardsFromRoot(int courseId) =>
+      '${courseFromRoot(courseId)}/cards';
+
   /// Browse all cards of one subject, e.g. /cards/subjects/3.
   static String browseSubject(int subjectId) => '$cards/subjects/$subjectId';
 
@@ -126,6 +134,33 @@ final GoRouter router = GoRouter(
               // branch, it keeps the bottom bar.
               routes: [
                 GoRoute(
+                  path: 'documents/:courseId',
+                  builder: (context, state) {
+                    final id = int.tryParse(state.pathParameters['courseId']!);
+                    if (id == null) return const NotFoundScreen();
+                    return CourseReaderScreen(
+                      key: ValueKey(id),
+                      courseId: id,
+                      cardsLocation: Routes.courseCardsFromRoot(id),
+                    );
+                  },
+                  routes: [
+                    GoRoute(
+                      path: 'cards',
+                      builder: (context, state) {
+                        final id = int.tryParse(
+                          state.pathParameters['courseId']!,
+                        );
+                        if (id == null) return const NotFoundScreen();
+                        return BrowseScreen.course(
+                          key: ValueKey(id),
+                          courseId: id,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                GoRoute(
                   // :subjectId is a parameter: in /courses/subjects/3, it
                   // is "3" (always a String, hence int.tryParse).
                   path: 'subjects/:subjectId',
@@ -145,10 +180,18 @@ final GoRouter router = GoRouter(
                         final id = int.tryParse(
                           state.pathParameters['courseId']!,
                         );
-                        if (id == null) return const NotFoundScreen();
+                        final folderId = int.tryParse(
+                          state.pathParameters['subjectId']!,
+                        );
+                        if (id == null || folderId == null) {
+                          return const NotFoundScreen();
+                        }
+                        // The folder of the path is the screen under this one.
+                        // The course can be deeper inside, or elsewhere.
                         return CourseReaderScreen(
                           key: ValueKey(id),
                           courseId: id,
+                          cardsLocation: Routes.courseCards(folderId, id),
                         );
                       },
                       routes: [
@@ -256,11 +299,7 @@ final GoRouter router = GoRouter(
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['courseId']!);
         if (id == null) return const NotFoundScreen();
-        return CourseReaderScreen(
-          key: ValueKey(id),
-          courseId: id,
-          isAboveTabs: true,
-        );
+        return CourseReaderScreen(key: ValueKey(id), courseId: id);
       },
     ),
     GoRoute(

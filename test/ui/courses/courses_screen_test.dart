@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:big_brain/data/repositories/browsing_memory_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/domain/models/course_summary.dart';
@@ -35,6 +36,7 @@ void main() {
             value: _FakeCourseRepository(controller.stream),
           ),
           Provider<SubjectRepository>.value(value: app.subjects),
+          Provider<BrowsingMemoryRepository>.value(value: app.memory),
         ],
         child: MaterialApp(
           theme: lightTheme,
@@ -355,10 +357,10 @@ class _FakeCourseRepository implements CourseRepository {
   final Stream<List<CourseSummary>> _stream;
 
   @override
-  Stream<List<CourseSummary>> watchCoursesOfSubject(int subjectId) => _stream;
+  Stream<List<CourseSummary>> watchAllCourses() => _stream;
 
   @override
-  Stream<Set<int>> watchCoursesWithCards(int subjectId) => const Stream.empty();
+  Stream<Set<int>> watchCoursesWithCards() => const Stream.empty();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

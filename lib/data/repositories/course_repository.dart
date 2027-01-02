@@ -25,17 +25,16 @@ class CourseRepository {
   Stream<List<CourseSummary>> watchCoursesOfSubject(int subjectId) =>
       _watchSummaries(where: _db.courses.subjectId.equals(subjectId));
 
-  /// The courses directly in one subject that have at least one card. Emits
-  /// again when a course or a card changes.
-  Stream<Set<int>> watchCoursesWithCards(int subjectId) {
+  /// The courses that have at least one card. Emits again when a course or a
+  /// card changes.
+  Stream<Set<int>> watchCoursesWithCards() {
     final query = _db.selectOnly(_db.courses)
       ..addColumns([_db.courses.id])
       ..where(
-        _db.courses.subjectId.equals(subjectId) &
-            existsQuery(
-              _db.select(_db.cards)
-                ..where((c) => c.courseId.equalsExp(_db.courses.id)),
-            ),
+        existsQuery(
+          _db.select(_db.cards)
+            ..where((c) => c.courseId.equalsExp(_db.courses.id)),
+        ),
       );
     return query
         .map((row) => row.read(_db.courses.id)!)

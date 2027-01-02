@@ -1,17 +1,25 @@
 import 'dart:async';
 
 import 'package:drift/native.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:big_brain/data/repositories/browsing_memory_repository.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/ui/subjects/subjects_view_model.dart';
 
-/// Completes the next time the ViewModel calls notifyListeners.
-/// Must be called BEFORE the action that causes the change.
-Future<void> nextChange(ChangeNotifier notifier) {
+import '../../helpers/test_files.dart';
+
+/// Completes the next time the folders shown change, or at the end of the
+/// loading. Must be called BEFORE the action that causes the change.
+Future<void> nextChange(SubjectsViewModel notifier) {
+  String shown() =>
+      notifier.isLoading ? '' : '${notifier.subjects.map((s) => s.name)}';
+  final before = shown();
   final completer = Completer<void>();
   void listener() {
+    // The courses and the cards arrive separately.
+    if (shown() == before) return;
     notifier.removeListener(listener);
     completer.complete();
   }
@@ -25,6 +33,12 @@ void main() {
   late SubjectRepository repository;
   late SubjectsViewModel viewModel;
 
+  SubjectsViewModel openRoot() => SubjectsViewModel(
+    repository,
+    CourseRepository(db),
+    BrowsingMemoryRepository(FakeMemoryFile()),
+  );
+
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     repository = SubjectRepository(db);
@@ -36,7 +50,7 @@ void main() {
 
   test('is loading at first, then shows the subjects', () async {
     await repository.addSubject('Analyse');
-    viewModel = SubjectsViewModel(repository);
+    viewModel = openRoot();
     expect(viewModel.isLoading, isTrue);
 
     await nextChange(viewModel);
@@ -48,7 +62,7 @@ void main() {
   });
 
   test('addSubject: the new subject arrives through the Stream', () async {
-    viewModel = SubjectsViewModel(repository);
+    viewModel = openRoot();
     await nextChange(viewModel); // first (empty) list
 
     final change = nextChange(viewModel);
@@ -63,7 +77,7 @@ void main() {
 
   test('addSubject refuses an empty name and a name taken', () async {
     await repository.addSubject('Analyse');
-    viewModel = SubjectsViewModel(repository);
+    viewModel = openRoot();
     await nextChange(viewModel);
 
     expect(await viewModel.addSubject('   '), 'Le nom ne peut pas être vide.');
@@ -78,7 +92,7 @@ void main() {
   test('a database problem gives a message, not a crash', () async {
     final id = await repository.addSubject('Analyse');
     final subject = await repository.getSubject(id);
-    viewModel = SubjectsViewModel(repository);
+    viewModel = openRoot();
     await nextChange(viewModel);
     // Closed on purpose: every write then fails.
     await db.close();
@@ -100,7 +114,7 @@ void main() {
 
   test('renameSubject changes the name in the list', () async {
     await repository.addSubject('Analyse');
-    viewModel = SubjectsViewModel(repository);
+    viewModel = openRoot();
     await nextChange(viewModel);
 
     final change = nextChange(viewModel);
@@ -119,7 +133,7 @@ void main() {
   test('deleteSubject removes it from the list without reloading', () async {
     await repository.addSubject('Algèbre');
     await repository.addSubject('Analyse');
-    viewModel = SubjectsViewModel(repository);
+    viewModel = openRoot();
     await nextChange(viewModel);
 
     final change = nextChange(viewModel);
@@ -132,7 +146,7 @@ void main() {
   });
 
   test('after dispose, a change in the database is ignored', () async {
-    viewModel = SubjectsViewModel(repository);
+    viewModel = openRoot();
     await nextChange(viewModel);
     viewModel.dispose();
 

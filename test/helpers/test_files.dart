@@ -6,9 +6,11 @@ import 'package:big_brain/data/services/ai/fake_ai_service.dart';
 import 'package:big_brain/data/services/backup/backup_files.dart';
 import 'package:big_brain/data/services/files/generation_files.dart';
 import 'package:big_brain/data/services/files/page_picker.dart';
+import 'package:big_brain/data/services/memory/browsing_memory_file.dart';
 import 'package:big_brain/data/services/notes/note_picker.dart';
 import 'package:big_brain/data/services/notes/note_writer.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/browsing_memory.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
 // In a widget test the time is simulated: reading a real file with a Future
@@ -47,6 +49,17 @@ class MemoryFiles implements GenerationFiles {
     final kept = used.toSet();
     saved.removeWhere((path, _) => !kept.contains(path));
   }
+}
+
+/// BrowsingMemoryFile without a disk.
+class FakeMemoryFile implements BrowsingMemoryFile {
+  var saved = const BrowsingMemory();
+
+  @override
+  Future<BrowsingMemory> read() async => saved;
+
+  @override
+  Future<void> write(BrowsingMemory memory) async => saved = memory;
 }
 
 /// Plays the role of the camera, the gallery and the file picker.

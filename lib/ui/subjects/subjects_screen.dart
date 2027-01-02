@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/repositories/browsing_memory_repository.dart';
+import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/subject_repository.dart';
+import '../../domain/models/course_summary.dart';
 import '../../domain/models/subject.dart';
 import '../../routing/router.dart';
 import '../core/design/action_block.dart';
@@ -12,17 +15,22 @@ import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
 import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
+import '../core/design/expandable_subject_band.dart';
+import '../core/design/fold_arrow.dart';
 import '../core/design/giant_word.dart';
 import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/subject_band.dart';
 import '../core/design/tab_scroll_scaffold.dart';
+import '../courses/folder_entries.dart';
+import '../courses/resume_row.dart';
 import '../generation/unfinished_generations.dart';
 import 'subject_name_dialog.dart';
 import 'subject_options_menu.dart';
 import 'subjects_view_model.dart';
 
-/// Courses tab, first screen: the folders at the root.
+/// Courses tab, first screen: the folders at the root. They unfold in place,
+/// except those that have their own screen (see FolderScreens).
 ///
 /// Follows template A ("Onglet") in DESIGN.md:
 /// - Phone / tablet (< 1000 dp): split giant word ("Dos|siers") on
@@ -48,9 +56,12 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
   @override
   void initState() {
     super.initState();
-    // context.read finds the SubjectRepository given by MultiProvider in
-    // main.dart.
-    _viewModel = SubjectsViewModel(context.read<SubjectRepository>());
+    // context.read finds the repositories given by MultiProvider in main.dart.
+    _viewModel = SubjectsViewModel(
+      context.read<SubjectRepository>(),
+      context.read<CourseRepository>(),
+      context.read<BrowsingMemoryRepository>(),
+    );
   }
 
   @override
@@ -58,6 +69,14 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     _viewModel.dispose();
     super.dispose();
   }
+
+  /// go (not push), here and below: the screen is a sub-route of /courses, so
+  /// go_router puts this one under it and "back" returns here.
+  void _openFolder(Subject folder) =>
+      context.go(Routes.subjectCourses(folder.id));
+
+  void _openCourse(CourseSummary course) =>
+      context.go(Routes.courseFromRoot(course.id));
 
   void _openNewCourse() => context.push(Routes.newCourse);
 
@@ -126,6 +145,10 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
         ),
       ],
       slivers: [
+        if (_viewModel.lastCourse case final course?)
+          SliverToBoxAdapter(
+            child: ResumeRow(course: course, onTap: () => _openCourse(course)),
+          ),
         SliverToBoxAdapter(
           child: UnfinishedGenerations(subjects: _viewModel.allSubjects),
         ),
@@ -250,6 +273,10 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(child: _buildWideHeader()),
+        if (_viewModel.lastCourse case final course?)
+          SliverToBoxAdapter(
+            child: ResumeRow(course: course, onTap: () => _openCourse(course)),
+          ),
         SliverToBoxAdapter(
           child: UnfinishedGenerations(subjects: _viewModel.allSubjects),
         ),
@@ -328,8 +355,9 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
                         artIndex: subjects[i].id,
                         minHeight: posterHeight,
                         artHeight: artHeight,
-                        onTap: () =>
-                            context.go(Routes.subjectCourses(subjects[i].id)),
+                        // A poster cannot unfold: every folder opens its
+                        // screen, where the folders inside unfold.
+                        onTap: () => _openFolder(subjects[i]),
                         trailing: _buildOptionsMenu(subjects[i]),
                       );
                     }(),
@@ -424,15 +452,36 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     required Color flatColor,
     required bool compact,
   }) {
-    return SubjectBand(
+    if (_viewModel.hasOwnScreen(subject)) {
+      return SubjectBand(
+        key: ValueKey(subject.id),
+        name: subject.name,
+        flatColor: flatColor,
+        artIndex: subject.id,
+        compact: compact,
+        onTap: () => _openFolder(subject),
+        trailing: _buildOptionsMenu(subject),
+        arrow: const FoldArrow(isOpen: null, color: AppColors.onFlat),
+      );
+    }
+    final isOpen = _viewModel.isOpen(subject);
+    return ExpandableSubjectBand(
+      key: ValueKey(subject.id),
       name: subject.name,
       flatColor: flatColor,
       artIndex: subject.id,
       compact: compact,
-      // go (not push): the courses screen is a sub-route of /courses, so
-      // go_router puts the subjects screen under it and "back" returns here.
-      onTap: () => context.go(Routes.subjectCourses(subject.id)),
       trailing: _buildOptionsMenu(subject),
+      fold: (isOpen: isOpen, onToggle: () => _viewModel.toggle(subject)),
+      entries: isOpen
+          ? folderEntries(
+              _viewModel,
+              subject,
+              openFolder: _openFolder,
+              openCourse: _openCourse,
+              iconColor: AppColors.onFlat,
+            )
+          : const [],
     );
   }
 
@@ -440,6 +489,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
     subject: subject,
     actions: _viewModel,
     iconColor: AppColors.onFlat,
+    onFolderAdded: () => _viewModel.reveal(subject),
   );
 
   /// Asks for a name. The dialog gives it to the ViewModel and shows its
