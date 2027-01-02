@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'data/repositories/ai_repository.dart';
 import 'data/repositories/backup_repository.dart';
+import 'data/repositories/browsing_memory_repository.dart';
 import 'data/repositories/card_repository.dart';
 import 'data/repositories/chat_repository.dart';
 import 'data/repositories/course_repository.dart';
@@ -33,6 +34,7 @@ import 'data/services/database/app_database.dart';
 import 'data/services/files/file_sender.dart';
 import 'data/services/files/generation_files.dart';
 import 'data/services/files/page_picker.dart';
+import 'data/services/memory/browsing_memory_file.dart';
 import 'data/services/notes/note_picker.dart';
 import 'data/services/notes/note_writer.dart';
 import 'data/startup_cleanup.dart';
@@ -42,6 +44,7 @@ import 'domain/scheduling/scheduler.dart';
 import 'domain/use_cases/chat_engine.dart';
 import 'domain/use_cases/course_generator.dart';
 import 'domain/use_cases/library_tools.dart';
+import 'routing/courses_tab_memory.dart';
 import 'routing/notification_taps.dart';
 import 'routing/router.dart';
 import 'ui/generation/generation_step_label.dart';
@@ -115,6 +118,9 @@ Future<void> main() async {
     loadPrompt: rootBundle.loadString,
   );
   final importLock = ImportLock();
+  final memory = BrowsingMemoryRepository(
+    const BrowsingMemoryFile(getApplicationSupportDirectory),
+  );
   final background = AndroidGenerationBackground(
     stepLabel: generationStepLabel,
   );
@@ -152,6 +158,12 @@ Future<void> main() async {
   // unawaited: the app opens at once, the generations continue behind it.
   unawaited(generator.resumeInterrupted());
 
+  // Chosen before the first drawing: the root is never shown in between. A tap
+  // on a notification comes after, and opens its own screen.
+  await memory.load();
+  router.go(await startLocation(memory, subjects));
+  rememberFolder(router, memory);
+
   // MultiProvider puts the repositories ABOVE the whole app in the widget
   // tree. Any widget below can then get one with
   // context.read<SubjectRepository>().
@@ -167,6 +179,7 @@ Future<void> main() async {
         Provider<AiRepository>.value(value: ai),
         Provider<GenerationRepository>.value(value: generations),
         Provider<SettingsRepository>.value(value: SettingsRepository(database)),
+        Provider<BrowsingMemoryRepository>.value(value: memory),
         Provider<CourseGenerator>.value(value: generator),
         Provider<GenerationBackground>.value(value: background),
         Provider<PageRepository>.value(
@@ -177,6 +190,7 @@ Future<void> main() async {
             database,
             const BackupFiles(getTemporaryDirectory),
             lock: importLock,
+            memory: memory,
           ),
         ),
         Provider<NoteImportRepository>.value(

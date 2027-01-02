@@ -47,6 +47,9 @@ enum AiErrorKind {
   /// The answer is complete, but not in the format asked for in the prompt.
   badAnswer,
 
+  /// The AI found nothing to study in the pages.
+  noContent,
+
   /// The photos or the PDF to send are no longer on the phone.
   missingFiles,
 

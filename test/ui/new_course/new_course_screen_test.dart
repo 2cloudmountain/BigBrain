@@ -47,7 +47,7 @@ void main() {
   /// The default window (800 x 600) is too low to show the pages under the
   /// form.
   void useHighWindow(WidgetTester tester) {
-    tester.view.physicalSize = const Size(800, 900);
+    tester.view.physicalSize = const Size(800, 1060);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
   }
@@ -62,6 +62,7 @@ void main() {
   testWidgets('3 photos, put in order, become the example course', (
     tester,
   ) async {
+    useHighWindow(tester);
     final requests = <AiRequest>[];
     final app = TestApp(
       ask: (request) {
@@ -147,6 +148,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(ColoredHeader, title), findsOneWidget);
       expect(find.text(hint), findsOneWidget);
+      await tester.tap(find.text('Corrigé et fiches'));
 
       await tester.tap(find.text('Galerie'));
       await tester.pumpAndSettle();
@@ -174,6 +176,50 @@ void main() {
       expect([
         for (final card in await app.db.select(app.db.cards).get()) card.type,
       ], everyElement(CardType.method));
+      await app.close(tester);
+    });
+  }
+
+  for (final (kind, choice, tasks, button) in [
+    ('Annale', null, [AiTask.course, AiTask.review], 'Ouvrir le corrigé'),
+    ('Cours', 'Cours seul', [AiTask.course, AiTask.review], 'Ouvrir le cours'),
+    ('TD', 'Fiches seules', [AiTask.cards], 'Voir les fiches'),
+  ]) {
+    testWidgets('$kind, ${choice ?? 'nothing chosen'}: only what is asked', (
+      tester,
+    ) async {
+      useHighWindow(tester);
+      final asked = <AiTask>[];
+      final app = TestApp(
+        ask: (request) {
+          asked.add(request.task);
+          return exampleAi.ask(request);
+        },
+      );
+      await app.subjects.addSubject('Analyse');
+      app.picker.photos = [testPhoto(1)];
+      await openNewCourse(tester, app);
+      await tester.tap(find.text(kind));
+      await tester.pumpAndSettle();
+      if (choice != null) await tester.tap(find.text(choice));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Galerie'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Envoyer'));
+      await tester.pumpAndSettle();
+      expect(asked, tasks);
+
+      await tester.enterText(find.byType(TextField), 'Mon titre');
+      await tester.ensureVisible(find.text(button));
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      final course = (await app.db.select(app.db.courses).get()).single;
+      expect(course.title, 'Mon titre');
+      expect(course.content.isEmpty, choice == 'Fiches seules');
+      expect(
+        await app.db.select(app.db.cards).get(),
+        choice == 'Fiches seules' ? isNotEmpty : isEmpty,
+      );
       await app.close(tester);
     });
   }
@@ -241,6 +287,7 @@ void main() {
   });
 
   testWidgets('a subject created here is selected', (tester) async {
+    useHighWindow(tester);
     final app = TestApp();
     await app.subjects.addSubject('Algèbre');
     await app.subjects.addSubject('Topologie');
@@ -265,6 +312,7 @@ void main() {
   });
 
   testWidgets('back asks before losing the pages', (tester) async {
+    useHighWindow(tester);
     final app = TestApp();
     await app.subjects.addSubject('Algèbre');
     // Android closed the app while the camera was open: the photo comes back.
@@ -333,6 +381,7 @@ void main() {
   }
 
   testWidgets('preparing photos shows status line with ring', (tester) async {
+    useHighWindow(tester);
     final shrinkGate = Completer<void>();
     final app = TestApp();
     await app.subjects.addSubject('Algèbre');
@@ -489,6 +538,7 @@ void main() {
 
   /// Sends one photo, up to the question about the notifications.
   Future<void> sendOnePhoto(WidgetTester tester, TestApp app) async {
+    useHighWindow(tester);
     app.picker.photos = [testPhoto(1)];
     await openNewCourse(tester, app);
     await tester.tap(find.text('Galerie'));

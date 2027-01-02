@@ -20,7 +20,8 @@ void main() {
 
     await tester.tap(find.text('Topologie'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ColoredHeader, 'Topologie'), findsOneWidget);
+    // A subject unfolds in the tab, without another screen.
+    expect(find.byType(ColoredHeader), findsNothing);
     expect(find.text('Suites'), findsNothing);
 
     await tester.tap(find.text('Compacité'));

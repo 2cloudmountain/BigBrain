@@ -75,26 +75,30 @@ void main() {
       tester.getTopLeft(find.byType(FolderRow)).dy,
       lessThan(tester.getTopLeft(find.byType(ReadingRow)).dy),
     );
+    // The subjects and the chapters unfold in this screen.
     await tap(tester, find.text('Analyse'));
     await tap(tester, find.text('Suites'));
-    expect(openFolder(tester), 'Suites');
-    expect(pathOf(tester), ['Dossiers', 'Semestre 1', 'Analyse']);
+    expect(openFolder(tester), 'Semestre 1');
 
-    // A course returns to its folder.
+    // A course returns to this screen, still unfolded.
     await tap(tester, find.text('Cauchy'));
     expect(findMarkdown('Texte de Cauchy'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(openFolder(tester), 'Suites');
-
-    // The back button of Android, then the one of the screen.
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(openFolder(tester), 'Analyse');
-    await tap(tester, find.byType(BackButton));
     expect(openFolder(tester), 'Semestre 1');
+    expect(find.text('Cauchy'), findsNWidgets(2)); // Also in "Reprendre".
+
     await tap(tester, find.byType(BackButton));
     expect(find.bySemanticsLabel('Dossiers'), findsOneWidget);
+
+    // The screen of a chapter, opened by its address: the back button of
+    // Android skips its subject, which only unfolds.
+    await app.open(tester, Routes.subjectCourses(sequences));
+    expect(openFolder(tester), 'Suites');
+    expect(pathOf(tester), ['Dossiers', 'Semestre 1', 'Analyse']);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(openFolder(tester), 'Semestre 1');
     await app.close(tester);
   });
 
@@ -207,6 +211,10 @@ void main() {
   testWidgets('a new course goes into the open folder, or into another one', (
     tester,
   ) async {
+    // High enough to show the whole form.
+    tester.view.physicalSize = const Size(800, 1060);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await fill();
     app.picker.photos = [testPhoto(1)];
     await app.open(tester, Routes.subjectCourses(analysis));
@@ -331,15 +339,24 @@ void main() {
         tester.getRect(parent).centerRight - const Offset(20, 0),
       );
       await tester.pumpAndSettle();
-      expect(openFolder(tester), endsWith('partie 5'));
-      // On a small screen, the row is below the header: scroll to it.
+      // No folder above has a screen: the root, unfolded down to this one.
+      expect(find.byType(ColoredHeader), findsNothing);
+      expect(app.memory.current.value.openFolders, ids.take(5).toSet());
+      expect(tester.takeException(), isNull);
+
+      // The first folder on its screen, unfolded down to the course.
+      app.memory.setFolderOpen(ids[5], isOpen: true);
+      await app.open(tester, Routes.subjectCourses(ids[0]));
+      // On a small screen, the rows are below the header: scroll to the last.
       await tester.scrollUntilVisible(
-        find.byType(FolderRow).hitTestable(),
+        find.text('Difféomorphismes locaux et globaux').hitTestable(),
         80,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.byType(FolderRow).hitTestable());
+      expect(tester.takeException(), isNull);
+
+      await app.open(tester, Routes.subjectCourses(ids[5]));
       expect(openFolder(tester), endsWith('partie 6'));
 
       // The picker, scrolled to the current folder.
@@ -404,55 +421,33 @@ void main() {
     }
   });
 
-  for (final size in [const Size(400, 800), const Size(1200, 800)]) {
-    testWidgets('"back" returns to the same place in the list: $size', (
-      tester,
-    ) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      app = TestApp();
-      final parent = await app.subjects.addSubject('Parent');
-      for (var i = 10; i < 40; i++) {
-        final id = await app.subjects.addSubject(
-          'Dossier $i',
-          parentId: parent,
-        );
-        for (var j = 10; j < 40; j++) {
-          await app.subjects.addSubject('Partie $j', parentId: id);
-        }
-      }
-      double position() =>
-          Scrollable.of(tester.element(find.byType(FolderRow).first))
-              .position
-              .pixels;
-      Future<void> scroll(double by) async {
-        await tester.dragFrom(const Offset(390, 500), Offset(0, -by));
-        await tester.pumpAndSettle();
-      }
+  testWidgets('"back" returns to the same place in the list', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    app = TestApp();
+    final year = await app.subjects.addSubject('Licence 1');
+    for (var i = 10; i < 40; i++) {
+      await app.subjects.addSubject('Semestre 1 ($i)', parentId: year);
+    }
+    double position() => Scrollable.of(
+      tester.element(find.textContaining('Semestre 1 (').hitTestable().first),
+    ).position.pixels;
 
-      await app.open(tester, Routes.subjectCourses(parent));
-      await scroll(1200);
-      final before = position();
-      expect(before, greaterThan(1000));
-      final child = find.textContaining('Dossier ').hitTestable().first;
-      final name = tester.widget<Text>(child).data!;
-      await tap(tester, child);
-      expect(openFolder(tester), name);
-      expect(position(), 0);
-      await scroll(400);
-      expect(position(), greaterThan(300));
+    await app.open(tester, Routes.courses);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Licence 1'));
+    await tester.dragFrom(const Offset(390, 500), const Offset(0, -1200));
+    await tester.pumpAndSettle();
+    final before = position();
+    expect(before, greaterThan(800));
 
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(router.state.uri.path, Routes.subjectCourses(parent));
-      expect(position(), before);
-
-      // Opened again from its parent, a folder starts at its top.
-      await tap(tester, find.text(name));
-      expect(openFolder(tester), name);
-      expect(position(), 0);
-      await app.close(tester);
-    });
-  }
+    await tap(tester, find.textContaining('Semestre 1 (').hitTestable().first);
+    expect(router.state.uri.path, isNot(Routes.courses));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.courses);
+    expect(position(), before);
+    await app.close(tester);
+  });
 }

@@ -8,6 +8,7 @@ import '../../domain/models/card_draft.dart';
 import '../../domain/models/course.dart';
 import '../../domain/models/document_kind.dart';
 import '../../domain/models/generation.dart';
+import '../../domain/models/generation_output.dart';
 import '../services/database/app_database.dart';
 import '../services/files/generation_files.dart';
 import 'card_repository.dart';
@@ -60,6 +61,7 @@ class GenerationRepository {
     required int subjectId,
     required List<AiFile> files,
     DocumentKind kind = DocumentKind.course,
+    GenerationOutput output = GenerationOutput.textAndCards,
   }) async {
     final paths = await _files.save(files);
     return _db
@@ -70,6 +72,7 @@ class GenerationRepository {
             files: paths,
             createdAt: DateTime.now().toUtc(),
             kind: Value(kind),
+            output: Value(output),
           ),
         );
   }
@@ -79,7 +82,7 @@ class GenerationRepository {
   ///
   /// If one is not finished yet for this course, returns that one: the cards
   /// must never be paid for twice. null if there is nothing to do: the course
-  /// already has cards, or no longer exists.
+  /// already has cards, has no text, or no longer exists.
   Future<({int id, bool isNew})?> addCardsGeneration(int courseId) =>
       // In a transaction: a double tap cannot pass between the checks and the
       // insertion.
@@ -87,7 +90,7 @@ class GenerationRepository {
         final course = await (_db.select(
           _db.courses,
         )..where((c) => c.id.equals(courseId))).getSingleOrNull();
-        if (course == null) return null;
+        if (course == null || course.content.trim().isEmpty) return null;
         final unfinished = await _unfinishedCards(courseId);
         if (unfinished != null) return (id: unfinished.id, isNew: false);
         final card =
@@ -216,16 +219,20 @@ class GenerationRepository {
         ],
       );
 
-  Future<void> clearError(int id) async {
+  /// [confirmContent]: the user says that the pages do hold something to study.
+  Future<void> clearError(int id, {bool confirmContent = false}) async {
     // Before: the screens read the generation again after the update. Put back
     // if the phone is still too full.
     final unsaved = _unsavedErrors.remove(id);
     try {
       await _update(
         id,
-        const GenerationsCompanion(
-          errorKind: Value(null),
-          errorDetail: Value(null),
+        GenerationsCompanion(
+          errorKind: const Value(null),
+          errorDetail: const Value(null),
+          isContentConfirmed: confirmContent
+              ? const Value(true)
+              : const Value.absent(),
         ),
       );
     } catch (_) {
@@ -349,6 +356,8 @@ class GenerationRepository {
       files: row.files,
       createdAt: row.createdAt,
       kind: row.kind,
+      output: row.output,
+      isContentConfirmed: row.isContentConfirmed,
       draft: row.draft,
       reviewJson: row.reviewJson,
       cardsJson: row.cardsJson,

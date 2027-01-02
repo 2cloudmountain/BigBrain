@@ -295,6 +295,8 @@ void main() {
       await pumpFrames(tester);
       unawaited(router.push(Routes.newCourse));
       await pumpFrames(tester);
+      await tester.ensureVisible(find.text('Galerie'));
+      await pumpFrames(tester);
       await tester.tap(find.text('Galerie'));
       await pumpFrames(tester);
       gate.complete();

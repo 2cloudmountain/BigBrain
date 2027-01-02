@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:big_brain/data/repositories/browsing_memory_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/ui/courses/courses_view_model.dart';
+
+import '../../helpers/test_files.dart';
 
 /// Completes when the ViewModel calls notifyListeners and [isDone] is true.
 /// Must be called BEFORE the action that causes the change.
@@ -28,6 +31,13 @@ void main() {
   late CourseRepository courses;
   late int algebra;
 
+  CoursesViewModel openFolder(int id) => CoursesViewModel(
+    id,
+    subjects,
+    courses,
+    BrowsingMemoryRepository(FakeMemoryFile()),
+  );
+
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     subjects = SubjectRepository(db);
@@ -43,7 +53,7 @@ void main() {
   });
 
   test('shows the courses of its subject only, and its name', () async {
-    final viewModel = CoursesViewModel(algebra, courses, subjects);
+    final viewModel = openFolder(algebra);
     expect(viewModel.isLoading, isTrue);
     expect(viewModel.subjectName, isNull);
 
@@ -60,7 +70,7 @@ void main() {
   });
 
   test('a new course arrives through the Stream', () async {
-    final viewModel = CoursesViewModel(algebra, courses, subjects);
+    final viewModel = openFolder(algebra);
     await changeUntil(viewModel, () => !viewModel.isLoading);
 
     final change = changeUntil(viewModel, () => viewModel.courses.length == 2);
@@ -72,7 +82,7 @@ void main() {
   });
 
   test('disposed before the name arrives: no error', () async {
-    final viewModel = CoursesViewModel(algebra, courses, subjects);
+    final viewModel = openFolder(algebra);
     // Disposed right away, before the lists arrive: without the cancels in
     // dispose, notifyListeners would fail.
     viewModel.dispose();
@@ -80,7 +90,7 @@ void main() {
   });
 
   test('unknown subject: empty list, no name, no uncaught error', () async {
-    final viewModel = CoursesViewModel(999, courses, subjects);
+    final viewModel = openFolder(999);
     await changeUntil(viewModel, () => !viewModel.isLoading);
     await pumpEventQueue();
 
@@ -92,7 +102,7 @@ void main() {
   test(
     'renameCourse trims, refuses an empty title and reports errors',
     () async {
-      final viewModel = CoursesViewModel(algebra, courses, subjects);
+      final viewModel = openFolder(algebra);
       await changeUntil(viewModel, () => !viewModel.isLoading);
       final course = viewModel.courses.single;
 

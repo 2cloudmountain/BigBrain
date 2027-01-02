@@ -59,6 +59,7 @@ String aiErrorMessage(
     'Réponse trop longue, donc coupée. Réessayez avec moins de pages.',
   AiErrorKind.badAnswer =>
     'L’IA a répondu dans un format illisible. Réessayez.',
+  AiErrorKind.noContent => 'Il n’y a rien à étudier sur ces pages.',
   AiErrorKind.missingFiles =>
     'Les pages envoyées sont introuvables. Recommencez avec un nouvel envoi.',
   AiErrorKind.notSaved =>

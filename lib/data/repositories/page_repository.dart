@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart' show XFile;
 import '../../domain/models/ai_request.dart';
 import '../services/files/page_picker.dart';
 import '../services/files/photo_shrinker.dart';
+import '../services/files/photo_turner.dart';
 
 /// Thrown when the chosen PDF cannot be sent.
 class UnusablePdfException implements Exception {
@@ -17,10 +18,15 @@ class UnusablePdfException implements Exception {
 
 /// The pages chosen by the user, ready to be sent to the AI.
 class PageRepository {
-  const PageRepository(this._picker, {this._shrink = shrinkPhoto});
+  const PageRepository(
+    this._picker, {
+    this._shrink = shrinkPhoto,
+    this._turn = turnJpeg,
+  });
 
   final PagePicker _picker;
   final Future<Uint8List> Function(Uint8List bytes) _shrink;
+  final Future<Uint8List> Function(Uint8List bytes, int quarterTurns) _turn;
 
   /// The API accepts more, but the whole PDF has to fit in the memory of the
   /// phone, several times during the sending.
@@ -40,6 +46,21 @@ class PageRepository {
   /// Reads a photo and shrinks it. Throws an Exception if it is unreadable.
   Future<AiFile> preparePhoto(XFile photo) async =>
       AiFile(AiFileType.jpeg, await _shrink(await photo.readAsBytes()));
+
+  /// Turns the pixels of [photo] clockwise. Always starts from the original, so
+  /// that many turns cost no more quality than one, and four cost nothing.
+  Future<AiFile> turnPhoto(AiFile photo, int quarterTurns) async {
+    final original = photo.original;
+    final turns = (photo.quarterTurns + quarterTurns) % 4;
+    if (turns == photo.quarterTurns) return photo;
+    if (turns == 0) return original;
+    return TurnedPhoto(
+      AiFileType.jpeg,
+      await _turn(original.bytes, turns),
+      original: original,
+      quarterTurns: turns,
+    );
+  }
 
   /// null if the user chose nothing.
   /// Throws an UnusablePdfException if the file cannot be sent.

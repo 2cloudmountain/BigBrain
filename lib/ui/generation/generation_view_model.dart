@@ -7,6 +7,7 @@ import '../../data/repositories/generation_repository.dart';
 import '../../domain/generation/ai_answers.dart';
 import '../../domain/generation/ai_cost.dart';
 import '../../domain/models/ai_call.dart';
+import '../../domain/models/ai_exception.dart';
 import '../../domain/models/course.dart';
 import '../../domain/models/generation.dart';
 import '../../domain/use_cases/course_generator.dart';
@@ -76,7 +77,7 @@ class GenerationViewModel extends ChangeNotifier {
       GenerationStep.course,
       GenerationStep.review,
     ],
-    GenerationStep.cards,
+    if (_generation!.hasCards) GenerationStep.cards,
     GenerationStep.save,
   ];
 
@@ -118,9 +119,11 @@ class GenerationViewModel extends ChangeNotifier {
         ).ignored;
       }
       // allowNone: checked when it was received, see CourseGenerator.
-      final cards = readCards(generation.cardsJson!, allowNone: true);
-      _cardCount = cards.cards.length;
-      _ignoredCards = cards.ignored;
+      if (generation.hasCards) {
+        final cards = readCards(generation.cardsJson!, allowNone: true);
+        _cardCount = cards.cards.length;
+        _ignoredCards = cards.ignored;
+      }
       _course = course;
       notifyListeners();
     } catch (error) {
@@ -140,10 +143,14 @@ class GenerationViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Continues after an error. The Stream shows the rest.
+  /// True if it stopped because the AI found nothing to study in the pages.
+  bool get hasNoContent => _generation?.error?.kind == AiErrorKind.noContent;
+
+  /// Continues after an error, even [hasNoContent]: the user has the last
+  /// word. The Stream shows the rest.
   Future<String?> retry() async {
     try {
-      await _generator.retry(generationId);
+      await _generator.retry(generationId, confirmContent: hasNoContent);
       return null;
     } catch (error) {
       debugPrint('GenerationViewModel.retry: $error');

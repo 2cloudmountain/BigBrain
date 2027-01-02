@@ -5,6 +5,8 @@ import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:big_brain/data/repositories/browsing_memory_repository.dart';
+import 'package:big_brain/data/repositories/course_repository.dart';
 import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
@@ -146,10 +148,15 @@ void main() {
     final controller = StreamController<List<Subject>>();
     addTearDown(controller.close);
 
+    final app = TestApp();
     final repo = _FakeSubjectRepository(controller.stream);
     await tester.pumpWidget(
-      Provider<SubjectRepository>.value(
-        value: repo,
+      MultiProvider(
+        providers: [
+          Provider<SubjectRepository>.value(value: repo),
+          Provider<CourseRepository>.value(value: app.courses),
+          Provider<BrowsingMemoryRepository>.value(value: app.memory),
+        ],
         child: MaterialApp(theme: lightTheme, home: const SubjectsScreen()),
       ),
     );
@@ -162,6 +169,7 @@ void main() {
     await tester.pump();
     expect(find.byType(ArtFrieze), findsOneWidget);
     expect(find.text('Impossible de lire les dossiers.'), findsOneWidget);
+    await app.close(tester);
   });
 
   testWidgets('split title is exposed as one header word to screen readers', (

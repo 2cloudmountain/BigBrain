@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/repositories/course_repository.dart';
 import '../../data/repositories/generation_repository.dart';
+import '../../domain/models/ai_exception.dart';
 import '../../domain/models/course.dart';
 import '../../domain/models/generation.dart';
 import '../../domain/use_cases/course_generator.dart';
@@ -24,6 +25,7 @@ import '../core/leave_guard.dart';
 import '../core/snack_bars.dart';
 import 'generation_step_label.dart';
 import 'generation_view_model.dart';
+import 'no_content_message.dart';
 import 'usage_text.dart';
 
 /// Progress of the writing of a course or of a correction, then its title.
@@ -114,6 +116,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
   Future<void> _giveUp() async {
     final messenger = ScaffoldMessenger.of(context);
     final cardsOnly = _viewModel.generation?.isCardsOnly ?? false;
+    final keepsCourse = _viewModel.generation?.isForExistingCourse ?? false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -122,7 +125,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
           cardsOnly ? 'Abandonner ces fiches ?' : 'Abandonner ce $_product ?',
         ),
         content: Text(
-          cardsOnly
+          keepsCourse
               ? 'Le cours est gardé. Un appel déjà envoyé à l’IA est quand même '
                     'payé.'
               : 'Les pages envoyées et le travail déjà fait par l’IA seront '
@@ -156,15 +159,18 @@ class _GenerationScreenState extends State<GenerationScreen> {
     }
   }
 
+  /// Saves the title being edited. False if the screen must stay open.
+  Future<bool> _saveTitle() async {
+    final error = await _viewModel.saveTitle(_titleController.text);
+    if (!mounted) return false;
+    if (error != null) setState(() => _titleError = error);
+    return error == null;
+  }
+
   Future<void> _openCourse() async {
     final course = _viewModel.course;
     if (course == null) return;
-    final error = await _viewModel.saveTitle(_titleController.text);
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _titleError = error);
-      return;
-    }
+    if (!await _saveTitle() || !mounted) return;
     // All the screens are closed. One of them may hold work not saved, if a
     // notification opened this one above it.
     if (!await LeaveGuard.confirmLeavingAll() || !mounted) return;
@@ -176,6 +182,9 @@ class _GenerationScreenState extends State<GenerationScreen> {
   Future<void> _openCards() async {
     final course = _viewModel.course;
     if (course == null) return;
+    // The title of an existing course is not shown here.
+    final isNew = !(_viewModel.generation?.isForExistingCourse ?? true);
+    if (isNew && !await _saveTitle() || !mounted) return;
     // As in _openCourse.
     if (!await LeaveGuard.confirmLeavingAll() || !mounted) return;
     GoRouter.of(context)
@@ -332,8 +341,10 @@ class _GenerationScreenState extends State<GenerationScreen> {
   Widget? _buildBottomAction(Generation generation, Course? course) {
     if (generation.error != null) {
       return PrimaryActionBlock(
-        label: 'Réessayer',
-        trailing: const Icon(Icons.refresh),
+        label: _viewModel.hasNoContent ? 'Continuer quand même' : 'Réessayer',
+        trailing: Icon(
+          _viewModel.hasNoContent ? Icons.chevron_right : Icons.refresh,
+        ),
         isBottomOfScreen: true,
         onPressed: _retry,
       );
@@ -423,11 +434,18 @@ class _GenerationScreenState extends State<GenerationScreen> {
                     child: _buildReadingBlock(
                       verticalPadding: AppSizes.spaceL,
                       child: Text(
-                        aiErrorMessage(
-                          error,
-                          cardsOnly: generation.isCardsOnly,
-                          isCorrection: generation.isCorrection,
-                        ),
+                        _viewModel.hasNoContent
+                            ? noContentMessage(generation)
+                            : aiErrorMessage(
+                                error,
+                                // Made from pages, it can be too long like a
+                                // course: fewer pages are then needed.
+                                cardsOnly:
+                                    generation.isForExistingCourse ||
+                                    generation.isCardsOnly &&
+                                        error.kind == AiErrorKind.notSaved,
+                                isCorrection: generation.isCorrection,
+                              ),
                         style: AppText.body.copyWith(color: colors.error),
                       ),
                     ),
@@ -445,12 +463,12 @@ class _GenerationScreenState extends State<GenerationScreen> {
                     ),
                     child: _buildReadingBlock(
                       verticalPadding: AppSizes.spaceL,
-                      child: generation.isCardsOnly
+                      child: generation.isForExistingCourse
                           ? Text(
                               _summary(),
                               style: AppText.body.copyWith(color: colors.ink),
                             )
-                          : _buildFinishedSection(context),
+                          : _buildFinishedSection(context, generation),
                     ),
                   ),
                   stepsSection,
@@ -474,7 +492,7 @@ class _GenerationScreenState extends State<GenerationScreen> {
     );
   }
 
-  Widget _buildFinishedSection(BuildContext context) {
+  Widget _buildFinishedSection(BuildContext context, Generation generation) {
     final colors = AppColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -488,7 +506,9 @@ class _GenerationScreenState extends State<GenerationScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Titre du $_product',
+                generation.isCardsOnly
+                    ? 'Titre des fiches'
+                    : 'Titre du $_product',
                 style: AppText.small.copyWith(
                   color: _titleError != null ? colors.error : colors.inkSoft,
                 ),
@@ -511,7 +531,8 @@ class _GenerationScreenState extends State<GenerationScreen> {
                 onChanged: (_) {
                   if (_titleError != null) setState(() => _titleError = null);
                 },
-                onSubmitted: (_) => _openCourse(),
+                onSubmitted: (_) =>
+                    generation.isCardsOnly ? _openCards() : _openCourse(),
               ),
             ],
           ),
@@ -569,8 +590,11 @@ class _GenerationScreenState extends State<GenerationScreen> {
     final ignoredCards = _viewModel.ignoredCards;
     final ignoredFixes = _viewModel.ignoredFixes;
     return [
+      if (!_viewModel.generation!.hasCards)
+        'Pas de fiches, comme demandé. Vous pourrez en créer plus tard, '
+            'depuis ce $_product.'
       // Only possible for a correction.
-      if (cards == 0)
+      else if (cards == 0)
         'Aucune fiche créée : l’IA n’a trouvé aucune question avec une '
             'méthode à retenir.'
       else

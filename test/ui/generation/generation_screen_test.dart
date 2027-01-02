@@ -6,6 +6,7 @@ import 'package:big_brain/data/services/ai/claude_api_service.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/document_kind.dart';
+import 'package:big_brain/domain/models/generation.dart';
 import 'package:big_brain/routing/close_all_and_go.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/ai_error_message.dart';
@@ -16,6 +17,7 @@ import 'package:big_brain/ui/core/design/colored_header.dart';
 import 'package:big_brain/ui/core/design/poster_message.dart';
 import 'package:big_brain/ui/core/design/step_line.dart';
 import 'package:big_brain/ui/generation/generation_screen.dart';
+import 'package:big_brain/ui/generation/no_content_message.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -83,6 +85,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cours à reprendre'), findsNothing);
     await app.close(tester);
+  });
+
+  testWidgets('nothing to study: said at once, and the user can go on', (
+    tester,
+  ) async {
+    var isConfirmed = false;
+    final app = TestApp(
+      ask: (request) async => isConfirmed
+          ? await exampleAi.ask(request)
+          : const AiResponse(text: 'AUCUN_CONTENU', model: 'fake'),
+    );
+    final id = await addGeneration(app);
+    await app.generator.run(id);
+    await app.open(tester, Routes.generation(id));
+    expect(
+      find.textContaining('Il n’y a pas de cours sur la photo.'),
+      findsOneWidget,
+    );
+    expect(find.text('Réessayer'), findsNothing);
+
+    isConfirmed = true;
+    await tester.tap(find.text('Continuer quand même'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouvrir le cours'), findsOneWidget);
+    await app.close(tester);
+  });
+
+  test('no content: the message follows what was sent', () {
+    String message(DocumentKind kind, List<String> files) => noContentMessage(
+      Generation(
+        id: 1,
+        subjectId: 1,
+        files: files,
+        createdAt: DateTime.utc(2027),
+        kind: kind,
+      ),
+    );
+    expect(
+      message(DocumentKind.exam, ['a.jpeg', 'b.jpeg']),
+      startsWith('Il n’y a pas d’annale sur les photos.'),
+    );
+    expect(
+      message(DocumentKind.exercises, ['a.pdf']),
+      startsWith('Il n’y a pas d’exercices dans ce PDF.'),
+    );
   });
 
   testWidgets('a correction stopped, given up; and one without cards', (

@@ -13,6 +13,13 @@ String withoutFence(String answer) {
 
 final _fence = RegExp(r'^```(?:json|markdown|md)?\r?\n([\s\S]*)\r?\n```$');
 
+/// True if the AI says that the pages hold nothing to study: see
+/// page_check.md. It may add a few words of explanation all the same.
+bool saysNoContent(String answer) =>
+    answer.length < 300 && _noContent.hasMatch(answer);
+
+final _noContent = RegExp(r'^[\s`*"«]*AUCUN_CONTENU(?![A-Za-z_])');
+
 /// The title of a course: its first line, if it is "# Title", otherwise
 /// [untitled].
 String courseTitle(String course, {String untitled = 'Cours sans titre'}) {
@@ -79,6 +86,20 @@ String withTitle(String course, String title) {
   }
   if (cards.isEmpty) throw const FormatException('No usable card.');
   return (cards: cards, ignored: items.length - cards.length);
+}
+
+/// The title given with cards made straight from the pages, otherwise
+/// [untitled]: not a reason to lose cards already paid for.
+String cardsTitle(String cardsJson, {required String untitled}) {
+  final decoded = jsonDecode(cardsJson);
+  final title = decoded is Map<String, Object?> ? decoded['title'] : null;
+  if (title is! String) return untitled;
+  final clean = title
+      .replaceAll('**', '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceFirst(RegExp(r'^ *#+ '), '')
+      .trim();
+  return clean.isEmpty ? untitled : clean;
 }
 
 /// Reads the list named [key] in a JSON object.
