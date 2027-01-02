@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../data/repositories/browsing_memory_repository.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../domain/models/course.dart';
 import '../core/markdown/markdown_blocks.dart';
@@ -8,7 +9,7 @@ import '../core/markdown/markdown_blocks.dart';
 /// and error states.
 class CourseReaderViewModel extends ChangeNotifier {
   /// Starts loading the course right away. It arrives a moment later.
-  CourseReaderViewModel(this.courseId, this._courseRepository) {
+  CourseReaderViewModel(this.courseId, this._courseRepository, this._memory) {
     // No await: a constructor cannot be async.
     _loadCourse();
   }
@@ -16,6 +17,7 @@ class CourseReaderViewModel extends ChangeNotifier {
   /// Id of the course shown.
   final int courseId;
   final CourseRepository _courseRepository;
+  final BrowsingMemoryRepository _memory;
 
   Course? _course;
   List<String> _blocks = const [];
@@ -45,6 +47,7 @@ class CourseReaderViewModel extends ChangeNotifier {
       // Cut once here, not at each drawing of the screen.
       _blocks = splitMarkdownBlocks(course.content);
       _course = course;
+      _memory.setLastCourse(course.id);
     } catch (error) {
       if (_isDisposed) return;
       debugPrint('CourseReaderViewModel: $error');

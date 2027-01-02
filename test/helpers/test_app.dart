@@ -1,6 +1,7 @@
 import 'package:big_brain/app.dart';
 import 'package:big_brain/data/repositories/ai_repository.dart';
 import 'package:big_brain/data/repositories/backup_repository.dart';
+import 'package:big_brain/data/repositories/browsing_memory_repository.dart';
 import 'package:big_brain/data/repositories/card_repository.dart';
 import 'package:big_brain/data/repositories/chat_repository.dart';
 import 'package:big_brain/data/repositories/course_repository.dart';
@@ -23,6 +24,7 @@ import 'package:big_brain/domain/scheduling/fsrs_scheduler.dart';
 import 'package:big_brain/domain/use_cases/chat_engine.dart';
 import 'package:big_brain/domain/use_cases/course_generator.dart';
 import 'package:big_brain/domain/use_cases/library_tools.dart';
+import 'package:big_brain/routing/courses_tab_memory.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/theme.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -99,6 +101,11 @@ class TestApp {
   final notePicker = FakeNotePicker();
   final noteWriter = FakeNoteWriter();
   final importLock = ImportLock();
+  final memoryFile = FakeMemoryFile();
+  late final memory = BrowsingMemoryRepository(memoryFile);
+
+  /// Stops following the router, which is shared by all the tests.
+  VoidCallback? _forgetRouter;
 
   /// Adds a course with [count] cards: "Question 1" / "Réponse 1"...
   Future<int> addCourse(int subjectId, String title, {int count = 0}) async {
@@ -130,6 +137,7 @@ class TestApp {
     // The router is shared by all the tests: go there before drawing, so that
     // the screen left by the previous test is not built.
     router.go(location);
+    _forgetRouter ??= rememberFolder(router, memory);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -141,6 +149,7 @@ class TestApp {
           Provider<AiRepository>.value(value: ai),
           Provider<GenerationRepository>.value(value: generations),
           Provider<SettingsRepository>.value(value: settings),
+          Provider<BrowsingMemoryRepository>.value(value: memory),
           Provider<CourseGenerator>.value(value: generator),
           Provider<GenerationBackground>.value(value: background),
           Provider<PageRepository>.value(
@@ -149,7 +158,12 @@ class TestApp {
                 pages ?? PageRepository(picker, shrink: (bytes) async => bytes),
           ),
           Provider<BackupRepository>.value(
-            value: BackupRepository(db, backupFiles, lock: importLock),
+            value: BackupRepository(
+              db,
+              backupFiles,
+              lock: importLock,
+              memory: memory,
+            ),
           ),
           Provider<NoteImportRepository>.value(
             value: NoteImportRepository(
@@ -178,8 +192,20 @@ class TestApp {
     await tester.pumpAndSettle();
   }
 
+  /// Closes the app, then starts it again as main() does.
+  Future<void> restart(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    _forgetRouter?.call();
+    _forgetRouter = null;
+    // Only what is in the file is known.
+    await memory.saved;
+    await memory.load();
+    await open(tester, await startLocation(memory, subjects));
+  }
+
   /// To call at the end of each test.
   Future<void> close(WidgetTester tester) async {
+    _forgetRouter?.call();
     await tester.pumpWidget(const SizedBox());
     await db.close();
   }
@@ -196,6 +222,9 @@ List<Provider> generationProviders(AppDatabase db) {
   );
   return [
     Provider<SettingsRepository>.value(value: SettingsRepository(db)),
+    Provider<BrowsingMemoryRepository>.value(
+      value: BrowsingMemoryRepository(FakeMemoryFile()),
+    ),
     Provider<GenerationRepository>.value(value: generations),
     Provider<CourseGenerator>.value(
       value: CourseGenerator(

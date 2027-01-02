@@ -7,6 +7,7 @@ import '../services/backup/backup_codec.dart';
 import '../services/backup/backup_files.dart';
 import '../services/database/app_database.dart';
 import '../services/database/subject_subtree.dart';
+import 'browsing_memory_repository.dart';
 import 'import_lock.dart';
 
 export 'import_lock.dart' show ImportInProgressException;
@@ -36,12 +37,16 @@ class BackupRepository {
     this._db,
     this._files, {
     ImportLock? lock,
+    this._memory,
     this._now = DateTime.now,
   }) : _lock = lock ?? ImportLock();
 
   final AppDatabase _db;
   final BackupFiles _files;
   final DateTime Function() _now;
+
+  /// Cleared by [restore]: the ids it holds would be those of other folders.
+  final BrowsingMemoryRepository? _memory;
 
   /// Shared with NoteImportRepository.
   final ImportLock _lock;
@@ -133,6 +138,7 @@ class BackupRepository {
     _lock.take(backup);
     try {
       await _replaceAll(backup);
+      _memory?.clear();
     } finally {
       _lock.release(backup);
     }

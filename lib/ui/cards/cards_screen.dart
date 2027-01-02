@@ -193,6 +193,7 @@ class _CardsScreenState extends State<CardsScreen> {
         BandChoice(
           icon: Icons.school_outlined,
           label: 'Réviser ce dossier',
+          isMain: true,
           // push (not go): review opens full-screen above the tab bar.
           onTap: () => context.push(Routes.reviewSubject(subject.id)),
         ),

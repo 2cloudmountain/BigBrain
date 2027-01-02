@@ -75,26 +75,30 @@ void main() {
       tester.getTopLeft(find.byType(FolderRow)).dy,
       lessThan(tester.getTopLeft(find.byType(ReadingRow)).dy),
     );
+    // The subjects and the chapters unfold in this screen.
     await tap(tester, find.text('Analyse'));
     await tap(tester, find.text('Suites'));
-    expect(openFolder(tester), 'Suites');
-    expect(pathOf(tester), ['Dossiers', 'Semestre 1', 'Analyse']);
+    expect(openFolder(tester), 'Semestre 1');
 
-    // A course returns to its folder.
+    // A course returns to this screen, still unfolded.
     await tap(tester, find.text('Cauchy'));
     expect(findMarkdown('Texte de Cauchy'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(openFolder(tester), 'Suites');
-
-    // The back button of Android, then the one of the screen.
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(openFolder(tester), 'Analyse');
-    await tap(tester, find.byType(BackButton));
     expect(openFolder(tester), 'Semestre 1');
+    expect(find.text('Cauchy'), findsNWidgets(2)); // Also in "Reprendre".
+
     await tap(tester, find.byType(BackButton));
     expect(find.bySemanticsLabel('Dossiers'), findsOneWidget);
+
+    // The screen of a chapter, opened by its address: the back button of
+    // Android skips its subject, which only unfolds.
+    await app.open(tester, Routes.subjectCourses(sequences));
+    expect(openFolder(tester), 'Suites');
+    expect(pathOf(tester), ['Dossiers', 'Semestre 1', 'Analyse']);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(openFolder(tester), 'Semestre 1');
     await app.close(tester);
   });
 
@@ -331,15 +335,24 @@ void main() {
         tester.getRect(parent).centerRight - const Offset(20, 0),
       );
       await tester.pumpAndSettle();
-      expect(openFolder(tester), endsWith('partie 5'));
-      // On a small screen, the row is below the header: scroll to it.
+      // No folder above has a screen: the root, unfolded down to this one.
+      expect(find.byType(ColoredHeader), findsNothing);
+      expect(app.memory.current.value.openFolders, ids.take(5).toSet());
+      expect(tester.takeException(), isNull);
+
+      // The first folder on its screen, unfolded down to the course.
+      app.memory.setFolderOpen(ids[5], isOpen: true);
+      await app.open(tester, Routes.subjectCourses(ids[0]));
+      // On a small screen, the rows are below the header: scroll to the last.
       await tester.scrollUntilVisible(
-        find.byType(FolderRow).hitTestable(),
+        find.text('Difféomorphismes locaux et globaux').hitTestable(),
         80,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.byType(FolderRow).hitTestable());
+      expect(tester.takeException(), isNull);
+
+      await app.open(tester, Routes.subjectCourses(ids[5]));
       expect(openFolder(tester), endsWith('partie 6'));
 
       // The picker, scrolled to the current folder.

@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/repositories/browsing_memory_repository.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../domain/models/course.dart';
 import '../../routing/router.dart';
@@ -38,15 +39,16 @@ class CourseReaderScreen extends StatefulWidget {
   const CourseReaderScreen({
     super.key,
     required this.courseId,
-    this.isAboveTabs = false,
+    this.cardsLocation,
   });
 
   /// Id of the course shown (taken from the path by the router).
   final int courseId;
 
-  /// True if another screen opened it above the tabs (Routes.document): its
-  /// cards then open above it too, so that "back" returns to that screen.
-  final bool isAboveTabs;
+  /// Address of its cards in the Courses tab: under this screen, so that "back"
+  /// returns here. Null if another screen opened it above the tabs
+  /// (Routes.document): its cards then open above it too.
+  final String? cardsLocation;
 
   @override
   State<CourseReaderScreen> createState() => _CourseReaderScreenState();
@@ -74,6 +76,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
     _viewModel = CourseReaderViewModel(
       widget.courseId,
       context.read<CourseRepository>(),
+      context.read<BrowsingMemoryRepository>(),
     );
     _scrollController.addListener(_onScroll);
   }
@@ -366,11 +369,10 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
         onPressed: course == null
             ? null
             : () => _unlessReviewing(
-                () => widget.isAboveTabs
-                    ? context.push(Routes.documentCards(course.id))
-                    : context.go(
-                        Routes.courseCards(course.subjectId, course.id),
-                      ),
+                () => switch (widget.cardsLocation) {
+                  null => context.push(Routes.documentCards(course.id)),
+                  final location => context.go(location),
+                },
               ),
         onFlat: onFlat,
       ),
