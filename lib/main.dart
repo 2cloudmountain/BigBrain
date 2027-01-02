@@ -33,6 +33,8 @@ import 'data/services/database/app_database.dart';
 import 'data/services/files/file_sender.dart';
 import 'data/services/files/generation_files.dart';
 import 'data/services/files/page_picker.dart';
+import 'data/services/files/photo_orienter.dart';
+import 'data/services/files/text_reader.dart';
 import 'data/services/notes/note_picker.dart';
 import 'data/services/notes/note_writer.dart';
 import 'data/startup_cleanup.dart';
@@ -170,7 +172,10 @@ Future<void> main() async {
         Provider<CourseGenerator>.value(value: generator),
         Provider<GenerationBackground>.value(value: background),
         Provider<PageRepository>.value(
-          value: PageRepository(PagePicker(getApplicationSupportDirectory)),
+          value: PageRepository(
+            PagePicker(getApplicationSupportDirectory),
+            orienter: const PhotoOrienter(createTextReader),
+          ),
         ),
         Provider<BackupRepository>.value(
           value: BackupRepository(

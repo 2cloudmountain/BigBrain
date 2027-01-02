@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- To call the AI. The debug and profile manifests already have it, but
          they are not used by the release version. -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -44,6 +45,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync"
             android:stopWithTask="true"/>
+        <!-- ML Kit reads the photos on the phone, but sends statistics about its
+             use to Google through this service. Without it, they are dropped. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

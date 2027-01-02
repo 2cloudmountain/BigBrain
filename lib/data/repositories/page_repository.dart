@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../../domain/models/ai_request.dart';
 import '../services/files/page_picker.dart';
+import '../services/files/photo_orienter.dart';
 import '../services/files/photo_shrinker.dart';
 import '../services/files/photo_turner.dart';
 
@@ -22,11 +23,15 @@ class PageRepository {
     this._picker, {
     this._shrink = shrinkPhoto,
     this._turn = turnJpeg,
+    this._orienter,
   });
 
   final PagePicker _picker;
   final Future<Uint8List> Function(Uint8List bytes) _shrink;
   final Future<Uint8List> Function(Uint8List bytes, int quarterTurns) _turn;
+
+  /// null: the photos are left as the phone took them.
+  final PhotoOrienter? _orienter;
 
   /// The API accepts more, but the whole PDF has to fit in the memory of the
   /// phone, several times during the sending.
@@ -43,9 +48,23 @@ class PageRepository {
   Future<List<XFile>> recoverPhotos(String asker) =>
       _picker.recoverPhotos(asker);
 
-  /// Reads a photo and shrinks it. Throws an Exception if it is unreadable.
-  Future<AiFile> preparePhoto(XFile photo) async =>
-      AiFile(AiFileType.jpeg, await _shrink(await photo.readAsBytes()));
+  /// Reads a photo, shrinks it and puts it the right way up if its text clearly
+  /// says how. Throws an Exception if it is unreadable.
+  Future<AiFile> preparePhoto(XFile photo) async {
+    final file = AiFile(
+      AiFileType.jpeg,
+      await _shrink(await photo.readAsBytes()),
+    );
+    final orienter = _orienter;
+    if (orienter == null) return file;
+    try {
+      return await turnPhoto(file, await orienter.findQuarterTurns(file.bytes));
+    } catch (error) {
+      // The photo is readable: the user can still turn it.
+      debugPrint('PageRepository: ${error.runtimeType}');
+      return file;
+    }
+  }
 
   /// Turns the pixels of [photo] clockwise. Always starts from the original, so
   /// that many turns cost no more quality than one, and four cost nothing.

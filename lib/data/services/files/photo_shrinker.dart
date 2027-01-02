@@ -26,18 +26,35 @@ const _maxPixels = 3600000;
   );
 }
 
+/// A picture with 4 bytes per pixel: red, green, blue, opacity.
+typedef PhotoPixels = ({Uint8List pixels, int width, int height});
+
 /// Turns any photo that Android can read (JPEG, PNG, WebP, HEIC...) into a
 /// JPEG of the right size, turned the right way up.
 ///
 /// Throws an Exception if [bytes] is not a readable image.
 Future<Uint8List> shrinkPhoto(Uint8List bytes) async {
+  final photo = await readPixels(bytes, shrunkSize);
+  // The engine cannot write JPEG: the image package does it, in Dart. compute
+  // runs it in an isolate (a separate thread); otherwise the app would freeze
+  // for each photo.
+  return compute(_encodeJpeg, photo);
+}
+
+/// The pixels of a photo, at the size given by [sizeOf] for its own size.
+///
+/// Throws an Exception if [bytes] is not a readable image.
+Future<PhotoPixels> readPixels(
+  Uint8List bytes,
+  ({int width, int height}) Function(int width, int height) sizeOf,
+) async {
   // Reading and shrinking: done by Flutter's engine, outside the thread that
   // draws the screen. It also follows the rotation noted by the camera.
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
     getTargetSize: (width, height) {
-      final size = shrunkSize(width, height);
+      final size = sizeOf(width, height);
       return ui.TargetImageSize(width: size.width, height: size.height);
     },
   );
@@ -55,17 +72,10 @@ Future<Uint8List> shrinkPhoto(Uint8List bytes) async {
     image.dispose();
   }
   if (pixels == null) throw const FormatException('Unreadable image.');
-  // The engine cannot write JPEG: the image package does it, in Dart. compute
-  // runs it in an isolate (a separate thread); otherwise the app would freeze
-  // for each photo.
-  return compute(_encodeJpeg, (
-    pixels: pixels.buffer.asUint8List(),
-    width: width,
-    height: height,
-  ));
+  return (pixels: pixels.buffer.asUint8List(), width: width, height: height);
 }
 
-Uint8List _encodeJpeg(({Uint8List pixels, int width, int height}) photo) {
+Uint8List _encodeJpeg(PhotoPixels photo) {
   final pixels = photo.pixels;
   // JPEG has no transparency. Without this white background, a transparent
   // page of a note-taking app would become black on black.
