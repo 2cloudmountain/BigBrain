@@ -16,7 +16,7 @@ void main() {
   test('from version 1: same structure as a new database', () async {
     final db = AppDatabase(await verifier.startAt(1));
     // Fails if a table, a column or an index differs.
-    await verifier.migrateAndValidate(db, 11);
+    await verifier.migrateAndValidate(db, 12);
     await db.close();
   });
 
@@ -31,7 +31,7 @@ void main() {
         VALUES (5, 1, '["a.jpg"]', '2026-12-25T09:30:00.000Z', '# Suites', 7);
     ''');
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 11);
+      await verifier.migrateAndValidate(db, 12);
       final generation = await db.select(db.generations).getSingle();
       expect((generation.draft, generation.inputTokens), ('# Suites', 7));
       expect(generation.calls, isEmpty);
@@ -52,7 +52,7 @@ void main() {
         (6, 1, '[]', '2026-12-25T10:30:00.000Z', '[]');
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 11);
+    await verifier.migrateAndValidate(db, 12);
     final expenses = await db.select(db.aiExpenses).get();
     expect(
       [for (final e in expenses) (e.model, e.inputTokens, e.outputTokens)],
@@ -83,7 +83,7 @@ void main() {
       ];
       final before = rows();
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 11);
+      await verifier.migrateAndValidate(db, 12);
       expect(rows(), [
         for (final row in before)
           {
@@ -121,7 +121,7 @@ void main() {
         VALUES (5, 1, '["a.jpg"]', '2026-12-30T09:30:00.000Z', '# Suites');
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 11);
+    await verifier.migrateAndValidate(db, 12);
     await db
         .into(db.generations)
         .insert(
@@ -165,7 +165,7 @@ void main() {
           (6, 1, '[]', '2026-12-30T09:30:00.000Z', 'course', 4, 4);
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 11);
+    await verifier.migrateAndValidate(db, 12);
     expect(
       [for (final course in await db.select(db.courses).get()) course.kind],
       [
@@ -233,7 +233,7 @@ void main() {
     final reviewsBefore = rowsOf('reviews');
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 11);
+    await verifier.migrateAndValidate(db, 12);
 
     // Every old column still has its old value, even the ones of SM-2.
     for (final (table, before) in [
@@ -329,7 +329,7 @@ void main() {
       raw.execute('PRAGMA foreign_keys = $foreignKeys');
 
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 11);
+      await verifier.migrateAndValidate(db, 12);
 
       for (final subject in before['subjects']!) {
         subject['parent_id'] = null;
@@ -375,10 +375,69 @@ void main() {
         (9, 'Suites', 8);
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 11);
+    await verifier.migrateAndValidate(db, 12);
     expect(
       {for (final s in await db.select(db.subjects).get()) s.id: s.bandColor},
       {8: BandColor.coral, 5: BandColor.blue, 2: BandColor.apricot, 9: null},
+    );
+    await db.close();
+  });
+
+  test('from version 10: same structure as a new database', () async {
+    final db = AppDatabase(await verifier.startAt(10));
+    await verifier.migrateAndValidate(db, 12);
+    await db.close();
+  });
+
+  test('from version 11: the new cards already seen today still count, even '
+      'deleted, and the titles may be those of the user', () async {
+    final schema = await verifier.schemaAt(11);
+    final raw = schema.rawDatabase;
+    raw.execute('''
+      INSERT INTO subjects (id, name) VALUES (1, 'Analyse');
+      INSERT INTO courses (id, subject_id, title, content, created_at)
+        VALUES (2, 1, 'Suites', '# Suites', '2026-12-28T09:30:00.000Z');
+      INSERT INTO cards (id, course_id, type, context, front, back, due_at,
+          phase)
+        VALUES (3, 2, 'memorize', 'c', 'f', 'b', '2027-01-04T11:00:00.000Z',
+          'review');
+      INSERT INTO reviews (id, card_id, reviewed_at, grade,
+          interval_before_days, interval_after_days, phase_before)
+        VALUES (4, 3, '2027-01-02T08:00:00.000Z', 4, 0, 1, NULL),
+          (6, 3, '2027-01-02T09:00:00.001Z', 4, 0, 0, 'newCard'),
+          (7, 3, '2027-01-02T09:10:00.000Z', 4, 0, 2, 'learning');
+      INSERT INTO conversations (id, title, created_at, last_message_at)
+        VALUES ('a', 'Groupes', '2027-01-02T09:30:00.000Z',
+          '2027-01-02T09:30:00.000Z');
+    ''');
+    Map<String, List<Map<String, Object?>>> content() => {
+      for (final table in ['cards', 'reviews', 'conversations'])
+        table: [
+          for (final row in raw.select('SELECT * FROM $table ORDER BY id'))
+            {...row},
+        ],
+    };
+    final before = content();
+    final db = AppDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(db, 12);
+
+    before['conversations']!.single['title_answer_id'] = null;
+    expect(content(), before);
+    expect(
+      [
+        for (final i in await db.select(db.cardIntroductions).get())
+          (i.reviewId, i.introducedAt),
+      ],
+      [(6, DateTime.utc(2027, 1, 2, 9, 0, 0, 1))],
+    );
+    final cards = CardRepository(db);
+    await cards.deleteCard(3);
+    expect(
+      await cards.countNewCardsReviewedBetween(
+        DateTime.utc(2027, 1, 2),
+        DateTime.utc(2027, 1, 3),
+      ),
+      1,
     );
     await db.close();
   });
@@ -399,7 +458,7 @@ void main() {
 
     schema.rawDatabase.execute('DROP INDEX subjects_parent_id');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 11);
+    await verifier.migrateAndValidate(db, 12);
     expect((await db.select(db.subjects).getSingle()).name, 'Analyse');
     expect((await db.select(db.courses).getSingle()).title, 'Suites');
     await db.close();
@@ -426,7 +485,7 @@ void main() {
     schema.rawDatabase.execute('DROP INDEX reviews_card_id');
     final db = AppDatabase(schema.newConnection());
     expect(await db.select(db.generations).get(), isEmpty);
-    expect(schema.rawDatabase.userVersion, 11);
+    expect(schema.rawDatabase.userVersion, 12);
     await db.close();
   });
 
@@ -474,7 +533,7 @@ void main() {
 
       test('nothing is lost, the new columns have their default', () async {
         final db = AppDatabase(schema.newConnection());
-        await verifier.migrateAndValidate(db, 11);
+        await verifier.migrateAndValidate(db, 12);
 
         final after = content();
         for (final MapEntry(key: table, value: rows) in before.entries) {
@@ -548,7 +607,7 @@ void main() {
         raw.execute(unblock);
         expect(content(), before);
         final db = AppDatabase(schema.newConnection());
-        await verifier.migrateAndValidate(db, 11);
+        await verifier.migrateAndValidate(db, 12);
         expect(await db.select(db.reviews).get(), hasLength(2));
         await db.close();
       });

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show OrderingTerm, TableInfo;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:image_picker/image_picker.dart' show XFile;
 
+import '../../domain/models/card_phase.dart';
 import '../../domain/models/chat_message.dart' show AnswerState;
 import '../services/backup/backup_codec.dart';
 import '../services/backup/backup_files.dart';
@@ -155,6 +156,7 @@ class BackupRepository {
       _db.messageDocuments,
       _db.messages,
       _db.conversations,
+      _db.cardIntroductions,
       _db.reviews,
       _db.cards,
       _db.generations,
@@ -175,6 +177,20 @@ class BackupRepository {
         ..insertAll(_db.messages, backup.messages)
         ..insertAll(_db.messageDocuments, backup.messageDocuments);
     });
+    // Not in the file. The cards deleted before the backup are not counted: it
+    // only matters on the day they were learned.
+    final reviews = _db.reviews;
+    await _db
+        .into(_db.cardIntroductions)
+        .insertFromSelect(
+          _db.selectOnly(reviews)
+            ..addColumns([reviews.id, reviews.reviewedAt])
+            ..where(reviews.phaseBefore.equalsValue(CardPhase.newCard)),
+          columns: {
+            _db.cardIntroductions.reviewId: reviews.id,
+            _db.cardIntroductions.introducedAt: reviews.reviewedAt,
+          },
+        );
     // An older file does not have the colors.
     await fillBandColors(_db);
   });

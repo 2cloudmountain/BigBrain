@@ -2249,6 +2249,223 @@ class ReviewsCompanion extends UpdateCompanion<ReviewRow> {
   }
 }
 
+class $CardIntroductionsTable extends CardIntroductions
+    with TableInfo<$CardIntroductionsTable, CardIntroductionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CardIntroductionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _reviewIdMeta = const VerificationMeta(
+    'reviewId',
+  );
+  @override
+  late final GeneratedColumn<int> reviewId = GeneratedColumn<int>(
+    'review_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _introducedAtMeta = const VerificationMeta(
+    'introducedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> introducedAt = GeneratedColumn<DateTime>(
+    'introduced_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [reviewId, introducedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'card_introductions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CardIntroductionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('review_id')) {
+      context.handle(
+        _reviewIdMeta,
+        reviewId.isAcceptableOrUnknown(data['review_id']!, _reviewIdMeta),
+      );
+    }
+    if (data.containsKey('introduced_at')) {
+      context.handle(
+        _introducedAtMeta,
+        introducedAt.isAcceptableOrUnknown(
+          data['introduced_at']!,
+          _introducedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_introducedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {reviewId};
+  @override
+  CardIntroductionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CardIntroductionRow(
+      reviewId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}review_id'],
+      )!,
+      introducedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}introduced_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CardIntroductionsTable createAlias(String alias) {
+    return $CardIntroductionsTable(attachedDatabase, alias);
+  }
+}
+
+class CardIntroductionRow extends DataClass
+    implements Insertable<CardIntroductionRow> {
+  /// The row of this answer in [Reviews]. Not a foreign key: it stays when the
+  /// card is deleted. The ids of the reviews are never used twice.
+  final int reviewId;
+
+  /// When it happened (UTC): the date of the review.
+  final DateTime introducedAt;
+  const CardIntroductionRow({
+    required this.reviewId,
+    required this.introducedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['review_id'] = Variable<int>(reviewId);
+    map['introduced_at'] = Variable<DateTime>(introducedAt);
+    return map;
+  }
+
+  CardIntroductionsCompanion toCompanion(bool nullToAbsent) {
+    return CardIntroductionsCompanion(
+      reviewId: Value(reviewId),
+      introducedAt: Value(introducedAt),
+    );
+  }
+
+  factory CardIntroductionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CardIntroductionRow(
+      reviewId: serializer.fromJson<int>(json['reviewId']),
+      introducedAt: serializer.fromJson<DateTime>(json['introducedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'reviewId': serializer.toJson<int>(reviewId),
+      'introducedAt': serializer.toJson<DateTime>(introducedAt),
+    };
+  }
+
+  CardIntroductionRow copyWith({int? reviewId, DateTime? introducedAt}) =>
+      CardIntroductionRow(
+        reviewId: reviewId ?? this.reviewId,
+        introducedAt: introducedAt ?? this.introducedAt,
+      );
+  CardIntroductionRow copyWithCompanion(CardIntroductionsCompanion data) {
+    return CardIntroductionRow(
+      reviewId: data.reviewId.present ? data.reviewId.value : this.reviewId,
+      introducedAt: data.introducedAt.present
+          ? data.introducedAt.value
+          : this.introducedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CardIntroductionRow(')
+          ..write('reviewId: $reviewId, ')
+          ..write('introducedAt: $introducedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(reviewId, introducedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CardIntroductionRow &&
+          other.reviewId == this.reviewId &&
+          other.introducedAt == this.introducedAt);
+}
+
+class CardIntroductionsCompanion extends UpdateCompanion<CardIntroductionRow> {
+  final Value<int> reviewId;
+  final Value<DateTime> introducedAt;
+  const CardIntroductionsCompanion({
+    this.reviewId = const Value.absent(),
+    this.introducedAt = const Value.absent(),
+  });
+  CardIntroductionsCompanion.insert({
+    this.reviewId = const Value.absent(),
+    required DateTime introducedAt,
+  }) : introducedAt = Value(introducedAt);
+  static Insertable<CardIntroductionRow> custom({
+    Expression<int>? reviewId,
+    Expression<DateTime>? introducedAt,
+  }) {
+    return RawValuesInsertable({
+      if (reviewId != null) 'review_id': reviewId,
+      if (introducedAt != null) 'introduced_at': introducedAt,
+    });
+  }
+
+  CardIntroductionsCompanion copyWith({
+    Value<int>? reviewId,
+    Value<DateTime>? introducedAt,
+  }) {
+    return CardIntroductionsCompanion(
+      reviewId: reviewId ?? this.reviewId,
+      introducedAt: introducedAt ?? this.introducedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (reviewId.present) {
+      map['review_id'] = Variable<int>(reviewId.value);
+    }
+    if (introducedAt.present) {
+      map['introduced_at'] = Variable<DateTime>(introducedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CardIntroductionsCompanion(')
+          ..write('reviewId: $reviewId, ')
+          ..write('introducedAt: $introducedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $GenerationsTable extends Generations
     with TableInfo<$GenerationsTable, GenerationRow> {
   @override
@@ -3969,6 +4186,17 @@ class $ConversationsTable extends Conversations
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _titleAnswerIdMeta = const VerificationMeta(
+    'titleAnswerId',
+  );
+  @override
+  late final GeneratedColumn<String> titleAnswerId = GeneratedColumn<String>(
+    'title_answer_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -4076,6 +4304,7 @@ class $ConversationsTable extends Conversations
   List<GeneratedColumn> get $columns => [
     id,
     title,
+    titleAnswerId,
     createdAt,
     lastMessageAt,
     cardId,
@@ -4107,6 +4336,15 @@ class $ConversationsTable extends Conversations
       context.handle(
         _titleMeta,
         title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('title_answer_id')) {
+      context.handle(
+        _titleAnswerIdMeta,
+        titleAnswerId.isAcceptableOrUnknown(
+          data['title_answer_id']!,
+          _titleAnswerIdMeta,
+        ),
       );
     }
     if (data.containsKey('created_at')) {
@@ -4187,6 +4425,10 @@ class $ConversationsTable extends Conversations
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       ),
+      titleAnswerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title_answer_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -4242,6 +4484,13 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
 
   /// null until the AI, or the user, gives one.
   final String? title;
+
+  /// The answer from which the AI wrote the title, to replace this title if the
+  /// answer is deleted. null if the user chose the title, or may have: nobody
+  /// knows for those written before version 12 of the database.
+  ///
+  /// Not a foreign key: the answer also refers to its conversation.
+  final String? titleAnswerId;
   final DateTime createdAt;
 
   /// Date (UTC) of the last question: the order of the list.
@@ -4263,6 +4512,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   const ConversationRow({
     required this.id,
     this.title,
+    this.titleAnswerId,
     required this.createdAt,
     required this.lastMessageAt,
     this.cardId,
@@ -4279,6 +4529,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     map['id'] = Variable<String>(id);
     if (!nullToAbsent || title != null) {
       map['title'] = Variable<String>(title);
+    }
+    if (!nullToAbsent || titleAnswerId != null) {
+      map['title_answer_id'] = Variable<String>(titleAnswerId);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['last_message_at'] = Variable<DateTime>(lastMessageAt);
@@ -4314,6 +4567,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       title: title == null && nullToAbsent
           ? const Value.absent()
           : Value(title),
+      titleAnswerId: titleAnswerId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(titleAnswerId),
       createdAt: Value(createdAt),
       lastMessageAt: Value(lastMessageAt),
       cardId: cardId == null && nullToAbsent
@@ -4346,6 +4602,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return ConversationRow(
       id: serializer.fromJson<String>(json['id']),
       title: serializer.fromJson<String?>(json['title']),
+      titleAnswerId: serializer.fromJson<String?>(json['titleAnswerId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       lastMessageAt: serializer.fromJson<DateTime>(json['lastMessageAt']),
       cardId: serializer.fromJson<int?>(json['cardId']),
@@ -4363,6 +4620,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'title': serializer.toJson<String?>(title),
+      'titleAnswerId': serializer.toJson<String?>(titleAnswerId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'lastMessageAt': serializer.toJson<DateTime>(lastMessageAt),
       'cardId': serializer.toJson<int?>(cardId),
@@ -4378,6 +4636,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   ConversationRow copyWith({
     String? id,
     Value<String?> title = const Value.absent(),
+    Value<String?> titleAnswerId = const Value.absent(),
     DateTime? createdAt,
     DateTime? lastMessageAt,
     Value<int?> cardId = const Value.absent(),
@@ -4390,6 +4649,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   }) => ConversationRow(
     id: id ?? this.id,
     title: title.present ? title.value : this.title,
+    titleAnswerId: titleAnswerId.present
+        ? titleAnswerId.value
+        : this.titleAnswerId,
     createdAt: createdAt ?? this.createdAt,
     lastMessageAt: lastMessageAt ?? this.lastMessageAt,
     cardId: cardId.present ? cardId.value : this.cardId,
@@ -4404,6 +4666,9 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return ConversationRow(
       id: data.id.present ? data.id.value : this.id,
       title: data.title.present ? data.title.value : this.title,
+      titleAnswerId: data.titleAnswerId.present
+          ? data.titleAnswerId.value
+          : this.titleAnswerId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       lastMessageAt: data.lastMessageAt.present
           ? data.lastMessageAt.value
@@ -4427,6 +4692,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
     return (StringBuffer('ConversationRow(')
           ..write('id: $id, ')
           ..write('title: $title, ')
+          ..write('titleAnswerId: $titleAnswerId, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastMessageAt: $lastMessageAt, ')
           ..write('cardId: $cardId, ')
@@ -4444,6 +4710,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
   int get hashCode => Object.hash(
     id,
     title,
+    titleAnswerId,
     createdAt,
     lastMessageAt,
     cardId,
@@ -4460,6 +4727,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
       (other is ConversationRow &&
           other.id == this.id &&
           other.title == this.title &&
+          other.titleAnswerId == this.titleAnswerId &&
           other.createdAt == this.createdAt &&
           other.lastMessageAt == this.lastMessageAt &&
           other.cardId == this.cardId &&
@@ -4474,6 +4742,7 @@ class ConversationRow extends DataClass implements Insertable<ConversationRow> {
 class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   final Value<String> id;
   final Value<String?> title;
+  final Value<String?> titleAnswerId;
   final Value<DateTime> createdAt;
   final Value<DateTime> lastMessageAt;
   final Value<int?> cardId;
@@ -4487,6 +4756,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   const ConversationsCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
+    this.titleAnswerId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.lastMessageAt = const Value.absent(),
     this.cardId = const Value.absent(),
@@ -4501,6 +4771,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   ConversationsCompanion.insert({
     required String id,
     this.title = const Value.absent(),
+    this.titleAnswerId = const Value.absent(),
     required DateTime createdAt,
     required DateTime lastMessageAt,
     this.cardId = const Value.absent(),
@@ -4517,6 +4788,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   static Insertable<ConversationRow> custom({
     Expression<String>? id,
     Expression<String>? title,
+    Expression<String>? titleAnswerId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? lastMessageAt,
     Expression<int>? cardId,
@@ -4531,6 +4803,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (title != null) 'title': title,
+      if (titleAnswerId != null) 'title_answer_id': titleAnswerId,
       if (createdAt != null) 'created_at': createdAt,
       if (lastMessageAt != null) 'last_message_at': lastMessageAt,
       if (cardId != null) 'card_id': cardId,
@@ -4547,6 +4820,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
   ConversationsCompanion copyWith({
     Value<String>? id,
     Value<String?>? title,
+    Value<String?>? titleAnswerId,
     Value<DateTime>? createdAt,
     Value<DateTime>? lastMessageAt,
     Value<int?>? cardId,
@@ -4561,6 +4835,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     return ConversationsCompanion(
       id: id ?? this.id,
       title: title ?? this.title,
+      titleAnswerId: titleAnswerId ?? this.titleAnswerId,
       createdAt: createdAt ?? this.createdAt,
       lastMessageAt: lastMessageAt ?? this.lastMessageAt,
       cardId: cardId ?? this.cardId,
@@ -4582,6 +4857,9 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
+    }
+    if (titleAnswerId.present) {
+      map['title_answer_id'] = Variable<String>(titleAnswerId.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -4623,6 +4901,7 @@ class ConversationsCompanion extends UpdateCompanion<ConversationRow> {
     return (StringBuffer('ConversationsCompanion(')
           ..write('id: $id, ')
           ..write('title: $title, ')
+          ..write('titleAnswerId: $titleAnswerId, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastMessageAt: $lastMessageAt, ')
           ..write('cardId: $cardId, ')
@@ -6199,6 +6478,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CoursesTable courses = $CoursesTable(this);
   late final $CardsTable cards = $CardsTable(this);
   late final $ReviewsTable reviews = $ReviewsTable(this);
+  late final $CardIntroductionsTable cardIntroductions =
+      $CardIntroductionsTable(this);
   late final $GenerationsTable generations = $GenerationsTable(this);
   late final $AiExpensesTable aiExpenses = $AiExpensesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
@@ -6253,6 +6534,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     courses,
     cards,
     reviews,
+    cardIntroductions,
     generations,
     aiExpenses,
     settings,
@@ -8584,6 +8866,169 @@ typedef $$ReviewsTableProcessedTableManager =
       ReviewRow,
       PrefetchHooks Function({bool cardId})
     >;
+typedef $$CardIntroductionsTableCreateCompanionBuilder =
+    CardIntroductionsCompanion Function({
+      Value<int> reviewId,
+      required DateTime introducedAt,
+    });
+typedef $$CardIntroductionsTableUpdateCompanionBuilder =
+    CardIntroductionsCompanion Function({
+      Value<int> reviewId,
+      Value<DateTime> introducedAt,
+    });
+
+class $$CardIntroductionsTableFilterComposer
+    extends Composer<_$AppDatabase, $CardIntroductionsTable> {
+  $$CardIntroductionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get reviewId => $composableBuilder(
+    column: $table.reviewId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get introducedAt => $composableBuilder(
+    column: $table.introducedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CardIntroductionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CardIntroductionsTable> {
+  $$CardIntroductionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get reviewId => $composableBuilder(
+    column: $table.reviewId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get introducedAt => $composableBuilder(
+    column: $table.introducedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CardIntroductionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CardIntroductionsTable> {
+  $$CardIntroductionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get reviewId =>
+      $composableBuilder(column: $table.reviewId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get introducedAt => $composableBuilder(
+    column: $table.introducedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$CardIntroductionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CardIntroductionsTable,
+          CardIntroductionRow,
+          $$CardIntroductionsTableFilterComposer,
+          $$CardIntroductionsTableOrderingComposer,
+          $$CardIntroductionsTableAnnotationComposer,
+          $$CardIntroductionsTableCreateCompanionBuilder,
+          $$CardIntroductionsTableUpdateCompanionBuilder,
+          (
+            CardIntroductionRow,
+            BaseReferences<
+              _$AppDatabase,
+              $CardIntroductionsTable,
+              CardIntroductionRow
+            >,
+          ),
+          CardIntroductionRow,
+          PrefetchHooks Function()
+        > {
+  $$CardIntroductionsTableTableManager(
+    _$AppDatabase db,
+    $CardIntroductionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CardIntroductionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CardIntroductionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CardIntroductionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> reviewId = const Value.absent(),
+                Value<DateTime> introducedAt = const Value.absent(),
+              }) => CardIntroductionsCompanion(
+                reviewId: reviewId,
+                introducedAt: introducedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> reviewId = const Value.absent(),
+                required DateTime introducedAt,
+              }) => CardIntroductionsCompanion.insert(
+                reviewId: reviewId,
+                introducedAt: introducedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CardIntroductionsTable, CardIntroductionRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CardIntroductionsTable,
+                    CardIntroductionRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CardIntroductionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CardIntroductionsTable,
+      CardIntroductionRow,
+      $$CardIntroductionsTableFilterComposer,
+      $$CardIntroductionsTableOrderingComposer,
+      $$CardIntroductionsTableAnnotationComposer,
+      $$CardIntroductionsTableCreateCompanionBuilder,
+      $$CardIntroductionsTableUpdateCompanionBuilder,
+      (
+        CardIntroductionRow,
+        BaseReferences<
+          _$AppDatabase,
+          $CardIntroductionsTable,
+          CardIntroductionRow
+        >,
+      ),
+      CardIntroductionRow,
+      PrefetchHooks Function()
+    >;
 typedef $$GenerationsTableCreateCompanionBuilder =
     GenerationsCompanion Function({
       Value<int> id,
@@ -9707,6 +10152,7 @@ typedef $$ConversationsTableCreateCompanionBuilder =
     ConversationsCompanion Function({
       required String id,
       Value<String?> title,
+      Value<String?> titleAnswerId,
       required DateTime createdAt,
       required DateTime lastMessageAt,
       Value<int?> cardId,
@@ -9722,6 +10168,7 @@ typedef $$ConversationsTableUpdateCompanionBuilder =
     ConversationsCompanion Function({
       Value<String> id,
       Value<String?> title,
+      Value<String?> titleAnswerId,
       Value<DateTime> createdAt,
       Value<DateTime> lastMessageAt,
       Value<int?> cardId,
@@ -9830,6 +10277,11 @@ class $$ConversationsTableFilterComposer
 
   ColumnFilters<String> get title => $composableBuilder(
     column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get titleAnswerId => $composableBuilder(
+    column: $table.titleAnswerId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9985,6 +10437,11 @@ class $$ConversationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get titleAnswerId => $composableBuilder(
+    column: $table.titleAnswerId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -10081,6 +10538,11 @@ class $$ConversationsTableAnnotationComposer
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get titleAnswerId => $composableBuilder(
+    column: $table.titleAnswerId,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -10241,6 +10703,7 @@ class $$ConversationsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String?> title = const Value.absent(),
+                Value<String?> titleAnswerId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> lastMessageAt = const Value.absent(),
                 Value<int?> cardId = const Value.absent(),
@@ -10254,6 +10717,7 @@ class $$ConversationsTableTableManager
               }) => ConversationsCompanion(
                 id: id,
                 title: title,
+                titleAnswerId: titleAnswerId,
                 createdAt: createdAt,
                 lastMessageAt: lastMessageAt,
                 cardId: cardId,
@@ -10269,6 +10733,7 @@ class $$ConversationsTableTableManager
               ({
                 required String id,
                 Value<String?> title = const Value.absent(),
+                Value<String?> titleAnswerId = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime lastMessageAt,
                 Value<int?> cardId = const Value.absent(),
@@ -10282,6 +10747,7 @@ class $$ConversationsTableTableManager
               }) => ConversationsCompanion.insert(
                 id: id,
                 title: title,
+                titleAnswerId: titleAnswerId,
                 createdAt: createdAt,
                 lastMessageAt: lastMessageAt,
                 cardId: cardId,
@@ -11913,6 +12379,8 @@ class $AppDatabaseManager {
       $$CardsTableTableManager(_db, _db.cards);
   $$ReviewsTableTableManager get reviews =>
       $$ReviewsTableTableManager(_db, _db.reviews);
+  $$CardIntroductionsTableTableManager get cardIntroductions =>
+      $$CardIntroductionsTableTableManager(_db, _db.cardIntroductions);
   $$GenerationsTableTableManager get generations =>
       $$GenerationsTableTableManager(_db, _db.generations);
   $$AiExpensesTableTableManager get aiExpenses =>

@@ -301,28 +301,36 @@ void main() {
         });
       }
 
-      test(
-        'after the app was closed: kept, the user may have chosen it',
-        () async {
-          final first = (await start()).first;
-          chats = ChatRepository(
-            db: db,
-            files: GenerationFiles(() async => folder, folder: 'conversations'),
-          );
-          engine = ChatEngine(
-            chats: chats,
-            tools: LibraryTools(
-              courses: courses,
-              subjects: SubjectRepository(db),
-            ),
-            chooseService: () async => service,
-            loadPrompt: readAsset,
-          );
-          await correct(first);
-          expect(await titleOf(first.conversationId), 'Groupes');
-          expect(server.titleRequests, hasLength(1));
-        },
-      );
+      test('after the app was closed: a title about the new one', () async {
+        final first = (await start()).first;
+        chats = ChatRepository(
+          db: db,
+          files: GenerationFiles(() async => folder, folder: 'conversations'),
+        );
+        engine = ChatEngine(
+          chats: chats,
+          tools: LibraryTools(
+            courses: courses,
+            subjects: SubjectRepository(db),
+          ),
+          chooseService: () async => service,
+          loadPrompt: readAsset,
+        );
+        await correct(first);
+        expect(await titleOf(first.conversationId), 'Espaces');
+        expect(server.titleRequests, hasLength(2));
+      });
+
+      test('titled before version 12 of the database: kept, the user may have '
+          'chosen it', () async {
+        final first = (await start()).first;
+        await db.customStatement(
+          'UPDATE conversations SET title_answer_id = NULL',
+        );
+        await correct(first);
+        expect(await titleOf(first.conversationId), 'Groupes');
+        expect(server.titleRequests, hasLength(1));
+      });
 
       test('nothing changes if the correction cannot be saved', () async {
         final first = (await start()).first;

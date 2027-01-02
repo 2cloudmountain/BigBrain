@@ -28,6 +28,7 @@ part 'app_database.g.dart';
     Courses,
     Cards,
     Reviews,
+    CardIntroductions,
     Generations,
     AiExpenses,
     Settings,
@@ -47,7 +48,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -178,6 +179,18 @@ class AppDatabase extends _$AppDatabase {
         if (from >= 2 && from < 11) {
           await m.addColumn(generations, generations.output);
           await m.addColumn(generations, generations.isContentConfirmed);
+        }
+        if (from < 12) {
+          await m.createTable(cardIntroductions);
+          // From the history: the new cards already seen today still count.
+          await customStatement('''
+          INSERT INTO card_introductions (review_id, introduced_at)
+          SELECT id, reviewed_at FROM reviews WHERE phase_before = 'newCard'
+        ''');
+          // Before version 9, createTable above already made this column.
+          if (from >= 9) {
+            await m.addColumn(conversations, conversations.titleAnswerId);
+          }
         }
         // Drift also writes the version, but after the transaction: stopped just
         // between the two, the app would try to create the same table again.
