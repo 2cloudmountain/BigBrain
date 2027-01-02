@@ -1,3 +1,5 @@
+import '../text/search_words.dart';
+
 /// A part of a document, from one heading to the next.
 class DocumentSection {
   const DocumentSection({
@@ -14,7 +16,8 @@ class DocumentSection {
   final String title;
 
   /// Its title after those of the sections that contain it, e.g.
-  /// "Noyau > Démonstration", without the title of the document.
+  /// "Noyau > Démonstration", without the title of the document. Two sections
+  /// never have the same one, even for a search: see [_distinct].
   final String path;
 
   /// Lines of the document: from its heading, to its first subsection
@@ -68,20 +71,29 @@ List<DocumentSection> sectionsOf(List<String> lines) {
       ),
     );
   }
+  // A single # is the title of the document; several are its chapters.
+  final topLevel = headings.where((h) => h.level == 1).length > 1 ? 1 : 2;
   final parents = <({int level, String title, int line})>[];
-  for (final (index, heading) in headings.indexed) {
+  final paths = <String>[];
+  for (final heading in headings) {
     parents.removeWhere((parent) => parent.level >= heading.level);
+    paths.add(
+      [
+        for (final parent in parents)
+          if (parent.level >= topLevel) parent.title,
+        heading.title,
+      ].join(' > '),
+    );
+    parents.add(heading);
+  }
+  final distinctPaths = _distinct(paths);
+  for (final (index, heading) in headings.indexed) {
     final next = headings.skip(index + 1);
     sections.add(
       DocumentSection(
         level: heading.level,
         title: heading.title,
-        path: [
-          // The first # is the title of the document.
-          for (final parent in parents)
-            if (parent.level > 1) parent.title,
-          heading.title,
-        ].join(' > '),
+        path: distinctPaths[index],
         start: heading.line,
         ownEnd: next.firstOrNull?.line ?? lines.length,
         end:
@@ -92,9 +104,33 @@ List<DocumentSection> sectionsOf(List<String> lines) {
             lines.length,
       ),
     );
-    parents.add(heading);
   }
   return sections;
+}
+
+/// [paths], with a number after those that a search could not tell apart:
+/// "Définition (1)", "Définition (2)". A number that would give the path of
+/// another section is skipped.
+List<String> _distinct(List<String> paths) {
+  String key(String path) => searchWords(path).join(' ');
+  final counts = <String, int>{};
+  for (final path in paths) {
+    counts.update(key(path), (count) => count + 1, ifAbsent: () => 1);
+  }
+  final used = counts.keys.toSet();
+  final numbers = <String, int>{};
+  String numbered(String path) {
+    String result;
+    do {
+      final number = numbers.update(key(path), (n) => n + 1, ifAbsent: () => 1);
+      result = '$path ($number)';
+    } while (!used.add(key(result)));
+    return result;
+  }
+
+  return [
+    for (final path in paths) counts[key(path)] == 1 ? path : numbered(path),
+  ];
 }
 
 final _fence = RegExp(r'^(?:`{3,}|~{3,})');

@@ -95,6 +95,73 @@ Avant.
     expect(reading.text, isNot(contains('noyau')));
   });
 
+  group('sections with the same title', () {
+    /// Asks for [title], then for each title given in reply.
+    List<String> readEach(String content, String title) {
+      late final List<String> titles;
+      try {
+        readDocument(document(content), section: title);
+        fail('"$title" was not ambiguous');
+      } on ReadingException catch (error) {
+        titles = [
+          for (final line in error.message.split('\n').skip(1))
+            line.replaceFirst('- ', ''),
+        ];
+      }
+      expect(titles.toSet(), hasLength(titles.length), reason: '$titles');
+      return [
+        for (final title in titles)
+          '$title: '
+              '${readDocument(document(content), section: title).text.split('\n').reversed.skip(1).first}',
+      ];
+    }
+
+    test('in several chapters: named after them', () {
+      expect(
+        readEach(
+          '# Chapitre 1\n\n## Définition\n\nAAA\n\n'
+              '# Chapitre 2\n\n## Définition\n\nBBB',
+          'Définition',
+        ),
+        ['Chapitre 1 > Définition: AAA', 'Chapitre 2 > Définition: BBB'],
+      );
+    });
+
+    test('in the same place: numbered', () {
+      expect(
+        readEach(
+          '# T\n## Définition\nAAA\n## Exemple\nX\n## Définition\nBBB',
+          'définition',
+        ),
+        ['Définition (1): AAA', 'Définition (2): BBB'],
+      );
+    });
+
+    test('the same for a search, which ignores accents and signs', () {
+      expect(readEach('## Théorème\nAAA\n## Theoreme :\nBBB', 'théorème'), [
+        'Théorème (1): AAA',
+        'Theoreme : (2): BBB',
+      ]);
+    });
+
+    test('a number never gives the title of another section', () {
+      expect(
+        readEach(
+          '## Exercice\nAAA\n## Exercice 2\nBBB\n## Exercice\nCCC',
+          'Exercice',
+        ),
+        ['Exercice (1): AAA', 'Exercice (3): CCC'],
+      );
+    });
+
+    test('chapters with the same title too', () {
+      expect(readEach('# A\n## B\nAAA\n# A\n## B\nBBB', 'B'), [
+        'A > B (1): AAA',
+        'A > B (2): BBB',
+      ]);
+    });
+  });
+
   test('part of a title is enough', () {
     final text = document('## II. Noyau et image\n\nTexte.');
     expect(
