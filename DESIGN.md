@@ -232,7 +232,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Encadré repliable** (`> [!type]-` fermé au départ, `> [!type]+` ouvert au départ) : le même encadré, avec une flèche `expand_more` de 24 en `ink` à droite du titre, qui fait un demi-tour à l'ouverture. Toute la ligne du titre est le bouton, hauteur minimale 48. Le corps se déplie en hauteur. Sans texte à déplier, pas de flèche : c'est un encadré simple. Dans une fiche, toucher le titre ouvre l'encadré, toucher ailleurs retourne la fiche (`Callout`).
 
-**Image ou photo** : angles droits, collée au bord gauche ou alignée sur la marge, cadrée pour remplir. Miniature dans une liste : 72 × 96, collée au bord gauche.
+**Image ou photo** : angles droits, collée au bord gauche ou alignée sur la marge, cadrée pour remplir. Miniature dans une liste : 72 × 96, collée au bord gauche. Une photo qui n'est pas encore envoyée se pivote : bouton d'icône de 48, `rotate_90_degrees_cw_outlined`, à gauche de la corbeille, « Pivoter la page 2 » pour le lecteur d'écran. Chaque appui fait un quart de tour vers la droite, visible tout de suite ; l'envoi est désactivé le temps de tourner l'image. Si la ligne est trop étroite, les boutons passent sous le nom de la page (`PhotoThumbnail`).
 
 **Ligne qu'on déplace** : fond `paper`, trait `ink` de 2 en haut et en bas, sans ombre.
 
@@ -250,7 +250,7 @@ Une frise de deux tableaux, pleine largeur, hauteur 210. Dessous, `verdict`, une
 
 **Retour en bas** : carré de 48 en bas à droite de la conversation, fond `paper`, trait `ink` de 2, flèche vers le bas. Visible seulement quand la fin est à plus d'une demi-hauteur de liste. Jamais en `action` : le carré noir reste celui de l'envoi (`ReturnToEndButton`).
 
-**Photos à envoyer** : bande `paper` au-dessus de la barre de message, avec un filet en bas. Miniatures de 72 × 96 (48 de haut si la fenêtre est basse), chacune suivie de sa corbeille ; la bande défile sur le côté. Seule, une photo est accompagnée de « 1 photo ». Un anneau tient la place de celles qui se préparent (`PendingPhotos`).
+**Photos à envoyer** : bande `paper` au-dessus de la barre de message, avec un filet en bas. Miniatures de 72 × 96 (48 de haut si la fenêtre est basse), chacune suivie de « Pivoter » et de sa corbeille ; la bande défile sur le côté. Seule, une photo est accompagnée de « 1 photo ». Un anneau tient la place de celles qui se préparent (`PendingPhotos`).
 
 **Photo en entier** : fond `paper`, barre « Photo » ou « Photo 2 sur 3 » avec le retour, photo entière au centre, agrandie avec deux doigts (`PhotoScreen`).
 

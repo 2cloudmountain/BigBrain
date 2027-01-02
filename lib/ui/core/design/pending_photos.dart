@@ -4,16 +4,19 @@ import '../../../domain/models/ai_request.dart';
 import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
+import 'photo_thumbnail.dart';
 import 'status_line.dart';
 
 /// The photos that will leave with the question, above the message bar
-/// (DESIGN.md section 7, "Photos à envoyer"). Each one can be removed. Several
-/// photos scroll sideways.
+/// (DESIGN.md section 7, "Photos à envoyer"). Each one can be turned or removed.
+/// Several photos scroll sideways.
 class PendingPhotos extends StatelessWidget {
   const PendingPhotos({
     super.key,
     required this.photos,
     required this.toPrepare,
+    required this.shownTurns,
+    required this.onTurn,
     required this.onRemove,
   });
 
@@ -21,6 +24,13 @@ class PendingPhotos extends StatelessWidget {
 
   /// How many are still being shrunk.
   final int toPrepare;
+
+  /// By how many quarter turns to draw the original of a photo.
+  final int Function(AiFile photo) shownTurns;
+
+  /// Turns a photo a quarter turn clockwise. null while the question is being
+  /// saved.
+  final ValueChanged<AiFile>? onTurn;
 
   /// null while the question is being saved.
   final ValueChanged<AiFile>? onRemove;
@@ -74,12 +84,13 @@ class PendingPhotos extends StatelessWidget {
     double height, {
     required bool isAlone,
   }) {
+    final turn = onTurn;
     final remove = onRemove;
     return Row(
-      key: ObjectKey(photo),
+      key: ObjectKey(photo.original),
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Thumbnail(photo, height: height),
+        PhotoThumbnail(photo, quarterTurns: shownTurns(photo), height: height),
         if (isAlone)
           Expanded(
             child: Padding(
@@ -92,6 +103,14 @@ class PendingPhotos extends StatelessWidget {
             ),
           ),
         IconButton(
+          onPressed: turn == null ? null : () => turn(photo),
+          icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
+          tooltip: isAlone
+              ? 'Pivoter la photo'
+              : 'Pivoter la photo ${index + 1}',
+        ),
+        const SizedBox(width: AppSizes.spaceS),
+        IconButton(
           onPressed: remove == null ? null : () => remove(photo),
           icon: const Icon(Icons.delete_outline),
           tooltip: isAlone
@@ -102,42 +121,4 @@ class PendingPhotos extends StatelessWidget {
       ],
     );
   }
-}
-
-class _Thumbnail extends StatefulWidget {
-  const _Thumbnail(this.photo, {required this.height});
-
-  final AiFile photo;
-  final double height;
-
-  @override
-  State<_Thumbnail> createState() => _ThumbnailState();
-}
-
-class _ThumbnailState extends State<_Thumbnail> {
-  ImageProvider? _image;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final width =
-        AppSizes.thumbnailWidth * MediaQuery.devicePixelRatioOf(context);
-    _image = ResizeImage(MemoryImage(widget.photo.bytes), width: width.round());
-  }
-
-  @override
-  void dispose() {
-    // Flutter's cache would keep the whole photo with it.
-    _image?.evict();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Image(
-    image: _image!,
-    width: AppSizes.thumbnailWidth,
-    height: widget.height,
-    fit: BoxFit.cover,
-    excludeFromSemantics: true,
-  );
 }

@@ -33,6 +33,31 @@ class AiFile {
 
   final AiFileType type;
   final Uint8List bytes;
+
+  /// The file before any turn. It stays the same when the photo is turned, so
+  /// it also tells which photo is which.
+  AiFile get original => this;
+
+  /// By how many quarter turns clockwise the [original] was turned, 0 to 3.
+  int get quarterTurns => 0;
+}
+
+/// A photo whose pixels were turned: [bytes] is what the AI receives.
+class TurnedPhoto extends AiFile {
+  const TurnedPhoto(
+    super.type,
+    super.bytes, {
+    required this.original,
+    required this.quarterTurns,
+  });
+
+  /// The next turn starts from it: writing a JPEG again and again would blur
+  /// the handwriting.
+  @override
+  final AiFile original;
+
+  @override
+  final int quarterTurns;
 }
 
 /// One question to the AI. Names no provider: the same request works with any

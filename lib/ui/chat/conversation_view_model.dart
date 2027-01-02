@@ -16,6 +16,7 @@ import '../../domain/models/course_summary.dart';
 import '../../domain/models/subject_tree.dart';
 import '../../domain/use_cases/chat_engine.dart';
 import '../core/photo_adding.dart';
+import '../core/photo_turns.dart';
 import 'chat_photo.dart';
 import 'chat_texts.dart';
 import 'conversation_entries.dart';
@@ -111,6 +112,16 @@ class ConversationViewModel extends ChangeNotifier {
 
   /// The photos that were ready to leave before the correction.
   List<AiFile> _draftPhotos = const [];
+  late final _turns = PhotoTurns(
+    turnPhoto: _pages.turnPhoto,
+    // A correction can start while a photo of the draft is being turned.
+    photos: () => [..._photos, ..._draftPhotos],
+    onTurned: (turned) {
+      _photos = replacePhoto(_photos, turned);
+      _draftPhotos = replacePhoto(_draftPhotos, turned);
+    },
+    onChanged: notifyListeners,
+  );
   final _canEdit = ValueNotifier(false);
 
   /// In one question. An exercise with its figures rarely needs more, and more
@@ -189,8 +200,8 @@ class ConversationViewModel extends ChangeNotifier {
   bool get canAddPhotos =>
       !_isPicking && !_isSending && _photos.length < maxPhotos;
 
-  /// False while a photo would be left behind.
-  bool get canSend => !_isPicking && !_isSending;
+  /// False while a photo would be left behind, or leave before it is turned.
+  bool get canSend => !_isPicking && !_isSending && !_turns.isTurning;
 
   /// True if the screen must say that the answers are invented.
   bool get areAnswersInvented => _areAnswersInvented;
@@ -324,9 +335,25 @@ class ConversationViewModel extends ChangeNotifier {
     _draftPhotos = const [];
   }
 
+  /// How to draw the original of a photo. See PhotoTurns.shownTurns.
+  int shownTurns(AiFile photo) => _turns.shownTurns(photo);
+
+  /// Turns a photo a quarter turn clockwise.
+  Future<void> turnPhoto(AiFile photo) async {
+    if (_isSending) return;
+    _actionError = null;
+    final error = await _turns.turn(photo);
+    if (error == null) return;
+    _actionError = error;
+    notifyListeners();
+  }
+
   void removePhoto(AiFile photo) {
     if (_isSending) return;
-    _photos = _photos.where((other) => other != photo).toList();
+    _turns.forget(photo);
+    _photos = _photos
+        .where((other) => other.original != photo.original)
+        .toList();
     _actionError = null;
     notifyListeners();
   }
@@ -520,6 +547,7 @@ class ConversationViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _turns.close();
     _coursesSubscription.cancel();
     _subjectsSubscription.cancel();
     _providerSubscription.cancel();

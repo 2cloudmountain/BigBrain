@@ -251,6 +251,9 @@ class FakeBackupFiles implements BackupFiles {
 XFile testPhoto(int mark) =>
     XFile.fromData(Uint8List.fromList([..._onePixel, mark]));
 
+/// How many bytes [testPhoto] has: the last one is its mark.
+final testPhotoLength = _onePixel.length + 1;
+
 final _onePixel = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGA'
   'WjR9awAAAABJRU5ErkJggg==',

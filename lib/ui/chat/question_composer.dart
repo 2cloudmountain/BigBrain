@@ -124,6 +124,8 @@ class _QuestionComposerState extends State<QuestionComposer> {
         : PendingPhotos(
             photos: photos,
             toPrepare: toPrepare,
+            shownTurns: viewModel.shownTurns,
+            onTurn: viewModel.isSending ? null : viewModel.turnPhoto,
             onRemove: viewModel.isSending ? null : viewModel.removePhoto,
           );
     return MessageBar(

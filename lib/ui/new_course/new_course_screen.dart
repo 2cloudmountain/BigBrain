@@ -17,6 +17,7 @@ import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/choice_row.dart';
 import '../core/design/colored_header.dart';
+import '../core/design/photo_thumbnail.dart';
 import '../core/design/pick_field.dart';
 import '../core/design/select_field.dart';
 import '../core/design/status_line.dart';
@@ -256,12 +257,14 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
         final file = files[index];
         return _PageRow(
           // The key tells Flutter which photo is which when they move.
-          key: ObjectKey(file),
+          key: ObjectKey(file.original),
           file: file,
           index: index,
           pdfName: pdfName,
           canEdit: canEdit,
           canReorder: files.length > 1,
+          shownTurns: _viewModel.shownTurns(file),
+          onTurn: () => _run(() => _viewModel.turnPhoto(file)),
           onRemove: () => _viewModel.removeFile(file),
         );
       },
@@ -408,6 +411,8 @@ class _PageRow extends StatelessWidget {
     required this.pdfName,
     required this.canEdit,
     required this.canReorder,
+    required this.shownTurns,
+    required this.onTurn,
     required this.onRemove,
   });
 
@@ -416,7 +421,12 @@ class _PageRow extends StatelessWidget {
   final String? pdfName;
   final bool canEdit;
   final bool canReorder;
+  final int shownTurns;
+  final VoidCallback onTurn;
   final VoidCallback onRemove;
+
+  /// Width kept for "Page 12". With less, the buttons go under it.
+  static const double _labelMinWidth = 72;
 
   @override
   Widget build(BuildContext context) {
@@ -439,99 +449,95 @@ class _PageRow extends StatelessWidget {
             top: isPdf ? AppSizes.spaceM : AppSizes.spaceNone,
             bottom: isPdf ? AppSizes.spaceM : AppSizes.spaceNone,
           ),
-          child: Row(
-            children: [
-              if (isPdf)
-                Icon(
-                  Icons.picture_as_pdf_outlined,
-                  size: AppSizes.iconSize,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final label = Text(
+                pdfName ?? 'Page ${index + 1}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.strong.copyWith(
                   color: canEdit ? colors.ink : colors.disabledContent,
-                )
-              else
-                _Thumbnail(file),
-              const SizedBox(width: AppSizes.spaceM),
-              Expanded(
-                child: Text(
-                  pdfName ?? 'Page ${index + 1}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.strong.copyWith(
-                    color: canEdit ? colors.ink : colors.disabledContent,
-                  ),
                 ),
-              ),
-              const SizedBox(width: AppSizes.spaceS),
-              IconButton(
-                onPressed: canEdit ? onRemove : null,
-                icon: const Icon(Icons.delete_outline),
-                tooltip: isPdf
-                    ? 'Retirer le PDF'
-                    : 'Retirer la page ${index + 1}',
-              ),
-              if (canReorder) ...[
-                const SizedBox(width: AppSizes.spaceS),
-                ReorderableDragStartListener(
-                  index: index,
-                  enabled: canEdit,
-                  child: SizedBox.square(
-                    dimension: AppSizes.minTouchTarget,
-                    child: Center(
-                      child: Icon(
-                        Icons.drag_handle,
-                        size: AppSizes.iconSize,
-                        color: canEdit ? colors.ink : colors.disabledContent,
-                      ),
-                    ),
+              );
+              final buttons = _buildButtons(colors);
+              const spaced = AppSizes.minTouchTarget + AppSizes.spaceS;
+              final labelWidth =
+                  constraints.maxWidth -
+                  AppSizes.thumbnailWidth -
+                  AppSizes.spaceM -
+                  spaced * (canReorder ? 3 : 2);
+              final isNarrow =
+                  !isPdf &&
+                  labelWidth <
+                      MediaQuery.textScalerOf(context).scale(_labelMinWidth);
+              return Row(
+                children: [
+                  if (isPdf)
+                    Icon(
+                      Icons.picture_as_pdf_outlined,
+                      size: AppSizes.iconSize,
+                      color: canEdit ? colors.ink : colors.disabledContent,
+                    )
+                  else
+                    PhotoThumbnail(file, quarterTurns: shownTurns),
+                  const SizedBox(width: AppSizes.spaceM),
+                  Expanded(
+                    child: isNarrow
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [label, buttons],
+                          )
+                        : label,
                   ),
-                ),
-              ],
-            ],
+                  if (!isNarrow) ...[
+                    const SizedBox(width: AppSizes.spaceS),
+                    buttons,
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
-}
 
-class _Thumbnail extends StatefulWidget {
-  const _Thumbnail(this.file);
-
-  final AiFile file;
-
-  @override
-  State<_Thumbnail> createState() => _ThumbnailState();
-}
-
-class _ThumbnailState extends State<_Thumbnail> {
-  ImageProvider? _image;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final width =
-        AppSizes.thumbnailWidth * MediaQuery.devicePixelRatioOf(context);
-    _image?.evict();
-    // Decoded small: a full page would take 14 MB of memory.
-    _image = ResizeImage(MemoryImage(widget.file.bytes), width: width.round());
-  }
-
-  @override
-  void dispose() {
-    // Flutter keeps the images already shown, and with them the whole photo.
-    // The page is removed or the screen closed: no longer needed.
-    _image?.evict();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Image(
-      image: _image!,
-      width: AppSizes.thumbnailWidth,
-      height: AppSizes.thumbnailHeight,
-      fit: BoxFit.cover,
-      // "Page 1" next to it is enough for a screen reader.
-      excludeFromSemantics: true,
+  Widget _buildButtons(AppColors colors) {
+    final isPdf = pdfName != null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!isPdf) ...[
+          IconButton(
+            onPressed: canEdit ? onTurn : null,
+            icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
+            tooltip: 'Pivoter la page ${index + 1}',
+          ),
+          const SizedBox(width: AppSizes.spaceS),
+        ],
+        IconButton(
+          onPressed: canEdit ? onRemove : null,
+          icon: const Icon(Icons.delete_outline),
+          tooltip: isPdf ? 'Retirer le PDF' : 'Retirer la page ${index + 1}',
+        ),
+        if (canReorder) ...[
+          const SizedBox(width: AppSizes.spaceS),
+          ReorderableDragStartListener(
+            index: index,
+            enabled: canEdit,
+            child: SizedBox.square(
+              dimension: AppSizes.minTouchTarget,
+              child: Center(
+                child: Icon(
+                  Icons.drag_handle,
+                  size: AppSizes.iconSize,
+                  color: canEdit ? colors.ink : colors.disabledContent,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

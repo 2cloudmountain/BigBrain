@@ -138,6 +138,9 @@ void main() {
       );
       expect(add.onPressed, isNull);
 
+      // The row scrolls sideways.
+      await tester.ensureVisible(find.byTooltip('Supprimer la photo 5'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Supprimer la photo 5'));
       await tester.pumpAndSettle();
       expect(find.textContaining('au maximum'), findsNothing);

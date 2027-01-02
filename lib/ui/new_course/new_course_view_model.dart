@@ -12,6 +12,7 @@ import '../../domain/models/subject.dart';
 import '../../domain/models/subject_tree.dart';
 import '../../domain/use_cases/course_generator.dart';
 import '../core/photo_adding.dart';
+import '../core/photo_turns.dart';
 
 /// ViewModel of the new course screen: the subject, the kind of document and
 /// the pages to send.
@@ -45,6 +46,12 @@ class NewCourseViewModel extends ChangeNotifier {
   DocumentKind _kind = DocumentKind.course;
   GenerationOutput? _chosenOutput;
   List<AiFile> _files = const [];
+  late final _turns = PhotoTurns(
+    turnPhoto: _pages.turnPhoto,
+    photos: () => _files,
+    onTurned: (turned) => _files = replacePhoto(_files, turned),
+    onChanged: _notify,
+  );
   String? _pdfName;
   int _toPrepare = 0;
   bool _isPicking = false;
@@ -103,7 +110,8 @@ class NewCourseViewModel extends ChangeNotifier {
   bool get canAddPhotos => !_isBusy && _pdfName == null;
   bool get canAddPdf => !_isBusy && _files.isEmpty;
   bool get canChooseKind => !_isSending;
-  bool get canSend => !_isBusy && _files.isNotEmpty && subjectId != null;
+  bool get canSend =>
+      !_isBusy && !_turns.isTurning && _files.isNotEmpty && subjectId != null;
 
   void _onTree(SubjectTree tree) {
     _tree = tree;
@@ -195,8 +203,16 @@ class NewCourseViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// How to draw the original of a photo. See PhotoTurns.shownTurns.
+  int shownTurns(AiFile photo) => _turns.shownTurns(photo);
+
+  /// Turns a photo a quarter turn clockwise.
+  Future<String?> turnPhoto(AiFile photo) async =>
+      _isSending || _pdfName != null ? null : _turns.turn(photo);
+
   void removeFile(AiFile file) {
-    _files = _files.where((other) => other != file).toList();
+    _turns.forget(file);
+    _files = _files.where((other) => other.original != file.original).toList();
     _pdfName = null;
     notifyListeners();
   }
@@ -235,6 +251,7 @@ class NewCourseViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _turns.close();
     _subscription.cancel();
     super.dispose();
   }
