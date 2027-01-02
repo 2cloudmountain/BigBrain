@@ -362,6 +362,45 @@ void main() {
       );
     });
 
+    test('keep their | in the block stuck under a table', () {
+      const table = '| a | b |\n|---|---|\n| 1 | 2 |';
+      for (final under in [
+        '- Soit \$|x|\$',
+        '- a | \$|x|\$',
+        '* \$|x|\$\n* \$|y|\$',
+        '1. Soit \$|x|\$\n2. Soit \$|y|\$',
+        '## Norme \$|x|\$',
+        '> Soit \$|x|\$',
+        '---\nSoit \$|x|\$',
+        '```\na\n```\nSoit \$|x|\$',
+        '\$\$\n|x|\n\$\$\nSoit \$|x|\$',
+        '\$\$\nx\n\$\$ où \$|x|\$',
+        '<p>\$|x|\$</p>',
+      ]) {
+        expect(body('$table\n$under'), '$table\n$under');
+      }
+      const quoted = '> [!info] A\n> | a |\n> |---|\n> | 1 |';
+      expect(body('$quoted\n> - \$|x|\$'), '$quoted\n> - \$|x|\$');
+      expect(body('$quoted\n- \$|x|\$'), '$quoted\n- \$|x|\$');
+      expect(body('$quoted\n\$|x|\$'), '$quoted\n\$|x|\$');
+      const inList = '- a\n\n  | a |\n  |---|\n  | 1 |';
+      expect(body('$inList\n- \$|x|\$'), '$inList\n- \$|x|\$');
+      // A new table right under the first one.
+      expect(
+        body('$table\n# b\n| \$|x|\$ |\n|---|\n| \$|y|\$ |'),
+        '$table\n# b\n| \$\\|x\\|\$ |\n|---|\n| \$\\|y\\|\$ |',
+      );
+    });
+
+    test('keep their | in a last row without any other |', () {
+      // For Markdown, this line is still a row.
+      const table = '| a | b |\n|---|---|\n| 1 | 2 |';
+      expect(
+        body('$table\nSoit \$|x|\$\n| \$|y|\$ |'),
+        '$table\nSoit \$\\|x\\|\$\n| \$\\|y\\|\$ |',
+      );
+    });
+
     test('prices are not formulas', () {
       expect(body(r'5 $ et 10 $'), r'5 \$ et 10 $');
       expect(body(r'coûte 5 $.'), r'coûte 5 $.');

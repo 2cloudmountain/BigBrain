@@ -145,3 +145,95 @@ class FootnoteSyntax extends md.FootnoteDefSyntax {
     return footnote;
   }
 }
+
+/// Reads a table followed by a line that has no | except in its formulas
+/// ("Soit $|x|$"), which Markdown takes for a last row.
+///
+/// The Markdown package cuts a row at each | before it looks for the formulas:
+/// this one was cut in the middle. A row that has another | is left as it is.
+class FormulaRowSyntax extends md.TableSyntax {
+  const FormulaRowSyntax();
+
+  static const _fence = md.FencedCodeBlockSyntax();
+
+  /// A code, an escaped character, or a formula: no space just inside the $, so
+  /// that "5 $ | 10 $" still has two cells.
+  static final _part = RegExp(
+    r'(`+)[^`]*\1|\\.|\$\$.+?\$\$|\$(?![\s$])(?:\\.|[^\\$])*?(?<!\s)\$(?!\d)',
+  );
+
+  /// A |, or an escaped character, which is not one.
+  static final _pipe = RegExp(r'\\.|\|');
+
+  @override
+  bool canParse(md.BlockParser parser) {
+    // A line that opens a code comes before a table.
+    if (!super.canParse(parser) || _fence.canParse(parser)) return false;
+    final rows = _rowsOf(parser);
+    return rows.any((row) => _protect(row) != null) &&
+        super.parse(_copy([parser.current, parser.next!], parser)) != null;
+  }
+
+  @override
+  md.Node? parse(md.BlockParser parser) {
+    final lines = [
+      parser.current,
+      parser.next!,
+      for (final row in _rowsOf(parser))
+        switch (_protect(row)) {
+          null => row,
+          final text => md.Line(text),
+        },
+    ];
+    for (var i = 0; i < lines.length; i++) {
+      parser.advance();
+    }
+    return super.parse(_copy(lines, parser));
+  }
+
+  static md.BlockParser _copy(List<md.Line> lines, md.BlockParser parser) =>
+      md.BlockParser(lines, parser.document);
+
+  /// The lines under the titles of the table at the current line.
+  List<md.Line> _rowsOf(md.BlockParser parser) {
+    final rows = <md.Line>[];
+    parser
+      ..advance()
+      ..advance();
+    while (!parser.isDone &&
+        // Another table. First, so that it is not read for this one.
+        !super.canParse(parser) &&
+        !md.BlockSyntax.isAtBlockEnd(parser)) {
+      rows.add(parser.current);
+      parser.advance();
+    }
+    parser.retreatBy(rows.length + 2);
+    return rows;
+  }
+
+  /// [row] with a \ before each | of its formulas, which the package removes.
+  /// null if it has none, or if another | cuts it into cells.
+  static String? _protect(md.Line row) {
+    final text = row.content;
+    if (!text.contains('|') || !text.contains(r'$')) return null;
+    var hasPipe = false;
+    final protected = text.splitMapJoin(
+      _part,
+      onMatch: (part) {
+        if (!part[0]!.startsWith(r'$')) {
+          hasPipe |= part[0]!.startsWith('`') && part[0]!.contains('|');
+          return part[0]!;
+        }
+        return part[0]!.replaceAllMapped(
+          _pipe,
+          (pipe) => pipe[0] == '|' ? r'\|' : pipe[0]!,
+        );
+      },
+      onNonMatch: (rest) {
+        hasPipe |= rest.contains('|');
+        return rest;
+      },
+    );
+    return hasPipe || protected == text ? null : protected;
+  }
+}

@@ -382,16 +382,52 @@ final _tableRule = RegExp(
   r'^[ \t>]*(?=[^\n]*\|)\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$',
 );
 
+/// What ends a table without a blank line, as in the reader: a heading, an
+/// element of a list or a rule. Only the number 1 starts a list there.
+final _endsTable = RegExp(
+  r'^[ \t]*(?:#{1,6}(?:[ \t]|$)|(?:[-*+]|1[.)])[ \t]+\S|(?:[-*_][ \t]*){3,}$)',
+);
+
+/// Ends a table, or is its last row: the next element of a list around it, or
+/// an HTML tag. Without a | to cut it into cells, both are shown the same way.
+final _mayEndTable = RegExp(r'^[ \t]*(?:\d{1,9}[.)][ \t]|<[a-zA-Z/!?])[^|]*$');
+
+/// True if [line], where [masker] has hidden the code, is under the last row of
+/// a table whose lines start with [depth] ">".
+bool _isUnderTable(String line, int depth, NoteMasker masker) {
+  final quote = quoteStartPattern.firstMatch(line);
+  if (_quoteDepth(quote) != depth) return true;
+  final content = line.substring(quote?.end ?? 0);
+  final kind = masker.kindOfLine(
+    NoteMasker.mark.matchAsPrefix(content.trimLeft())?[0] ?? '',
+  );
+  return _endsTable.hasMatch(line) ||
+      _endsTable.hasMatch(content) ||
+      _mayEndTable.hasMatch(content) ||
+      kind == MaskKind.codeBlock ||
+      kind == MaskKind.mathBlock;
+}
+
+int _quoteDepth(Match? quote) =>
+    quote == null ? 0 : '>'.allMatches(quote[2]!).length;
+
 /// Puts the code and the formulas back, those of the tables in their own way.
 String _unmask(String note, NoteMasker masker) {
   final lines = note.split('\n');
   var isInTable = false;
+  // The line under the titles, and the number of ">" before them.
+  var rule = 0;
+  var depth = 0;
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
-    if (line.replaceAll(RegExp(r'[ \t>]'), '').isEmpty) {
+    if (line.replaceAll(RegExp(r'[ \t>]'), '').isEmpty ||
+        isInTable && i > rule && _isUnderTable(line, depth, masker)) {
       isInTable = false;
-    } else if (!isInTable && i + 1 < lines.length && line.contains('|')) {
+    }
+    if (!isInTable && i + 1 < lines.length && line.contains('|')) {
       isInTable = _tableRule.hasMatch(lines[i + 1]);
+      rule = i + 1;
+      depth = _quoteDepth(quoteStartPattern.firstMatch(line));
     }
     lines[i] = isInTable ? masker.unmaskInTable(line) : masker.unmask(line);
   }

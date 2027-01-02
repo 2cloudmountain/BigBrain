@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:big_brain/ui/core/markdown/markdown_blocks.dart';
 import 'package:big_brain/ui/core/markdown/math_markdown.dart';
+import 'package:big_brain/ui/core/markdown/math_syntax.dart';
 import 'package:big_brain/ui/core/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -161,6 +162,85 @@ void main() {
     expect(splitMarkdownBlocks('[a]: https://exemple.fr\n\ntexte'), [
       '[a]: https://exemple.fr\n\ntexte',
     ]);
+  });
+
+  group('a formula with | stuck under a table', () {
+    const table = '| a | b |\n|---|---|\n| 1 | 2 |';
+
+    /// With the formulas, without the punctuation that the reader draws.
+    String toHtml(String text) => md.markdownToHtml(
+      text,
+      blockSyntaxes: appBlockSyntaxes,
+      inlineSyntaxes: [MathInlineSyntax()],
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      encodeHtml: false,
+    );
+    const row = '<td>1</td>\n<td>2</td>\n</tr>\n';
+
+    test('in a new block', () {
+      for (final under in ['- Soit \$|x|\$', '1. \$|x|\$', '# \$|x|\$']) {
+        expect(toHtml('$table\n$under'), contains('<math>|x|</math>'));
+      }
+    });
+
+    test('in a line without any other |, which is a row', () {
+      expect(
+        toHtml('$table\nSoit \$|x|\$ et \$|y|\$'),
+        contains(
+          '$row<tr>\n<td>Soit <math>|x|</math> et <math>|y|</math></td>\n'
+          '<td></td>',
+        ),
+      );
+      expect(
+        toHtml('$table\n\$\$|x|\$\$\n| 3 | 4 |\n\nfin'),
+        allOf(
+          contains('$row<tr>\n<td><math display="true">|x|</math></td>'),
+          contains('<td>3</td>\n<td>4</td>'),
+          contains('</table>\n<p>fin</p>'),
+        ),
+      );
+      expect(toHtml('$table\n2. \$|x|\$'), contains('<math>|x|</math>'));
+      expect(
+        toHtml('> $table\nSoit \$|x|\$'.replaceAll('\n|', '\n> |')),
+        contains('<math>|x|</math>'),
+      );
+      // Already written as Markdown needs it.
+      expect(toHtml('$table\n\$\\|x\\|\$'), contains('<math>|x|</math>'));
+    });
+
+    test('a course is still cut into the same blocks', () {
+      expect(splitMarkdownBlocks('$table\nSoit \$|x|\$\n\n- fin'), [
+        '$table\nSoit \$|x|\$',
+        '- fin',
+      ]);
+    });
+
+    test('many tables are read fast', () {
+      final watch = Stopwatch()..start();
+      toHtml('\$|x|\$ | b\n|---|---|\n' * 3000);
+      toHtml('$table\n${'Soit \$|x|\$\n' * 3000}');
+      toHtml('${'> ' * 50}a\n|---|---|\n\$|x|\$\n' * 50);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+    });
+
+    test('does not change the other rows', () {
+      for (final line in [
+        r'| $|x|$ | b |',
+        r'$a$ | $b$',
+        r'5 $ | 10 $',
+        r'Soit $a$',
+        'Soit',
+        r'`$|x|$`',
+      ]) {
+        final usual = md.markdownToHtml(
+          '$table\n$line',
+          inlineSyntaxes: [MathInlineSyntax()],
+          extensionSet: md.ExtensionSet.gitHubFlavored,
+          encodeHtml: false,
+        );
+        expect(toHtml('$table\n$line'), usual, reason: line);
+      }
+    });
   });
 
   // Once, the time doubled with each line: 10 seconds for 18 lines.

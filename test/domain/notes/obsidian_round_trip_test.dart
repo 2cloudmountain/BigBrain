@@ -313,6 +313,26 @@ void main() {
     expectUnchanged(r'coûte 5 $.');
   });
 
+  /// What the import gives for [note], after the title.
+  String import(String note) => convertObsidianNote(
+    note,
+    fileName: 'T.md',
+  )!.content.substring('# T\n\n'.length);
+
+  /// Once imported, a note is exported and imported again without any change.
+  void expectStable(String note) {
+    final first = import(note);
+    expect(export('# T\n\n$first'), '# T\n\n$first\n');
+    expect(import(export('# T\n\n$first')), first);
+  }
+
+  test('a block stuck under a table, after an import', () {
+    const table = '| a | b |\n|---|---|\n| 1 | \$|x|\$ |';
+    for (final under in ['- Soit \$|x|\$', '# \$|x|\$', 'Soit \$|x|\$']) {
+      expectStable('$table\n$under');
+    }
+  });
+
   // What the import rewrites for the reader, in any note.
   test('what comes back written in another way', () {
     void expectBack(String body, String back) {

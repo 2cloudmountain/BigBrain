@@ -20,6 +20,7 @@ final appBlockSyntaxes = List<md.BlockSyntax>.unmodifiable([
   const BracketTextSyntax(),
   const EmptyBulletSyntax(),
   const FootnoteSyntax(),
+  const FormulaRowSyntax(),
 ]);
 
 /// Cuts a Markdown text into its top-level blocks (a paragraph, a heading, a
