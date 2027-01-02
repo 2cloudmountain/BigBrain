@@ -55,16 +55,19 @@ class ClaudeChatService implements ChatService {
       // The API refuses an empty text.
       if (text.trim().isNotEmpty) {'type': 'text', 'text': text},
     ]),
-    // All the results in one message, before any text: required by the API.
+    // All the results in one message: required by the API. The note is inside
+    // the last one: after a text that follows the results, Claude can end its
+    // turn without a word.
     ChatToolResults(:final results, :final note) => _entry('user', [
-      for (final result in results)
+      for (final (index, result) in results.indexed)
         {
           'type': 'tool_result',
           'tool_use_id': result.callId,
-          'content': result.text,
+          'content': note != null && index == results.length - 1
+              ? '${result.text}\n\n$note'
+              : result.text,
           if (result.isError) 'is_error': true,
         },
-      if (note != null) {'type': 'text', 'text': note},
     ]),
   };
 

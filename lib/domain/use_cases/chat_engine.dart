@@ -394,7 +394,9 @@ class ChatEngine {
       switch (end.reason) {
         case ChatEndReason.answered:
           if (!job.hasTextInCall) {
-            throw const AiException(AiErrorKind.unexpected, 'empty answer');
+            // Not "unexpected": nothing was refused, so the history stays, with
+            // what the AI read. The next question continues it.
+            throw const AiException(AiErrorKind.badAnswer, 'empty answer');
           }
           await _save(job, history: [end.answer!]);
           return;

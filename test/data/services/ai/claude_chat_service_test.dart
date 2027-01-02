@@ -134,7 +134,8 @@ void main() {
       expect(server.requests.single['tools'], hasLength(1));
     });
 
-    test('tool results: one message, errors marked, note at the end', () {
+    test('tool results: one message, errors marked, note inside the '
+        'last one', () {
       final entry = service.encode(
         const ChatToolResults([
           ChatToolResult(callId: 'a', text: 'A'),
@@ -150,10 +151,9 @@ void main() {
           {
             'type': 'tool_result',
             'tool_use_id': 'b',
-            'content': 'B',
+            'content': 'B\n\nNote',
             'is_error': true,
           },
-          {'type': 'text', 'text': 'Note'},
         ],
       });
     });

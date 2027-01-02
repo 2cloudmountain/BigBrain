@@ -265,7 +265,17 @@ void main() {
       ...List.filled(6, null),
       {'type': 'none'},
     ]);
-    expect(lastText(6), contains('<note_app>Limite de recherches'));
+    // Inside the last result: a text after the results can make the AI end its
+    // turn without a word.
+    final last = server.messages[6].last['content'] as List;
+    expect(last.map((block) => (block as Map)['type']), ['tool_result']);
+    expect(
+      (last.single as Map)['content'],
+      allOf(
+        contains('</resultats>'),
+        contains('<note_app>Limite de recherches'),
+      ),
+    );
 
     // The next question can search again.
     await ask('Et ?', to: ids.conversationId);
@@ -351,7 +361,44 @@ void main() {
     test('an empty answer is an error', () async {
       server.answer([thinking('s')]);
       final ids = await ask('?');
-      expect((await answerOf(ids)).error!.kind, AiErrorKind.unexpected);
+      expect((await answerOf(ids)).error!.kind, AiErrorKind.badAnswer);
+    });
+
+    test('an empty answer after 6 rounds of tools: what was read stays for the '
+        'next question', () async {
+      for (var i = 0; i < ChatEngine.maxToolRounds; i++) {
+        server.answer([thinking('s$i'), search('t$i')], stop: 'tool_use');
+      }
+      server
+        ..answer([])
+        ..answer([textBlock('Voilà.')])
+        ..answer([textBlock('Oui.')]);
+      final ids = await ask('Q1');
+      final answer = await answerOf(ids);
+      expect(answer.state, AnswerState.failed);
+      expect(answer.error!.detail, 'empty answer');
+      // The question, then each call with its results.
+      expect(await historyOf(ids), hasLength(1 + 2 * ChatEngine.maxToolRounds));
+
+      await ask('Q2', to: ids.conversationId);
+      await ask('Q3', to: ids.conversationId);
+      // expectValid checks each request.
+      expectAppendOnly();
+      expect(lastText(7), contains('Ta réponse précédente a échoué'));
+      expect(lastText(7), endsWith('Q2'));
+      expect((await chats.getMessages(ids.conversationId)).last.text, 'Oui.');
+    });
+
+    test('an empty answer, then a retry: the same question alone', () async {
+      server
+        ..answer([thinking('s'), search('a')], stop: 'tool_use')
+        ..answer([])
+        ..answer([textBlock('Voilà.')]);
+      final ids = await ask('Q');
+      expect(await engine.retry(ids.conversationId, ids.answerId), isTrue);
+      await engine.whenIdle(ids.conversationId);
+      expect(server.messages.last, server.messages.first);
+      expect((await answerOf(ids)).text, 'Voilà.');
     });
   });
 
