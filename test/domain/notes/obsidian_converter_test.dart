@@ -311,6 +311,48 @@ void main() {
     );
   });
 
+  test('the next paragraphs of a footnote are not code', () {
+    expect(
+      body('a[^1]\n\n[^1]: un\n\n    deux [[b]]\n\n\ttrois ==c==\n\nfin'),
+      'a (note 1)\n\nNote 1 : un\n\ndeux b\n\ntrois **c**\n\nfin',
+    );
+    expect(
+      body('a[^1]\n\n[^1]: un\n\n    - [[b]]\n        - \$|x|\$'),
+      'a (note 1)\n\nNote 1 : un\n\n- b\n    - \$|x|\$',
+    );
+    expect(
+      body('> a[^1]\n>\n> [^1]: un\n>\n>     deux [[b]]\n\n    [[c]]'),
+      '> a (note 1)\n>\n> Note 1 : un\n>\n> deux b\n\n    [[c]]',
+    );
+    expect(
+      body('- a[^1]\n\n  [^1]: un\n\n      deux [[b]]'),
+      '- a (note 1)\n\n  Note 1 : un\n\n  deux b',
+    );
+  });
+
+  test('the code of a footnote is not changed', () {
+    expect(
+      body('[^1]: un\n\n    ```\n    [[a]]\n      ==b==\n\n    ```\n\n[[c]]'),
+      'Note 1 : un\n\n```\n[[a]]\n  ==b==\n\n```\n\nc',
+    );
+    expect(
+      body('[^1]: un\n\n  ```\n      a\n  ```\n'),
+      'Note 1 : un\n\n```\n    a\n```',
+    );
+    expect(
+      body('[^1]: un\n\n        [[a]]\n\n    b'),
+      'Note 1 : un\n\n    [[a]]\n\nb',
+    );
+    // What looks like a footnote in a code is not one.
+    for (final text in [
+      '```\n[^1]: un\n\n    deux [[b]]\n```',
+      '> ```\n> [^1]: un\n>\n>     deux\n> ```',
+      '    [^1]: un\n\n        deux',
+    ]) {
+      expect(body(text), text);
+    }
+  });
+
   test('a footnote in the text can contain links', () {
     expect(
       body('Un mot^[voir [[Suites]] et [ce site](https://a.fr/b)].'),

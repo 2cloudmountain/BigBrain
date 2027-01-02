@@ -346,6 +346,10 @@ void main() {
     }
   });
 
+  test('a long footnote, after an import', () {
+    expectStable('a[^1]\n\n[^1]: un\n\n    deux [[b]]\n\n        t[[0]]');
+  });
+
   // What the import rewrites for the reader, in any note.
   test('what comes back written in another way', () {
     void expectBack(String body, String back) {

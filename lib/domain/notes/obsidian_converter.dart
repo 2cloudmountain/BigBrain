@@ -45,7 +45,7 @@ ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
   final (:title, :courseKey, :kind, :body) = splitFrontMatter(text);
   final masker = NoteMasker();
   final images = <String>[];
-  var note = masker.mask(body);
+  var note = masker.mask(_unindentFootnotes(body));
   if (note.trim().isEmpty) return null;
   note = _convertFootnotes(note);
   note = _convertLinks(note, onImage: (name) => images.add(name));
@@ -214,6 +214,59 @@ String _decode(String address) =>
 // Footnotes
 // ---------------------------------------------------------------------------
 
+/// The first line of a footnote, maybe in a quote or a list. Group 1: the ">";
+/// group 2: the spaces.
+final _footnoteLine = RegExp(
+  r'^((?:[ \t]*>)*)( {0,3})\[\^[^\]\s]+\]:',
+  multiLine: true,
+);
+
+/// Removes the indent of the next lines of the footnotes: at the start of the
+/// line, it would be taken for the one of a code. To do before the code is
+/// hidden.
+String _unindentFootnotes(String note) {
+  if (!_footnoteLine.hasMatch(note)) return note;
+  final out = <String>[];
+  // What comes before the indent in the lines of the footnote, and a line of
+  // it without text. null outside a footnote.
+  ({String before, RegExp blank})? footnote;
+  for (var start = 0; start <= note.length;) {
+    final fenceEnd = NoteMasker.endOfFenceAt(note, start);
+    var end = fenceEnd ?? note.indexOf('\n', start);
+    if (end == -1) end = note.length;
+    // A line, or all those of a code block.
+    final lines = note.substring(start, end).split('\n');
+    start = end + 1;
+
+    if (footnote != null && !footnote.blank.hasMatch(lines.first)) {
+      final before = footnote.before;
+      final indent = RegExp('^$before( {2,4}|\\t)').firstMatch(lines.first)?[1];
+      if (indent == null) {
+        footnote = null;
+      } else {
+        // The same for a whole code, to keep the spaces that are a part of it.
+        final width = indent == '\t' ? 4 : indent.length;
+        final margin = RegExp('^($before)(?:\\t| {0,$width})');
+        for (var i = 0; i < lines.length; i++) {
+          lines[i] = lines[i].replaceFirstMapped(margin, (match) => match[1]!);
+        }
+      }
+    }
+    final first = fenceEnd == null && footnote == null
+        ? _footnoteLine.matchAsPrefix(lines.first)
+        : null;
+    if (first != null) {
+      final quotes = '(?:[ \\t]*>){${'>'.allMatches(first[1]!).length}}';
+      footnote = (
+        before: '$quotes {${first[2]!.length}}',
+        blank: RegExp('^$quotes[ \\t]*\$'),
+      );
+    }
+    out.addAll(lines);
+  }
+  return out.join('\n');
+}
+
 /// Group 1: what comes before (the ">" of a quote, spaces); group 2: the name.
 final _footnoteStart = RegExp(r'^((?:[ \t]*>)*[ \t]*)\[\^([^\]\s]+)\]:[ \t]*');
 
@@ -224,20 +277,9 @@ String _convertFootnotes(String note) {
   for (var i = 0; i < lines.length; i++) {
     final match = _footnoteStart.firstMatch(lines[i]);
     if (match == null) continue;
-    final before = match[1]!;
     names.add(match[2]!);
-    lines[i] = '${before}Note ${match[2]} : ${lines[i].substring(match.end)}'
+    lines[i] = '${match[1]}Note ${match[2]} : ${lines[i].substring(match.end)}'
         .trimRight();
-    // The next lines may belong to the same quote or list.
-    if (before.isNotEmpty) continue;
-    // The rest of the footnote is indented: at the start of the line, it would
-    // otherwise become a code.
-    for (var next = i + 1; next < lines.length; next++) {
-      if (lines[next].trim().isEmpty) continue;
-      final indent = RegExp(r'^(?: {2,4}|\t)').firstMatch(lines[next]);
-      if (indent == null) break;
-      lines[next] = lines[next].substring(indent.end);
-    }
   }
   return lines
       .join('\n')

@@ -267,6 +267,15 @@ class NoteMasker {
     return text.substring(start, end == -1 ? text.length : end);
   }
 
+  /// End of the code block whose first line starts at [start], or null if this
+  /// line does not open one.
+  static int? endOfFenceAt(String text, int start) {
+    final fence = _fence.matchAsPrefix(text, start);
+    return fence == null
+        ? null
+        : _endOfFence(text, start + fence[1]!.length, fence);
+  }
+
   /// End of the code block whose ``` are at [start]. A block never closed goes
   /// on to the end of its quote, or of the note.
   static int _endOfFence(String text, int start, Match fence) {
