@@ -59,6 +59,7 @@ class BrowseViewModel extends ChangeNotifier {
   bool _isLoading = true;
   Object? _error;
   String? _title;
+  bool _isMissing = false;
 
   /// The cards currently shown (in database order or shuffled).
   List<model.Card> get cards => _isShuffled ? _shuffledCards : _orderedCards;
@@ -74,6 +75,9 @@ class BrowseViewModel extends ChangeNotifier {
 
   /// The subject name or course title, or null while it has not arrived yet.
   String? get title => _title;
+
+  /// True if the subject or the course does not exist (any more).
+  bool get isMissing => _isMissing;
 
   /// Switches between the original order and a random permutation.
   void toggleShuffle() {
@@ -170,11 +174,12 @@ class BrowseViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Follows the subject name or course title. If it cannot be read (or no
-  /// longer exists), the screen shows its default title.
+  /// Follows the subject name or course title, null if it does not exist (any
+  /// more). If it cannot be read, the screen shows its default title.
   void _listenToTitle(Stream<String?> titles) {
     _titleSubscription = titles.listen((title) {
       _title = title;
+      _isMissing = title == null;
       notifyListeners();
     }, onError: (Object error) => debugPrint('BrowseViewModel: $error'));
   }

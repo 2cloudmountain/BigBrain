@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/test_app.dart';
+import '../settings/backup_rows_test.dart' show tapChoice, tapRow;
 
 void main() {
   testWidgets('going straight to another course shows that course', (
@@ -57,6 +58,59 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nouveau'), findsOneWidget);
+    await app.close(tester);
+  });
+
+  testWidgets('a folder or a course deleted meanwhile says so', (tester) async {
+    final app = TestApp();
+    final folder = await app.subjects.addSubject('A');
+    final other = await app.subjects.addSubject('B');
+    await app.addCourse(folder, 'Cours', count: 2);
+    final course = await app.addCourse(other, 'Autre', count: 2);
+    const empty = "Aucune fiche pour l'instant.";
+
+    await app.open(tester, Routes.browseSubject(folder));
+    expect(findMarkdown('Question 1'), findsOneWidget);
+    await app.subjects.deleteSubject(folder);
+    await tester.pumpAndSettle();
+    expect(find.text('Ce dossier n’existe pas.'), findsOneWidget);
+    expect(find.text(empty), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.cards);
+
+    router.go(Routes.browseCourse(course));
+    await tester.pumpAndSettle();
+    expect(findMarkdown('Question 1'), findsOneWidget);
+    await app.courses.deleteCourse(course);
+    await tester.pumpAndSettle();
+    expect(find.text('Ce cours n’existe pas.'), findsOneWidget);
+    expect(find.text(empty), findsNothing);
+    await app.close(tester);
+  });
+
+  testWidgets('after an import, the Fiches tab is on its first screen', (
+    tester,
+  ) async {
+    final app = TestApp();
+    final folder = await app.subjects.addSubject('Ancien');
+    await app.addCourse(folder, 'Cours', count: 1);
+    await app.open(tester, Routes.settings);
+    await tapRow(tester, 'Exporter une sauvegarde');
+    await tapChoice(tester, 'Partager');
+    app.backupFiles.toChoose = app.backupFiles.shared;
+    router.go(Routes.browseSubject(folder));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Réglages'));
+    await tester.pumpAndSettle();
+    await tapRow(tester, 'Importer une sauvegarde');
+    await tester.tap(find.text('Remplacer'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.courses);
+
+    await tester.tap(find.text('Fiches'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.cards);
     await app.close(tester);
   });
 }

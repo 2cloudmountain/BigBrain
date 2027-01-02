@@ -83,14 +83,22 @@ class _BackupRowsState extends State<BackupRows> {
         'Import en cours...',
         () async {
           final error = await _viewModel.restore();
-          // The Courses tab may still show a course that no longer exists: this
-          // brings it back to its first screen, with the imported subjects.
-          if (error == null) router.closeAllAndGo(Routes.courses);
+          if (error == null) await _resetTabs(router);
           return error;
         },
       );
     }
     showMessage(messenger, error ?? 'Sauvegarde importée.');
+  }
+
+  /// The Cours and Fiches tabs may still show a folder or a course that no
+  /// longer exists, or whose id is now the one of another: this brings them
+  /// back to their first screen, and shows the imported subjects.
+  Future<void> _resetTabs(GoRouter router) async {
+    router.go(Routes.cards);
+    // A tab only remembers the address it has shown.
+    await WidgetsBinding.instance.endOfFrame;
+    router.closeAllAndGo(Routes.courses);
   }
 
   @override

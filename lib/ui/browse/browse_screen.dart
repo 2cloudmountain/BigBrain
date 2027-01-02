@@ -162,7 +162,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     );
   }
 
-  /// One of the 4 states: loading, error, empty, cards PageView.
+  /// One of the 5 states: loading, error, deleted, empty, cards PageView.
   Widget _buildScreen() {
     final title = _viewModel.title ?? 'Fiches';
     final cards = _viewModel.cards;
@@ -175,6 +175,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     final onShuffle = cards.isEmpty ? null : _toggleShuffle;
 
     if (!_viewModel.isLoading && (_viewModel.hasError || cards.isEmpty)) {
+      final isProblem = _viewModel.hasError || _viewModel.isMissing;
       final courseId = widget.courseId;
       final courseTitle = _viewModel.title;
       return Scaffold(
@@ -187,8 +188,12 @@ class _BrowseScreenState extends State<BrowseScreen> {
           shrinksInLowWindow: true,
           message: _viewModel.hasError
               ? 'Impossible de lire les fiches.'
-              : "Aucune fiche pour l'instant.",
-          artIndices: _viewModel.hasError ? const [0, 1] : const [2, 3],
+              : !_viewModel.isMissing
+              ? "Aucune fiche pour l'instant."
+              : courseId == null
+              ? 'Ce dossier n’existe pas.'
+              : 'Ce cours n’existe pas.',
+          artIndices: isProblem ? const [0, 1] : const [2, 3],
           topTrailing: MessageTopBar(
             title: title,
             actions: [
