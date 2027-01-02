@@ -21,6 +21,9 @@ class Course {
   /// Full course in Markdown.
   final String content;
 
+  /// False if only its cards were asked for.
+  bool get hasText => content.trim().isNotEmpty;
+
   /// Creation date, in UTC.
   final DateTime createdAt;
 

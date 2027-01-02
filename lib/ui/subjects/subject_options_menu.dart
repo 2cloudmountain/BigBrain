@@ -9,7 +9,16 @@ import 'subject_actions.dart';
 import 'subject_name_dialog.dart';
 import 'subject_picker_screen.dart';
 
-enum _SubjectAction { review, importNotes, exportNotes, rename, move, delete }
+enum _SubjectAction {
+  newCourse,
+  newFolder,
+  importNotes,
+  review,
+  exportNotes,
+  rename,
+  move,
+  delete,
+}
 
 /// Menu of a folder: on its band or its row, and in the header of its screen.
 class SubjectOptionsMenu extends StatelessWidget {
@@ -20,7 +29,8 @@ class SubjectOptionsMenu extends StatelessWidget {
     this.tooltip = 'Options',
     this.iconColor,
     this.onDeleted,
-    this.canImport = false,
+    this.canAdd = true,
+    this.onFolderAdded,
   });
 
   final Subject subject;
@@ -33,8 +43,12 @@ class SubjectOptionsMenu extends StatelessWidget {
   /// Called once the folder is deleted.
   final VoidCallback? onDeleted;
 
-  /// True for the menu of the open folder: notes are imported into it.
-  final bool canImport;
+  /// False for the menu of the open folder: its screen already has the buttons
+  /// that add a course or a folder.
+  final bool canAdd;
+
+  /// Called once a folder is added inside this one.
+  final VoidCallback? onFolderAdded;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +57,10 @@ class SubjectOptionsMenu extends StatelessWidget {
       icon: Icon(Icons.more_vert, color: iconColor),
       onSelected: (action) {
         switch (action) {
+          case _SubjectAction.newCourse:
+            context.push(Routes.newCourseIn(subject.id));
+          case _SubjectAction.newFolder:
+            _addFolder(context);
           case _SubjectAction.review:
             // push: closing the session returns here.
             context.push(Routes.reviewSubject(subject.id));
@@ -59,15 +77,24 @@ class SubjectOptionsMenu extends StatelessWidget {
         }
       },
       itemBuilder: (context) => [
+        if (canAdd) ...[
+          const PopupMenuItem(
+            value: _SubjectAction.newCourse,
+            child: Text('Nouveau cours ici'),
+          ),
+          const PopupMenuItem(
+            value: _SubjectAction.newFolder,
+            child: Text('Nouveau dossier'),
+          ),
+        ],
+        const PopupMenuItem(
+          value: _SubjectAction.importNotes,
+          child: Text('Importer des notes'),
+        ),
         const PopupMenuItem(
           value: _SubjectAction.review,
           child: Text('Réviser'),
         ),
-        if (canImport)
-          const PopupMenuItem(
-            value: _SubjectAction.importNotes,
-            child: Text('Importer des notes'),
-          ),
         const PopupMenuItem(
           value: _SubjectAction.exportNotes,
           child: Text('Exporter vers Obsidian'),
@@ -87,6 +114,19 @@ class SubjectOptionsMenu extends StatelessWidget {
       ],
     );
   }
+
+  Future<void> _addFolder(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => SubjectNameDialog(
+      title: 'Nouveau dossier',
+      confirmLabel: 'Créer',
+      onConfirm: (name) async {
+        final error = await actions.addSubject(name, parentId: subject.id);
+        if (error == null) onFolderAdded?.call();
+        return error;
+      },
+    ),
+  );
 
   /// Asks for the new name (the field starts with the current one). The dialog
   /// shows the message of the ViewModel if the name is refused.

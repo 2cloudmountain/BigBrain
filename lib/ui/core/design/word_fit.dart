@@ -19,6 +19,17 @@ double singleLineWidth(String text, TextStyle style, TextScaler textScaler) {
   return width;
 }
 
+/// Width of the longest word of [text]. A line can also break after a hyphen. A
+/// no-break space keeps its two words together, so it does not separate them.
+double longestWordWidth(String text, TextStyle style, TextScaler textScaler) {
+  var longest = 0.0;
+  for (final word in text.split(RegExp(r'[ \t\n]+|(?<=-)'))) {
+    final width = singleLineWidth(word, style, textScaler);
+    if (width > longest) longest = width;
+  }
+  return longest;
+}
+
 /// Returns [style], made smaller only if the longest word of [text] is wider
 /// than [maxWidth]: a word of a huge title is never cut in the middle.
 ///
@@ -31,14 +42,7 @@ TextStyle fitLongestWord(
   required TextScaler textScaler,
   double? minFontSize,
 }) {
-  // A line can also break after a hyphen. A no-break space keeps its two words
-  // together, so it does not separate them here.
-  final words = text.split(RegExp(r'[ \t\n]+|(?<=-)'));
-  var longest = 0.0;
-  for (final word in words) {
-    final width = singleLineWidth(word, style, textScaler);
-    if (width > longest) longest = width;
-  }
+  final longest = longestWordWidth(text, style, textScaler);
   // One pixel of margin, for the rounding of the text layout.
   final available = maxWidth - 1;
   if (longest <= available || available <= 0) return style;

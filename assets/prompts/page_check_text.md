@@ -1,0 +1,1 @@
+- Dans ce cas, termine par un encadré `> [!warning] À vérifier` qui dit quelles pages ont été ignorées.

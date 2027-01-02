@@ -4,6 +4,7 @@ import 'app_colors.dart';
 import 'app_sizes.dart';
 import 'app_text.dart';
 import 'art_panel.dart';
+import 'fold_arrow.dart';
 import 'word_fit.dart';
 
 /// Full-width subject band for phone and tablet lists (DESIGN.md section 7).
@@ -17,7 +18,8 @@ class SubjectBand extends StatelessWidget {
     required this.flatColor,
     required this.artIndex,
     required this.onTap,
-    required this.trailing,
+    this.trailing,
+    this.arrow,
     this.compact = false,
   });
 
@@ -25,7 +27,10 @@ class SubjectBand extends StatelessWidget {
   final Color flatColor;
   final int artIndex;
   final VoidCallback onTap;
-  final Widget trailing;
+
+  /// Options menu.
+  final Widget? trailing;
+  final FoldArrow? arrow;
   final bool compact;
 
   @override
@@ -36,66 +41,91 @@ class SubjectBand extends StatelessWidget {
 
     return Material(
       color: flatColor,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.zero,
-        overlayColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.pressed)) {
-            return AppColors.onFlat.withValues(alpha: 0.08);
-          }
-          return Colors.transparent;
-        }),
-        child: LayoutBuilder(
-          builder: (context, constraints) => ConstrainedBox(
-            constraints: BoxConstraints(minHeight: minHeight),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSizes.pageMargin,
-                          AppSizes.spaceM,
-                          AppSizes.spaceS,
-                          AppSizes.spaceM,
-                        ),
-                        child: Text(
-                          name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textHeightBehavior: AppText.wholeLetters,
-                          style: fitSubjectName(
-                            context,
-                            name,
-                            constraints.maxWidth -
-                                AppSizes.pageMargin -
-                                AppSizes.spaceS -
-                                AppSizes.minTouchTarget -
-                                minHeight,
+      child: Semantics(
+        button: true,
+        expanded: arrow?.isOpen,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.zero,
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return AppColors.onFlat.withValues(alpha: 0.08);
+            }
+            return Colors.transparent;
+          }),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width =
+                  constraints.maxWidth -
+                  AppSizes.pageMargin -
+                  AppSizes.spaceS -
+                  minHeight;
+              final isStacked =
+                  trailing != null &&
+                  arrow != null &&
+                  FolderEnd.mustStack(
+                    context,
+                    name,
+                    smallestStyle: AppText.band.copyWith(
+                      fontSize: AppSizes.minBlueFlatTextSize,
+                    ),
+                    maxWidth: width,
+                  );
+              final columns = isStacked || trailing == null || arrow == null
+                  ? 1
+                  : 2;
+              return ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minHeight),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSizes.pageMargin,
+                              AppSizes.spaceM,
+                              AppSizes.spaceS,
+                              AppSizes.spaceM,
+                            ),
+                            child: Text(
+                              name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textHeightBehavior: AppText.wholeLetters,
+                              style: fitSubjectName(
+                                context,
+                                name,
+                                width - AppSizes.minTouchTarget * columns,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  Center(
-                    child: IconTheme.merge(
-                      data: const IconThemeData(
-                        color: AppColors.onFlat,
-                        size: AppSizes.iconSize,
+                      Center(
+                        child: IconTheme.merge(
+                          data: const IconThemeData(
+                            color: AppColors.onFlat,
+                            size: AppSizes.iconSize,
+                          ),
+                          child: FolderEnd(
+                            menu: trailing,
+                            arrow: arrow,
+                            isStacked: isStacked,
+                          ),
+                        ),
                       ),
-                      child: trailing,
-                    ),
+                      SizedBox(
+                        width: minHeight,
+                        child: ArtPanel(index: artIndex),
+                      ),
+                    ],
                   ),
-                  SizedBox(
-                    width: minHeight,
-                    child: ArtPanel(index: artIndex),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),

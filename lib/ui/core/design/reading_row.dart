@@ -16,6 +16,7 @@ class ReadingRow extends StatelessWidget {
   const ReadingRow({
     super.key,
     required this.title,
+    this.overline,
     this.subtitle,
     this.leading,
     this.trailing,
@@ -27,6 +28,9 @@ class ReadingRow extends StatelessWidget {
   });
 
   final String title;
+
+  /// Short text above the title, in [AppText.small].
+  final String? overline;
   final String? subtitle;
   final Widget? leading;
   final Widget? trailing;
@@ -63,6 +67,10 @@ class ReadingRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (overline != null) ...[
+          Text(overline!, style: subtitleStyle),
+          const SizedBox(height: AppSizes.spaceXs),
+        ],
         Text(title, style: titleStyle),
         if (subtitle != null) ...[
           const SizedBox(height: AppSizes.spaceXs),
@@ -87,6 +95,13 @@ class ReadingRow extends StatelessWidget {
         final shouldStack =
             (leading != null || trailing != null) &&
             (!_wordsFit(context, title, titleStyle, inlineTextWidth) ||
+                (overline != null &&
+                    !_wordsFit(
+                      context,
+                      overline!,
+                      subtitleStyle,
+                      inlineTextWidth,
+                    )) ||
                 (subtitle != null &&
                     !_wordsFit(
                       context,

@@ -2312,6 +2312,30 @@ class $GenerationsTable extends Generations
         requiredDuringInsert: false,
         defaultValue: Constant(DocumentKind.course.name),
       ).withConverter<DocumentKind>($GenerationsTable.$converterkind);
+  @override
+  late final GeneratedColumnWithTypeConverter<GenerationOutput, String> output =
+      GeneratedColumn<String>(
+        'output',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: Constant(GenerationOutput.textAndCards.name),
+      ).withConverter<GenerationOutput>($GenerationsTable.$converteroutput);
+  static const VerificationMeta _isContentConfirmedMeta =
+      const VerificationMeta('isContentConfirmed');
+  @override
+  late final GeneratedColumn<bool> isContentConfirmed = GeneratedColumn<bool>(
+    'is_content_confirmed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_content_confirmed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _draftMeta = const VerificationMeta('draft');
   @override
   late final GeneratedColumn<String> draft = GeneratedColumn<String>(
@@ -2432,6 +2456,8 @@ class $GenerationsTable extends Generations
     files,
     createdAt,
     kind,
+    output,
+    isContentConfirmed,
     draft,
     reviewJson,
     cardsJson,
@@ -2473,6 +2499,15 @@ class $GenerationsTable extends Generations
       );
     } else if (isInserting) {
       context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('is_content_confirmed')) {
+      context.handle(
+        _isContentConfirmedMeta,
+        isContentConfirmed.isAcceptableOrUnknown(
+          data['is_content_confirmed']!,
+          _isContentConfirmedMeta,
+        ),
+      );
     }
     if (data.containsKey('draft')) {
       context.handle(
@@ -2567,6 +2602,16 @@ class $GenerationsTable extends Generations
           data['${effectivePrefix}kind'],
         )!,
       ),
+      output: $GenerationsTable.$converteroutput.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}output'],
+        )!,
+      ),
+      isContentConfirmed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_content_confirmed'],
+      )!,
       draft: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}draft'],
@@ -2623,6 +2668,8 @@ class $GenerationsTable extends Generations
       const StringListConverter();
   static JsonTypeConverter2<DocumentKind, String, String> $converterkind =
       const EnumNameConverter<DocumentKind>(DocumentKind.values);
+  static JsonTypeConverter2<GenerationOutput, String, String> $converteroutput =
+      const EnumNameConverter<GenerationOutput>(GenerationOutput.values);
   static JsonTypeConverter2<AiErrorKind, String, String> $convertererrorKind =
       const EnumNameConverter<AiErrorKind>(AiErrorKind.values);
   static JsonTypeConverter2<AiErrorKind?, String?, String?>
@@ -2644,6 +2691,12 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
 
   /// What the pages are: it decides what the AI is asked to write.
   final DocumentKind kind;
+
+  /// What the user wants from the pages. Ignored if [cardsForCourseId] is set.
+  final GenerationOutput output;
+
+  /// The AI found nothing to study, and the user asked to go on.
+  final bool isContentConfirmed;
 
   /// Answer of the first call: the course, before its corrections.
   final String? draft;
@@ -2680,6 +2733,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     required this.files,
     required this.createdAt,
     required this.kind,
+    required this.output,
+    required this.isContentConfirmed,
     this.draft,
     this.reviewJson,
     this.cardsJson,
@@ -2707,6 +2762,12 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
         $GenerationsTable.$converterkind.toSql(kind),
       );
     }
+    {
+      map['output'] = Variable<String>(
+        $GenerationsTable.$converteroutput.toSql(output),
+      );
+    }
+    map['is_content_confirmed'] = Variable<bool>(isContentConfirmed);
     if (!nullToAbsent || draft != null) {
       map['draft'] = Variable<String>(draft);
     }
@@ -2747,6 +2808,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
       files: Value(files),
       createdAt: Value(createdAt),
       kind: Value(kind),
+      output: Value(output),
+      isContentConfirmed: Value(isContentConfirmed),
       draft: draft == null && nullToAbsent
           ? const Value.absent()
           : Value(draft),
@@ -2787,6 +2850,10 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
       kind: $GenerationsTable.$converterkind.fromJson(
         serializer.fromJson<String>(json['kind']),
       ),
+      output: $GenerationsTable.$converteroutput.fromJson(
+        serializer.fromJson<String>(json['output']),
+      ),
+      isContentConfirmed: serializer.fromJson<bool>(json['isContentConfirmed']),
       draft: serializer.fromJson<String?>(json['draft']),
       reviewJson: serializer.fromJson<String?>(json['reviewJson']),
       cardsJson: serializer.fromJson<String?>(json['cardsJson']),
@@ -2812,6 +2879,10 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
       'kind': serializer.toJson<String>(
         $GenerationsTable.$converterkind.toJson(kind),
       ),
+      'output': serializer.toJson<String>(
+        $GenerationsTable.$converteroutput.toJson(output),
+      ),
+      'isContentConfirmed': serializer.toJson<bool>(isContentConfirmed),
       'draft': serializer.toJson<String?>(draft),
       'reviewJson': serializer.toJson<String?>(reviewJson),
       'cardsJson': serializer.toJson<String?>(cardsJson),
@@ -2833,6 +2904,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     List<String>? files,
     DateTime? createdAt,
     DocumentKind? kind,
+    GenerationOutput? output,
+    bool? isContentConfirmed,
     Value<String?> draft = const Value.absent(),
     Value<String?> reviewJson = const Value.absent(),
     Value<String?> cardsJson = const Value.absent(),
@@ -2849,6 +2922,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     files: files ?? this.files,
     createdAt: createdAt ?? this.createdAt,
     kind: kind ?? this.kind,
+    output: output ?? this.output,
+    isContentConfirmed: isContentConfirmed ?? this.isContentConfirmed,
     draft: draft.present ? draft.value : this.draft,
     reviewJson: reviewJson.present ? reviewJson.value : this.reviewJson,
     cardsJson: cardsJson.present ? cardsJson.value : this.cardsJson,
@@ -2869,6 +2944,10 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
       files: data.files.present ? data.files.value : this.files,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       kind: data.kind.present ? data.kind.value : this.kind,
+      output: data.output.present ? data.output.value : this.output,
+      isContentConfirmed: data.isContentConfirmed.present
+          ? data.isContentConfirmed.value
+          : this.isContentConfirmed,
       draft: data.draft.present ? data.draft.value : this.draft,
       reviewJson: data.reviewJson.present
           ? data.reviewJson.value
@@ -2900,6 +2979,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
           ..write('files: $files, ')
           ..write('createdAt: $createdAt, ')
           ..write('kind: $kind, ')
+          ..write('output: $output, ')
+          ..write('isContentConfirmed: $isContentConfirmed, ')
           ..write('draft: $draft, ')
           ..write('reviewJson: $reviewJson, ')
           ..write('cardsJson: $cardsJson, ')
@@ -2921,6 +3002,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
     files,
     createdAt,
     kind,
+    output,
+    isContentConfirmed,
     draft,
     reviewJson,
     cardsJson,
@@ -2941,6 +3024,8 @@ class GenerationRow extends DataClass implements Insertable<GenerationRow> {
           other.files == this.files &&
           other.createdAt == this.createdAt &&
           other.kind == this.kind &&
+          other.output == this.output &&
+          other.isContentConfirmed == this.isContentConfirmed &&
           other.draft == this.draft &&
           other.reviewJson == this.reviewJson &&
           other.cardsJson == this.cardsJson &&
@@ -2959,6 +3044,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
   final Value<List<String>> files;
   final Value<DateTime> createdAt;
   final Value<DocumentKind> kind;
+  final Value<GenerationOutput> output;
+  final Value<bool> isContentConfirmed;
   final Value<String?> draft;
   final Value<String?> reviewJson;
   final Value<String?> cardsJson;
@@ -2975,6 +3062,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     this.files = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.kind = const Value.absent(),
+    this.output = const Value.absent(),
+    this.isContentConfirmed = const Value.absent(),
     this.draft = const Value.absent(),
     this.reviewJson = const Value.absent(),
     this.cardsJson = const Value.absent(),
@@ -2992,6 +3081,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     required List<String> files,
     required DateTime createdAt,
     this.kind = const Value.absent(),
+    this.output = const Value.absent(),
+    this.isContentConfirmed = const Value.absent(),
     this.draft = const Value.absent(),
     this.reviewJson = const Value.absent(),
     this.cardsJson = const Value.absent(),
@@ -3011,6 +3102,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     Expression<String>? files,
     Expression<DateTime>? createdAt,
     Expression<String>? kind,
+    Expression<String>? output,
+    Expression<bool>? isContentConfirmed,
     Expression<String>? draft,
     Expression<String>? reviewJson,
     Expression<String>? cardsJson,
@@ -3028,6 +3121,9 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
       if (files != null) 'files': files,
       if (createdAt != null) 'created_at': createdAt,
       if (kind != null) 'kind': kind,
+      if (output != null) 'output': output,
+      if (isContentConfirmed != null)
+        'is_content_confirmed': isContentConfirmed,
       if (draft != null) 'draft': draft,
       if (reviewJson != null) 'review_json': reviewJson,
       if (cardsJson != null) 'cards_json': cardsJson,
@@ -3047,6 +3143,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
     Value<List<String>>? files,
     Value<DateTime>? createdAt,
     Value<DocumentKind>? kind,
+    Value<GenerationOutput>? output,
+    Value<bool>? isContentConfirmed,
     Value<String?>? draft,
     Value<String?>? reviewJson,
     Value<String?>? cardsJson,
@@ -3064,6 +3162,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
       files: files ?? this.files,
       createdAt: createdAt ?? this.createdAt,
       kind: kind ?? this.kind,
+      output: output ?? this.output,
+      isContentConfirmed: isContentConfirmed ?? this.isContentConfirmed,
       draft: draft ?? this.draft,
       reviewJson: reviewJson ?? this.reviewJson,
       cardsJson: cardsJson ?? this.cardsJson,
@@ -3098,6 +3198,14 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
       map['kind'] = Variable<String>(
         $GenerationsTable.$converterkind.toSql(kind.value),
       );
+    }
+    if (output.present) {
+      map['output'] = Variable<String>(
+        $GenerationsTable.$converteroutput.toSql(output.value),
+      );
+    }
+    if (isContentConfirmed.present) {
+      map['is_content_confirmed'] = Variable<bool>(isContentConfirmed.value);
     }
     if (draft.present) {
       map['draft'] = Variable<String>(draft.value);
@@ -3144,6 +3252,8 @@ class GenerationsCompanion extends UpdateCompanion<GenerationRow> {
           ..write('files: $files, ')
           ..write('createdAt: $createdAt, ')
           ..write('kind: $kind, ')
+          ..write('output: $output, ')
+          ..write('isContentConfirmed: $isContentConfirmed, ')
           ..write('draft: $draft, ')
           ..write('reviewJson: $reviewJson, ')
           ..write('cardsJson: $cardsJson, ')
@@ -8481,6 +8591,8 @@ typedef $$GenerationsTableCreateCompanionBuilder =
       required List<String> files,
       required DateTime createdAt,
       Value<DocumentKind> kind,
+      Value<GenerationOutput> output,
+      Value<bool> isContentConfirmed,
       Value<String?> draft,
       Value<String?> reviewJson,
       Value<String?> cardsJson,
@@ -8499,6 +8611,8 @@ typedef $$GenerationsTableUpdateCompanionBuilder =
       Value<List<String>> files,
       Value<DateTime> createdAt,
       Value<DocumentKind> kind,
+      Value<GenerationOutput> output,
+      Value<bool> isContentConfirmed,
       Value<String?> draft,
       Value<String?> reviewJson,
       Value<String?> cardsJson,
@@ -8597,6 +8711,17 @@ class $$GenerationsTableFilterComposer
         column: $table.kind,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnWithTypeConverterFilters<GenerationOutput, GenerationOutput, String>
+  get output => $composableBuilder(
+    column: $table.output,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get isContentConfirmed => $composableBuilder(
+    column: $table.isContentConfirmed,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnFilters<String> get draft => $composableBuilder(
     column: $table.draft,
@@ -8739,6 +8864,16 @@ class $$GenerationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get output => $composableBuilder(
+    column: $table.output,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isContentConfirmed => $composableBuilder(
+    column: $table.isContentConfirmed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get draft => $composableBuilder(
     column: $table.draft,
     builder: (column) => ColumnOrderings(column),
@@ -8869,6 +9004,14 @@ class $$GenerationsTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<DocumentKind, String> get kind =>
       $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<GenerationOutput, String> get output =>
+      $composableBuilder(column: $table.output, builder: (column) => column);
+
+  GeneratedColumn<bool> get isContentConfirmed => $composableBuilder(
+    column: $table.isContentConfirmed,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get draft =>
       $composableBuilder(column: $table.draft, builder: (column) => column);
@@ -9009,6 +9152,8 @@ class $$GenerationsTableTableManager
                 Value<List<String>> files = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DocumentKind> kind = const Value.absent(),
+                Value<GenerationOutput> output = const Value.absent(),
+                Value<bool> isContentConfirmed = const Value.absent(),
                 Value<String?> draft = const Value.absent(),
                 Value<String?> reviewJson = const Value.absent(),
                 Value<String?> cardsJson = const Value.absent(),
@@ -9025,6 +9170,8 @@ class $$GenerationsTableTableManager
                 files: files,
                 createdAt: createdAt,
                 kind: kind,
+                output: output,
+                isContentConfirmed: isContentConfirmed,
                 draft: draft,
                 reviewJson: reviewJson,
                 cardsJson: cardsJson,
@@ -9043,6 +9190,8 @@ class $$GenerationsTableTableManager
                 required List<String> files,
                 required DateTime createdAt,
                 Value<DocumentKind> kind = const Value.absent(),
+                Value<GenerationOutput> output = const Value.absent(),
+                Value<bool> isContentConfirmed = const Value.absent(),
                 Value<String?> draft = const Value.absent(),
                 Value<String?> reviewJson = const Value.absent(),
                 Value<String?> cardsJson = const Value.absent(),
@@ -9059,6 +9208,8 @@ class $$GenerationsTableTableManager
                 files: files,
                 createdAt: createdAt,
                 kind: kind,
+                output: output,
+                isContentConfirmed: isContentConfirmed,
                 draft: draft,
                 reviewJson: reviewJson,
                 cardsJson: cardsJson,

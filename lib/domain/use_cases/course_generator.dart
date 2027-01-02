@@ -12,6 +12,7 @@ import '../models/ai_request.dart';
 import '../models/card_draft.dart';
 import '../models/document_kind.dart';
 import '../models/generation.dart';
+import '../models/generation_output.dart';
 
 /// Turns photos or a PDF into a course and its cards, one step at a time, or
 /// into a correction and its method cards (see [DocumentKind]). Also makes the
@@ -66,19 +67,21 @@ class CourseGenerator {
   /// the next attempt: they are already paid for.
   final _unsaved = <int, String>{};
 
-  /// Saves the [files], which are a document of this [kind], and starts the
-  /// generation. Returns its id without
-  /// waiting for the end: follow it with GenerationRepository.watchGeneration.
+  /// Saves the [files], which are a document of this [kind], and starts making
+  /// the [output]. Returns the id of the generation without waiting for the
+  /// end: follow it with GenerationRepository.watchGeneration.
   Future<int> start({
     required int subjectId,
     required List<AiFile> files,
     DocumentKind kind = DocumentKind.course,
+    GenerationOutput output = GenerationOutput.textAndCards,
   }) async {
     if (files.isEmpty) throw ArgumentError('No page to send.');
     final id = await _generations.addGeneration(
       subjectId: subjectId,
       files: files,
       kind: kind,
+      output: output,
     );
     unawaited(run(id));
     return id;
@@ -88,7 +91,8 @@ class CourseGenerator {
   /// Returns the id of the generation, without waiting for the end.
   ///
   /// Nothing is started if one is not finished yet for this course: its id is
-  /// returned. null if the course already has cards or no longer exists.
+  /// returned. null if the course already has cards, has no text or no longer
+  /// exists.
   Future<int?> startCards(int courseId) async {
     final generation = await _generations.addCardsGeneration(courseId);
     if (generation == null) return null;
@@ -100,14 +104,18 @@ class CourseGenerator {
   ///
   /// Called again before the end (double tap), it only waits for the first
   /// call: otherwise it would erase a new error and make another paid call.
-  Future<void> retry(int id) => _retrying[id] ??= _retry(id).whenComplete(() {
-    // Braces needed: see run.
-    _retrying.remove(id);
-  });
+  ///
+  /// [confirmContent]: the AI found nothing to study in the pages, but the user
+  /// asks to go on. It is then not checked again.
+  Future<void> retry(int id, {bool confirmContent = false}) =>
+      _retrying[id] ??= _retry(id, confirmContent).whenComplete(() {
+        // Braces needed: see run.
+        _retrying.remove(id);
+      });
 
-  Future<void> _retry(int id) async {
+  Future<void> _retry(int id, bool confirmContent) async {
     await _running[id];
-    await _generations.clearError(id);
+    await _generations.clearError(id, confirmContent: confirmContent);
     _tell(() => _background.hideOutcome(id));
     await run(id);
   }
@@ -207,9 +215,9 @@ class CourseGenerator {
           await _save(generation);
         case GenerationStep.done:
           if (hasWorked) {
-            final title = generation.isCardsOnly
+            final title = generation.isForExistingCourse
                 ? await _titleForCards(generation)
-                : _title(generation, _correctedCourse(generation));
+                : _title(generation);
             // null: the course was deleted just now.
             if (title != null) {
               _tell(
@@ -266,7 +274,11 @@ class CourseGenerator {
         AiRequest(
           task: task,
           kind: generation.kind,
-          instructions: await buildPrompt(task, generation.kind, _loadPrompt),
+          instructions: await buildGenerationPrompt(
+            task,
+            generation,
+            _loadPrompt,
+          ),
           text: switch (task) {
             // Read at each attempt: the folder may have changed. A course is
             // written from its pages alone.
@@ -279,11 +291,13 @@ class CourseGenerator {
             AiTask.review => generation.draft!,
             // Read now and not at the start: after an error, the user may have
             // changed the text.
-            AiTask.cards when generation.isCardsOnly =>
+            AiTask.cards when generation.isForExistingCourse =>
               (await _generations.getCourseForCards(generation)).content,
+            // The pages are enough.
+            AiTask.cards when generation.isCardsOnly => '',
             AiTask.cards => _correctedCourse(generation),
           },
-          files: task == AiTask.course
+          files: generation.readsPages(task)
               ? await _generations.readFiles(generation)
               : const [],
           isAbandoned: () async =>
@@ -293,6 +307,9 @@ class CourseGenerator {
       );
       duration = _now().difference(start);
       final text = withoutFence(response.text);
+      if (generation.readsPages(task) && saysNoContent(text)) {
+        throw const AiException(AiErrorKind.noContent);
+      }
       // Checked now: once saved, the answer would never be asked for again.
       switch (task) {
         case AiTask.course:
@@ -346,16 +363,18 @@ class CourseGenerator {
     try {
       // Already checked when it was received. The user may have changed the kind
       // of the document since: an empty list must not become an error.
-      final cards = readCards(generation.cardsJson!, allowNone: true).cards;
-      if (generation.isCardsOnly) {
+      final cards = generation.hasCards
+          ? readCards(generation.cardsJson!, allowNone: true).cards
+          : const <CardDraft>[];
+      if (generation.isForExistingCourse) {
         await _generations.finishCards(generation.id, cards);
         return;
       }
-      final content = _correctedCourse(generation);
       await _generations.finish(
         generation.id,
-        title: _title(generation, content),
-        content: content,
+        title: _title(generation),
+        // Cards always belong to a course: here, one without text.
+        content: generation.isCardsOnly ? '' : _correctedCourse(generation),
         cards: cards,
       );
     } catch (error) {
@@ -363,10 +382,16 @@ class CourseGenerator {
     }
   }
 
-  static String _title(Generation generation, String content) =>
-      generation.isCorrection
-      ? courseTitle(content, untitled: 'Corrigé sans titre')
-      : courseTitle(content);
+  /// The title of the course being made, once its last answer is there.
+  static String _title(Generation generation) {
+    if (generation.isCardsOnly) {
+      return cardsTitle(generation.cardsJson!, untitled: 'Fiches sans titre');
+    }
+    final content = _correctedCourse(generation);
+    return generation.isCorrection
+        ? courseTitle(content, untitled: 'Corrigé sans titre')
+        : courseTitle(content);
+  }
 
   static List<CardDraft> _readCards(Generation generation, String json) =>
       readCards(json, allowNone: generation.kind.isCorrection).cards;

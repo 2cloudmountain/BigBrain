@@ -47,7 +47,9 @@ final _part = RegExp(r'\d+|\D+');
 
 /// "Chapitre 10" gives ["chapitre ", "10"].
 List<String> _split(String text) {
-  return [for (final match in _part.allMatches(_simplify(text))) match[0]!];
+  return [
+    for (final match in _part.allMatches(simplifyFrench(text))) match[0]!,
+  ];
 }
 
 int _comparePart(String a, String b) {
@@ -58,8 +60,8 @@ int _comparePart(String a, String b) {
   return a.compareTo(b);
 }
 
-/// Lower case, without accents.
-String _simplify(String text) {
+/// Lower case, without accents. To compare texts, never to show them.
+String simplifyFrench(String text) {
   return nameKey(text)
       .split('')
       .map((letter) => _withoutAccent[letter] ?? letter)

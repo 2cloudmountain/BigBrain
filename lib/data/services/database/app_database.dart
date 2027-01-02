@@ -11,6 +11,7 @@ import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
 import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/document_kind.dart';
+import '../../../domain/models/generation_output.dart';
 import '../../../domain/models/subject.dart';
 import '../../../domain/models/subject_tree.dart';
 import 'tables.dart';
@@ -46,7 +47,7 @@ class AppDatabase extends _$AppDatabase {
   /// Version of the table structure. Each change of the tables increases
   /// it, adds a migration below and a file in drift_schemas/ (see README).
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -171,6 +172,12 @@ class AppDatabase extends _$AppDatabase {
               [color.name, id],
             );
           }
+        }
+        // Before version 2, createTable above already made these columns. The
+        // defaults are what the generations already there were asked for.
+        if (from >= 2 && from < 11) {
+          await m.addColumn(generations, generations.output);
+          await m.addColumn(generations, generations.isContentConfirmed);
         }
         // Drift also writes the version, but after the transaction: stopped just
         // between the two, the app would try to create the same table again.

@@ -13,6 +13,7 @@ import '../../../domain/models/card_phase.dart';
 import '../../../domain/models/card_type.dart';
 import '../../../domain/models/chat_message.dart';
 import '../../../domain/models/document_kind.dart';
+import '../../../domain/models/generation_output.dart';
 
 // Each class below describes one SQL table. Drift reads these classes and
 // generates the real code (rows, queries, CREATE TABLE) in app_database.g.dart.
@@ -189,6 +190,15 @@ class Generations extends Table {
   TextColumn get kind => textEnum<DocumentKind>().withDefault(
     Constant(DocumentKind.course.name),
   )();
+
+  /// What the user wants from the pages. Ignored if [cardsForCourseId] is set.
+  TextColumn get output => textEnum<GenerationOutput>().withDefault(
+    Constant(GenerationOutput.textAndCards.name),
+  )();
+
+  /// The AI found nothing to study, and the user asked to go on.
+  BoolColumn get isContentConfirmed =>
+      boolean().withDefault(const Constant(false))();
 
   /// Answer of the first call: the course, before its corrections.
   TextColumn get draft => text().nullable()();

@@ -37,7 +37,8 @@ class SubjectRepository {
   Stream<SubjectTree> watchTree() =>
       _db.select(_db.subjects).watch().map(subjectTreeOf);
 
-  Future<SubjectTree> _getTree() async =>
+  /// The whole tree of folders, once.
+  Future<SubjectTree> getTree() async =>
       subjectTreeOf(await _db.select(_db.subjects).get());
 
   /// What would be lost by deleting the folder [id], for the confirmation.
@@ -107,7 +108,7 @@ class SubjectRepository {
       // In a transaction, here and below: nothing can take the name between
       // the check and the change.
       _db.transaction(() async {
-        _checkNameIsFree(await _getTree(), name, parentId: parentId);
+        _checkNameIsFree(await getTree(), name, parentId: parentId);
         return _insert(name, parentId);
       });
 
@@ -116,7 +117,7 @@ class SubjectRepository {
   /// [nameKey].
   Future<int> findOrAddSubject(String name, {int? parentId}) =>
       _db.transaction(() async {
-        final existing = _childNamed(await _getTree(), name, parentId);
+        final existing = _childNamed(await getTree(), name, parentId);
         return existing?.id ?? await _insert(name, parentId);
       });
 
@@ -140,7 +141,7 @@ class SubjectRepository {
         // the same (see _childNamed) would be refused its own name.
         if (newName == subject.name) return;
         _checkNameIsFree(
-          await _getTree(),
+          await getTree(),
           newName,
           parentId: subject.parentId,
           exceptId: id,
@@ -160,7 +161,7 @@ class SubjectRepository {
       _db.transaction(() async {
         final subject = await getSubject(id);
         if (parentId == subject.parentId) return; // As in renameSubject.
-        final tree = await _getTree();
+        final tree = await getTree();
         if (parentId != null && tree.isInside(parentId, id)) {
           throw const SubjectMovedIntoItselfException();
         }

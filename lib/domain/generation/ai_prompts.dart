@@ -1,5 +1,7 @@
 import '../models/ai_request.dart';
 import '../models/document_kind.dart';
+import '../models/generation.dart';
+import '../models/generation_output.dart';
 
 /// The instructions of one call to the AI. [load] reads a file of assets/.
 ///
@@ -38,6 +40,37 @@ Future<String> buildPrompt(
   // Only possible if a prompt was changed without this file: see the tests.
   if (start == -1) throw StateError('"$sharedStart" is not in ${task.name}.md');
   return '${own.trimRight()}\n\n${base.substring(start)}';
+}
+
+/// The instructions of one step of [generation]: those of [buildPrompt], and
+/// what the AI must know when it receives the pages themselves.
+Future<String> buildGenerationPrompt(
+  AiTask task,
+  Generation generation,
+  Future<String> Function(String path) load,
+) async {
+  final base = await buildPrompt(task, generation.kind, load);
+  if (!generation.readsPages(task)) return base;
+  final makesCards = generation.output == GenerationOutput.cardsOnly;
+  final parts = [
+    base,
+    if (makesCards)
+      (await load('$_folder/page_cards.md'))
+          .replaceAll('{titre}', switch (generation.kind) {
+            DocumentKind.course => 'Chapitre 3 : Suites réelles',
+            DocumentKind.exam => 'Examen d\'analyse – janvier 2025',
+            DocumentKind.exercises => 'TD 3 – Suites réelles',
+          }),
+    if (generation.isContentConfirmed)
+      'L\'étudiant a vérifié ses pages : elles contiennent bien un contenu à '
+          'étudier. Fais le travail demandé avec ce que tu peux lire.'
+    else ...[
+      await load('$_folder/page_check.md'),
+      // Cards have no place for such a message.
+      if (!makesCards) await load('$_folder/page_check_text.md'),
+    ],
+  ];
+  return parts.map((part) => part.trim()).join('\n\n');
 }
 
 /// The instructions of the chat: its own rules, then the rules of the text of a
