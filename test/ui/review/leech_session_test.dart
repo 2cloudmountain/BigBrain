@@ -202,6 +202,50 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('the notice of a closed session leaves when another one opens', (
+    tester,
+  ) async {
+    final (app, id) = await start(tester, lapses: 7);
+    await grade(tester, 'À revoir');
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+    );
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
+
+    navigator.pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewSessionScreen(clock: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Its button would suspend the card without telling the new session.
+    expect(notice, findsNothing);
+    expect(find.text('Suspendre'), findsNothing);
+    expect(find.text('2 restantes'), findsOneWidget);
+    expect((await app.cards.getCard(id)).suspended, isFalse);
+    await app.close(tester);
+  });
+
+  testWidgets('another message stays when a session opens', (tester) async {
+    final (app, _) = await start(tester, lapses: 0);
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Suspendre'));
+    await tester.pumpAndSettle();
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => ReviewSessionScreen(clock: () => now),
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('Fiche suspendue'), findsOneWidget);
+    await app.close(tester);
+  });
+
   for (final size in const [Size(320, 568), Size(740, 360)]) {
     testWidgets('mark and notice fit with a large text ($size)', (
       tester,

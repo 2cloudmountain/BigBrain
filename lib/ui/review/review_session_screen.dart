@@ -71,8 +71,11 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
   late final AppLifecycleListener _lifecycleListener;
 
   /// Number of leech notices on screen: two for a moment, when one replaces
-  /// another.
-  int _leechNotices = 0;
+  /// another. Static and by messenger: a notice can outlive its session.
+  static final _leechNotices = Expando<int>();
+
+  static bool _hasLeechNotice(ScaffoldMessengerState messenger) =>
+      (_leechNotices[messenger] ?? 0) > 0;
 
   @override
   void initState() {
@@ -89,6 +92,10 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     _lifecycleListener = AppLifecycleListener(
       onResume: _viewModel.refreshIfDayChanged,
     );
+    // The messenger cannot change while the screen is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _removeOldLeechNotice();
+    });
   }
 
   @override
@@ -126,14 +133,24 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     ScaffoldMessengerState messenger,
     model.Card card,
   ) async {
-    _leechNotices++;
+    _leechNotices[messenger] = (_leechNotices[messenger] ?? 0) + 1;
     await showActionMessage(
       messenger,
       leechNoticeText(card.lapses),
       label: 'Suspendre',
       onPressed: () => _suspendLeech(messenger, card.id),
     );
-    _leechNotices--;
+    _leechNotices[messenger] = _leechNotices[messenger]! - 1;
+  }
+
+  /// The notice of a closed session would suspend a card that this one may
+  /// have in its queue. Removed at once: its button works while it leaves.
+  void _removeOldLeechNotice() {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!_hasLeechNotice(messenger)) return;
+    messenger
+      ..clearSnackBars()
+      ..removeCurrentSnackBar();
   }
 
   Future<void> _suspendLeech(
@@ -149,7 +166,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
   Future<void> _undoLastAnswer() async {
     final messenger = ScaffoldMessenger.of(context);
     // The notice may be about the grade being cancelled.
-    if (_leechNotices > 0) messenger.clearSnackBars();
+    if (_hasLeechNotice(messenger)) messenger.clearSnackBars();
     final error = await _viewModel.undoLastAnswer();
     if (error != null) showMessage(messenger, error);
   }
