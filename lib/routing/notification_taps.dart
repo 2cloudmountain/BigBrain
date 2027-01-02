@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../data/repositories/course_repository.dart';
 import '../data/repositories/generation_repository.dart';
 import '../data/services/background/generation_background.dart';
+import '../ui/core/design/waiting_dialog.dart';
 import '../ui/core/leave_guard.dart';
 import 'close_all_and_go.dart';
 import 'router.dart';
@@ -21,6 +22,8 @@ class NotificationTaps {
   final CourseRepository _courses;
 
   Future<void> open(GenerationTap tap) async {
+    // All the data is being replaced, with what the notification is about.
+    if (WaitingDialog.isShown) return;
     switch (tap.target) {
       case GenerationTapTarget.progress:
         _openProgress(tap.generationId);

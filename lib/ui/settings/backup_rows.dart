@@ -3,11 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/repositories/backup_repository.dart';
+import '../../routing/close_all_and_go.dart';
 import '../../routing/router.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/choice_dialog.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
+import '../core/design/waiting_dialog.dart';
+import '../core/leave_guard.dart';
 import '../core/snack_bars.dart';
 import 'backup_view_model.dart';
 
@@ -59,6 +62,7 @@ class _BackupRowsState extends State<BackupRows> {
 
   Future<void> _import() async {
     final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
     var error = await _viewModel.chooseFile();
     final backup = _viewModel.chosen;
     if (error == null) {
@@ -67,13 +71,26 @@ class _BackupRowsState extends State<BackupRows> {
         context: context,
         builder: (context) => _ConfirmImportDialog(backup),
       );
-      if (confirmed != true) return _viewModel.forgetChosen();
-      error = await _viewModel.restore();
+      // Another screen may have been opened while the file was read: the end of
+      // the import closes it.
+      if (confirmed != true ||
+          !await LeaveGuard.confirmLeavingAll() ||
+          !mounted) {
+        return _viewModel.forgetChosen();
+      }
+      error = await WaitingDialog.during(
+        context,
+        'Import en cours...',
+        () async {
+          final error = await _viewModel.restore();
+          // The Courses tab may still show a course that no longer exists: this
+          // brings it back to its first screen, with the imported subjects.
+          if (error == null) router.closeAllAndGo(Routes.courses);
+          return error;
+        },
+      );
     }
     showMessage(messenger, error ?? 'Sauvegarde importée.');
-    // The Courses tab may still show a course that no longer exists: this
-    // brings it back to its first screen, with the imported subjects.
-    if (error == null && mounted) context.go(Routes.courses);
   }
 
   @override

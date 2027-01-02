@@ -241,9 +241,16 @@ class FakeBackupFiles implements BackupFiles {
     shared = bytes;
   }
 
+  /// Called when the user opens the file picker, to make it last.
+  Future<void> Function()? beforeChoosing;
+
   @override
-  Future<XFile?> choose() async =>
-      toChoose == null ? null : XFile.fromData(Uint8List.fromList(toChoose!));
+  Future<XFile?> choose() async {
+    await beforeChoosing?.call();
+    return toChoose == null
+        ? null
+        : XFile.fromData(Uint8List.fromList(toChoose!));
+  }
 }
 
 /// A valid image of one pixel. The bytes after its end are ignored by the
