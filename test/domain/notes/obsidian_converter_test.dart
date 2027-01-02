@@ -425,6 +425,49 @@ void main() {
       }
     });
 
+    test('with only spaces is found in a quote or a list', () {
+      for (final text in [
+        '- a\n\n      x = t[[0]]',
+        '> [!info] A\n>     a==b==c; t[[0]]\n>     %%d%% \$|x|\$',
+        '> [!info] A\n> a\n>\n>     t[[0]]\n>\n>     %%d%%\n>\n> a',
+        '> a\n>\n>     t[[0]]',
+        '> # a\n>     t[[0]]',
+        '> \$\$\n> x\n> \$\$\n>     t[[0]]',
+        '> [!info] A\n> > [!tip] B\n> >     t[[0]]',
+        '>     t[[0]]',
+        '1. a\n\n       t[[0]]\n\n2. b',
+        '10. a\n\n        t[[0]]',
+        '- a\n  - b\n\n        t[[0]]',
+        '-     t[[0]]',
+        '- > a\n  >\n  >     t[[0]]',
+        '> - a\n>\n>       t[[0]]',
+        '- a\n\n\t\tt[[0]]',
+        '-\n\n    t[[0]]',
+        '```\na\n```\n    t[[0]]',
+      ]) {
+        expect(body(text), text);
+      }
+    });
+
+    test('with only spaces is not a text with a few spaces', () {
+      for (final text in [
+        '- a\n\n    [[b]]',
+        '- a\n      [[b]]',
+        '1. a\n\n      [[b]]',
+        '- a\n  - b\n\n      [[b]]',
+        '- a\n\n\t- b\n\n\t\t[[b]]',
+        '> [!info] A\n> a\n>     [[b]]',
+        '> [!info] A\n>    [[b]]',
+        '> - a\n>\n>     - [[b]]',
+        '| a |\n|---|\n    [[b]]',
+      ]) {
+        expect(body(text), text.replaceAll('[[b]]', 'b'));
+      }
+      // The quote goes on: Obsidian accepts to forget the ">".
+      expect(body('> a\n    [[b]]'), '> a\n> b');
+      expect(body('> [!tip] a\n    [[b]]'), '> [!tip] a\n> b');
+    });
+
     test('ends where it must', () {
       expect(body('```\na\n```\n[[b]]'), '```\na\n```\nb');
       expect(body('> ```\n> a\n[[b]]'), '> ```\n> a\nb');

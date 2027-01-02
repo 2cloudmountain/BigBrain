@@ -333,6 +333,19 @@ void main() {
     }
   });
 
+  test('code with only spaces in a quote or a list, after an import', () {
+    for (final note in [
+      '- a\n\n      x = t[[0]] ==b== %%c%%',
+      '> [!info] A\n>     x = t[[0]] ==b== %%c%%\n>\n> a',
+      '> a\n>\n>     x = t[[0]] \$ c \$',
+      '> [!info] A\n> a\n\n    t[[0]]',
+    ]) {
+      expectStable(note);
+      expect(import(note), note);
+      expectUnchanged(note);
+    }
+  });
+
   // What the import rewrites for the reader, in any note.
   test('what comes back written in another way', () {
     void expectBack(String body, String back) {

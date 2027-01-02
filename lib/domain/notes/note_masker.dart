@@ -1,3 +1,5 @@
+import 'note_blocks.dart';
+
 /// What a part hidden by [NoteMasker] is.
 enum MaskKind { code, codeBlock, math, mathBlock, escape }
 
@@ -37,18 +39,6 @@ class NoteMasker {
     r'(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})',
   );
 
-  /// A line of a code block made only of spaces at its start.
-  static final _indentedCode = RegExp(r'(?: {4}|\t)[^\n]*\S[^\n]*');
-  static final _heading = RegExp(r' {0,3}#{1,6}(?:[ \t]|$)');
-  static final _rule = RegExp(
-    r' {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$',
-  );
-  static final _calloutLine = RegExp('$_quotes[ \\t]*>[ \\t]*\\[!');
-  static final _listItem = RegExp(r'[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]');
-
-  /// A line that ends a list even without a blank line before it.
-  static final _endsList = RegExp(r'#{1,6}(?:[ \t]|$)|>|(?:[-*_][ \t]*){3,}$');
-
   static final _blankLine = RegExp('\\n$_quotes[ \\t]*(?=\\n)');
   static final _escape = RegExp(r'\\[!-/:-@\[-`{-~]');
   static final _backticks = RegExp('`+');
@@ -83,11 +73,7 @@ class NoteMasker {
     _signIndex = const {};
     final out = StringBuffer();
     var i = 0;
-    var isInList = false;
-    var isAfterBlank = true;
-    // False inside a paragraph: its next lines can have spaces at the start.
-    var canStartCode = true;
-    var isInCallout = false;
+    final blocks = NoteBlocks(isCourse: isCourse);
     // The second $ of a formula that Obsidian shows as a text.
     var plainDollar = -1;
 
@@ -98,52 +84,23 @@ class NoteMasker {
 
     while (i < text.length) {
       if (i == 0 || text[i - 1] == '\n') {
+        final codeStart = blocks.read(_lineAt(text, i));
         final fence = _fence.matchAsPrefix(text, i);
         if (fence != null) {
           out.write(fence[1]);
           i += fence[1]!.length;
-          canStartCode = false;
-          isAfterBlank = false;
-          isInList =
-              _listItem.matchAsPrefix(fence[1]!) != null ||
-              isInList && fence[1]!.startsWith(RegExp(r'[ \t]'));
+          blocks.isInParagraph = false;
           hide(_endOfFence(text, i, fence), MaskKind.codeBlock);
           continue;
         }
-        final line = _lineAt(text, i);
-        if (!line.trimLeft().startsWith('>')) {
-          // The app ends a callout here, even without an empty line.
-          if (isInCallout && isCourse) canStartCode = true;
-          isInCallout = false;
-        } else if (_calloutLine.matchAsPrefix(line) != null) {
-          isInCallout = true;
-        }
-        // Four spaces are a code, except in a list, where they are a sub-list.
-        if (canStartCode && !isInList) {
-          final code = _indentedCode.matchAsPrefix(text, i);
-          if (code != null) {
-            isAfterBlank = false;
-            hide(code.end, MaskKind.codeBlock);
-            // The next line can go on with this code.
-            if (i < text.length) out.write(text[i++]);
-            continue;
-          }
-        }
-        final wasAfterBlank = isAfterBlank;
-        final isBlank = line.trim().isEmpty;
-        isAfterBlank = isBlank;
-        // A heading or a line "---" is never continued by the next line.
-        canStartCode =
-            isBlank ||
-            _heading.matchAsPrefix(line) != null ||
-            _rule.matchAsPrefix(line) != null;
-        if (_listItem.matchAsPrefix(line) != null) {
-          isInList = true;
-        } else if (!isBlank &&
-            !line.startsWith(RegExp(r'[ \t]')) &&
-            // Without a blank line, it goes on with the text of the element.
-            (wasAfterBlank || _endsList.matchAsPrefix(line) != null)) {
-          isInList = false;
+        if (codeStart != null) {
+          final end = i + _lineAt(text, i).length;
+          out.write(text.substring(i, i + codeStart));
+          i += codeStart;
+          hide(end, MaskKind.codeBlock);
+          // The next line can go on with this code.
+          if (i < text.length) out.write(text[i++]);
+          continue;
         }
       }
 
@@ -172,9 +129,10 @@ class NoteMasker {
           if (end != null) {
             final math = text.substring(i, end);
             final before = text.substring(text.lastIndexOf('\n', i) + 1, i);
-            if (math.contains('\n') && before.trim().isEmpty) {
+            if (math.contains('\n') &&
+                before.replaceAll(RegExp(r'[ \t>]'), '').isEmpty) {
               // The text after the formula is a paragraph.
-              canStartCode = _lineAt(text, end).trim().isEmpty;
+              blocks.isInParagraph = _lineAt(text, end).trim().isNotEmpty;
             }
             // The reader stops a formula at the first blank line. LaTeX has
             // none in a formula, so nothing is lost.
