@@ -88,6 +88,10 @@ class BackupViewModel extends ChangeNotifier {
           'Cette sauvegarde est abîmée. Rien n’a été changé : essayez avec un '
               'autre fichier.',
       };
+    } on InterruptedSaveException {
+      return 'La sauvegarde n’a pas pu être écrite jusqu’au bout. Si elle '
+          'remplaçait une ancienne sauvegarde, celle-ci est peut-être '
+          'inutilisable. Libérez de l’espace, puis recommencez.';
     } catch (error) {
       // Only the type: the text could quote the content of a card.
       debugPrint('BackupViewModel.${task.name}: ${error.runtimeType}');

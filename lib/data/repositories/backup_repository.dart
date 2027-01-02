@@ -9,6 +9,7 @@ import '../services/database/app_database.dart';
 import '../services/database/subject_subtree.dart';
 import 'import_lock.dart';
 
+export '../services/files/file_sender.dart' show InterruptedSaveException;
 export 'import_lock.dart' show ImportInProgressException;
 export '../services/backup/backup_codec.dart'
     show Backup, BackupException, BackupProblem;

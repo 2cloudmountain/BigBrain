@@ -227,8 +227,12 @@ class FakeBackupFiles implements BackupFiles {
   /// The user closes the window that asks for a folder.
   bool givesUpSaving = false;
 
+  /// What [save] throws, if it must fail.
+  Object? saveError;
+
   @override
   Future<bool> save(String name, List<int> bytes) async {
+    if (saveError case final error?) throw error;
     if (givesUpSaving) return false;
     savedName = name;
     saved = bytes;

@@ -50,4 +50,24 @@ void main() {
     app.importLock.take(app);
     await app.db.close();
   });
+
+  test('a failed export says if the replaced backup may be lost', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final app = TestApp();
+    final viewModel = BackupViewModel(
+      BackupRepository(app.db, app.backupFiles),
+    );
+    app.backupFiles.saveError = StateError('full');
+    expect(
+      await viewModel.export(BackupDestination.phone),
+      'Impossible de créer la sauvegarde. Réessayez.',
+    );
+    app.backupFiles.saveError = const InterruptedSaveException();
+    expect(
+      await viewModel.export(BackupDestination.phone),
+      allOf(contains('ancienne sauvegarde'), contains('inutilisable')),
+    );
+    viewModel.dispose();
+    await app.db.close();
+  });
 }
