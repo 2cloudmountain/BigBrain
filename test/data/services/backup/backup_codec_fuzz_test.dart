@@ -205,6 +205,7 @@ Backup _randomBackup(Random rng, {bool flat = false, bool halfEmojis = true}) {
         return ConversationRow(
           id: newUuid(rng),
           title: rng.nextBool() ? null : text(),
+          titleAnswerId: rng.nextBool() ? null : newUuid(rng),
           createdAt: _randomDate(rng),
           lastMessageAt: _randomDate(rng),
           cardId: hasCard && cards.isNotEmpty && rng.nextBool()
@@ -880,6 +881,7 @@ String? _breakOneRule(Random rng, Json json) {
 
 /// The keys that a null, or an empty list, does not break.
 const _canBeNullOrEmpty = {
+  'titleAnswerId',
   'parentId',
   'bandColor',
   'phaseBefore',

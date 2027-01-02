@@ -13,6 +13,7 @@ import 'package:big_brain/domain/models/card_flag.dart';
 import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/models/chat_message.dart';
 import 'package:big_brain/domain/models/document_kind.dart';
+import 'package:big_brain/domain/models/review_grade.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_provider.dart';
 import 'package:big_brain/domain/models/ai_usage.dart';
@@ -132,6 +133,7 @@ void main() {
         ConversationRow(
           id: _chat,
           title: 'Anneaux',
+          titleAnswerId: _answer,
           createdAt: DateTime.utc(2026, 12, 25, 18),
           lastMessageAt: DateTime.utc(2026, 12, 25, 19),
           cardId: 7,
@@ -250,6 +252,46 @@ void main() {
           .insert(SubjectsCompanion.insert(name: 'Analyse')),
       10,
     );
+  });
+
+  test('the new cards seen today still count after an import', () async {
+    await fill();
+    final today = DateTime.utc(2026, 12, 26);
+    Future<int> count() => CardRepository(
+      db,
+    ).countNewCardsReviewedBetween(today, today.add(const Duration(days: 1)));
+    final card = await CardRepository(db).getCard(7);
+    await CardRepository(db).saveReview(
+      card: card.copyWith(
+        reviewState: card.reviewState.copyWith(phase: CardPhase.newCard),
+      ),
+      newState: card.reviewState,
+      grade: ReviewGrade.good,
+      reviewedAt: today.add(const Duration(hours: 10)),
+    );
+    expect(await count(), 1);
+    await backups.export(BackupDestination.otherApp);
+    files.toChoose = files.shared;
+    final backup = (await backups.choose())!;
+    await db.delete(db.cardIntroductions).go();
+    await backups.restore(backup);
+    expect(await count(), 1);
+    // And not twice.
+    await backups.restore(backup);
+    expect(await count(), 1);
+  });
+
+  test('a file made before the origin of the titles was known', () async {
+    await fill();
+    await chooseChanged((json) {
+      for (final conversation in json['conversations'] as List) {
+        (conversation as Json).remove('titleAnswerId');
+      }
+    });
+    await backups.restore((await backups.choose())!);
+    final chats = await db.select(db.conversations).get();
+    expect(chats.first.title, 'Anneaux');
+    expect(chats.map((c) => c.titleAnswerId), everyElement(isNull));
   });
 
   test('names that differ only by the way their accents are stored', () async {

@@ -9,6 +9,8 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/add_review.dart';
+
 void main() {
   late AppDatabase db;
   late CardRepository cards;
@@ -132,23 +134,22 @@ void main() {
       expect(counts.ofCourse(id).newCards, (await fresh([id])).length);
     }
 
-    // Only the reviews table changes, for a card of another subject: the daily
+    // No card changes, and the answer is for a card of another subject: the daily
     // limit is shared by all of them.
     final other = await addCard(sequences, 'S seen', reviewedDueAt: end);
     await pumpEventQueue();
     final before = emissions.length;
-    await db
-        .into(db.reviews)
-        .insert(
-          ReviewsCompanion.insert(
-            cardId: other,
-            reviewedAt: start.add(const Duration(hours: 8)),
-            grade: 4,
-            intervalBeforeDays: 0,
-            intervalAfterDays: 1,
-            phaseBefore: const Value(CardPhase.newCard),
-          ),
-        );
+    await addReview(
+      db,
+      ReviewsCompanion.insert(
+        cardId: other,
+        reviewedAt: start.add(const Duration(hours: 8)),
+        grade: 4,
+        intervalBeforeDays: 0,
+        intervalAfterDays: 1,
+        phaseBefore: const Value(CardPhase.newCard),
+      ),
+    );
     await waitFor(before + 1);
     expect(emissions.last.newCardsIntroducedToday, 1);
   });

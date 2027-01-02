@@ -154,6 +154,7 @@ List<int> encodeBackup(Backup backup) => utf8.encode(
         {
           'id': c.id,
           'title': c.title,
+          'titleAnswerId': c.titleAnswerId,
           'createdAt': c.createdAt.toUtc().toIso8601String(),
           'lastMessageAt': c.lastMessageAt.toUtc().toIso8601String(),
           'card': c.cardFront == null
@@ -388,6 +389,8 @@ ConversationRow _readConversation(_Fields c) {
   return ConversationRow(
     id: c.uuid('id'),
     title: c.value<String?>('title'),
+    // Missing from the files made before version 12 of the database.
+    titleAnswerId: c.value<String?>('titleAnswerId'),
     createdAt: c.date('createdAt'),
     lastMessageAt: c.date('lastMessageAt'),
     cardId: card?.idOrNull('cardId'),

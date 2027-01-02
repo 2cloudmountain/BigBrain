@@ -161,6 +161,22 @@ class Reviews extends Table {
   TextColumn get phaseBefore => textEnum<CardPhase>().nullable()();
 }
 
+/// The first answer of each new card: what the limit of new cards per day
+/// counts. Apart from the history, because deleting a card deletes its history:
+/// the card learned today would give its place to another one.
+@DataClassName('CardIntroductionRow')
+class CardIntroductions extends Table {
+  /// The row of this answer in [Reviews]. Not a foreign key: it stays when the
+  /// card is deleted. The ids of the reviews are never used twice.
+  IntColumn get reviewId => integer()();
+
+  /// When it happened (UTC): the date of the review.
+  DateTimeColumn get introducedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {reviewId};
+}
+
 /// One course being written by the AI, or already written. Or only the cards of
 /// a course that already exists: see cardsForCourseId.
 ///
@@ -272,6 +288,13 @@ class Conversations extends Table {
 
   /// null until the AI, or the user, gives one.
   TextColumn get title => text().nullable()();
+
+  /// The answer from which the AI wrote the title, to replace this title if the
+  /// answer is deleted. null if the user chose the title, or may have: nobody
+  /// knows for those written before version 12 of the database.
+  ///
+  /// Not a foreign key: the answer also refers to its conversation.
+  TextColumn get titleAnswerId => text().nullable()();
 
   DateTimeColumn get createdAt => dateTime()();
 

@@ -12,6 +12,8 @@ import 'package:big_brain/domain/models/card_type.dart';
 import 'package:big_brain/domain/models/review_grade.dart';
 import 'package:big_brain/domain/models/review_state.dart';
 
+import '../../helpers/add_review.dart';
+
 void main() {
   late AppDatabase db;
   late CardRepository repository;
@@ -418,73 +420,68 @@ void main() {
       final since = DateTime.utc(2026, 12, 21, 0, 0);
 
       // Yesterday's new card review: excluded.
-      await db
-          .into(db.reviews)
-          .insert(
-            ReviewsCompanion.insert(
-              cardId: cards[0].id,
-              reviewedAt: DateTime.utc(2026, 12, 20, 23, 59, 59),
-              grade: ReviewGrade.good.quality,
-              intervalBeforeDays: 0,
-              intervalAfterDays: 1,
-              phaseBefore: const Value(CardPhase.newCard),
-            ),
-          );
+      await addReview(
+        db,
+        ReviewsCompanion.insert(
+          cardId: cards[0].id,
+          reviewedAt: DateTime.utc(2026, 12, 20, 23, 59, 59),
+          grade: ReviewGrade.good.quality,
+          intervalBeforeDays: 0,
+          intervalAfterDays: 1,
+          phaseBefore: const Value(CardPhase.newCard),
+        ),
+      );
       // Exact boundary at since: included.
-      await db
-          .into(db.reviews)
-          .insert(
-            ReviewsCompanion.insert(
-              cardId: cards[0].id,
-              reviewedAt: since,
-              grade: ReviewGrade.again.quality,
-              intervalBeforeDays: 0,
-              intervalAfterDays: 1,
-              phaseBefore: const Value(CardPhase.newCard),
-            ),
-          );
+      await addReview(
+        db,
+        ReviewsCompanion.insert(
+          cardId: cards[0].id,
+          reviewedAt: since,
+          grade: ReviewGrade.again.quality,
+          intervalBeforeDays: 0,
+          intervalAfterDays: 1,
+          phaseBefore: const Value(CardPhase.newCard),
+        ),
+      );
       // Today's second review of the same card (intervalBeforeDays == 1): excluded.
-      await db
-          .into(db.reviews)
-          .insert(
-            ReviewsCompanion.insert(
-              cardId: cards[0].id,
-              reviewedAt: DateTime.utc(2026, 12, 21, 10, 0),
-              grade: ReviewGrade.good.quality,
-              intervalBeforeDays: 1,
-              intervalAfterDays: 1,
-            ),
-          );
+      await addReview(
+        db,
+        ReviewsCompanion.insert(
+          cardId: cards[0].id,
+          reviewedAt: DateTime.utc(2026, 12, 21, 10, 0),
+          grade: ReviewGrade.good.quality,
+          intervalBeforeDays: 1,
+          intervalAfterDays: 1,
+        ),
+      );
       // Today's first review of card 2: included.
-      await db
-          .into(db.reviews)
-          .insert(
-            ReviewsCompanion.insert(
-              cardId: cards[1].id,
-              reviewedAt: DateTime.utc(2026, 12, 21, 14, 30),
-              grade: ReviewGrade.easy.quality,
-              intervalBeforeDays: 0,
-              intervalAfterDays: 1,
-              phaseBefore: const Value(CardPhase.newCard),
-            ),
-          );
+      await addReview(
+        db,
+        ReviewsCompanion.insert(
+          cardId: cards[1].id,
+          reviewedAt: DateTime.utc(2026, 12, 21, 14, 30),
+          grade: ReviewGrade.easy.quality,
+          intervalBeforeDays: 0,
+          intervalAfterDays: 1,
+          phaseBefore: const Value(CardPhase.newCard),
+        ),
+      );
 
       // Exact boundary at the end, then a date far ahead (the phone's clock
       // was wrong for a while): both excluded.
       final end = DateTime.utc(2026, 12, 22);
       for (final reviewedAt in [end, DateTime.utc(2027, 6, 1)]) {
-        await db
-            .into(db.reviews)
-            .insert(
-              ReviewsCompanion.insert(
-                cardId: cards[1].id,
-                reviewedAt: reviewedAt,
-                grade: ReviewGrade.good.quality,
-                intervalBeforeDays: 0,
-                intervalAfterDays: 1,
-                phaseBefore: const Value(CardPhase.newCard),
-              ),
-            );
+        await addReview(
+          db,
+          ReviewsCompanion.insert(
+            cardId: cards[1].id,
+            reviewedAt: reviewedAt,
+            grade: ReviewGrade.good.quality,
+            intervalBeforeDays: 0,
+            intervalAfterDays: 1,
+            phaseBefore: const Value(CardPhase.newCard),
+          ),
+        );
       }
 
       expect(await repository.countNewCardsReviewedBetween(since, end), 2);
@@ -872,22 +869,21 @@ void main() {
       // Restore the due card -> 1 due + 1 new = 2.
       expect(await nextCount(() => repository.restoreCard(deleted)), 2);
 
-      // Inserting a review row directly (reviews table only, no cards change)
+      // Inserting a review row directly (no change of the cards)
       // uses up the remaining daily new-card quota -> 1 due + 0 new = 1.
       expect(
         await nextCount(
-          () => db
-              .into(db.reviews)
-              .insert(
-                ReviewsCompanion.insert(
-                  cardId: dueId,
-                  reviewedAt: DateTime.utc(2026, 12, 21, 12, 0),
-                  grade: ReviewGrade.good.quality,
-                  intervalBeforeDays: 0,
-                  intervalAfterDays: 1,
-                  phaseBefore: const Value(CardPhase.newCard),
-                ),
-              ),
+          () => addReview(
+            db,
+            ReviewsCompanion.insert(
+              cardId: dueId,
+              reviewedAt: DateTime.utc(2026, 12, 21, 12, 0),
+              grade: ReviewGrade.good.quality,
+              intervalBeforeDays: 0,
+              intervalAfterDays: 1,
+              phaseBefore: const Value(CardPhase.newCard),
+            ),
+          ),
         ),
         1,
       );
@@ -986,18 +982,17 @@ void main() {
       'next steps, nor the history made with SM-2', () async {
     final id = await insertReviewedCard('Card', DateTime.utc(2026, 12, 21));
     for (final phase in [null, ...CardPhase.values]) {
-      await db
-          .into(db.reviews)
-          .insert(
-            ReviewsCompanion.insert(
-              cardId: id,
-              reviewedAt: DateTime.utc(2026, 12, 21, 9),
-              grade: ReviewGrade.good.quality,
-              intervalBeforeDays: 0,
-              intervalAfterDays: 0,
-              phaseBefore: Value(phase),
-            ),
-          );
+      await addReview(
+        db,
+        ReviewsCompanion.insert(
+          cardId: id,
+          reviewedAt: DateTime.utc(2026, 12, 21, 9),
+          grade: ReviewGrade.good.quality,
+          intervalBeforeDays: 0,
+          intervalAfterDays: 0,
+          phaseBefore: Value(phase),
+        ),
+      );
     }
     expect(
       await repository.countNewCardsReviewedBetween(
@@ -1006,6 +1001,48 @@ void main() {
       ),
       1,
     );
+  });
+
+  test('a card learned today counts once in the daily limit, even deleted, '
+      'unless its grade is cancelled', () async {
+    await repository.addCards(courseId, drafts);
+    final start = DateTime.utc(2026, 12, 21);
+    final end = DateTime.utc(2026, 12, 22);
+    Future<int> count() => repository.countNewCardsReviewedBetween(start, end);
+    Future<int> remaining() => repository
+        .watchReviewCount(
+          startOfToday: start,
+          endOfToday: end,
+          newCardsPerDay: 1,
+        )
+        .first;
+    final card = (await repository.getNewCards(limit: 1)).single;
+    Future<int> learn() => repository.saveReview(
+      card: card,
+      newState: ReviewState(
+        phase: CardPhase.review,
+        intervalDays: 4,
+        memory: const MemoryState(stability: 4, difficulty: 5),
+        dueAt: DateTime.utc(2026, 12, 25, 12),
+      ),
+      grade: ReviewGrade.easy,
+      reviewedAt: DateTime.utc(2026, 12, 21, 10),
+    );
+    expect((await count(), await remaining()), (0, 1));
+
+    final review = await learn();
+    expect((await count(), await remaining()), (1, 0));
+    await repository.undoReview(reviewId: review, cardBefore: card);
+    expect((await count(), await remaining()), (0, 1));
+
+    await learn();
+    final deleted = await repository.deleteCard(card.id);
+    expect((await count(), await remaining()), (1, 0));
+    await repository.restoreCard(deleted);
+    expect((await count(), await remaining()), (1, 0));
+    // Its course, with all its cards.
+    await (db.delete(db.courses)..where((c) => c.id.equals(courseId))).go();
+    expect(await count(), 1);
   });
 
   test('undoReview throws and changes nothing if the review is gone', () async {

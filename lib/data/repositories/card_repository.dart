@@ -188,18 +188,15 @@ class CardRepository {
   /// Number of new cards reviewed for the first time from [start] (included)
   /// to [end] (excluded): the bounds of today.
   ///
-  /// Each new card creates exactly one row in `reviews` whose `phaseBefore` is
-  /// [CardPhase.newCard]: its first answer. The next learning steps and the old
-  /// reviews made with SM-2 (`phaseBefore` null) do not count.
+  /// Each new card creates exactly one row in `card_introductions`: its first
+  /// answer. The next learning steps and the old reviews made with SM-2 do not
+  /// count. A card deleted since then still counts, as in Anki.
   ///
   /// [end] matters if the phone's clock was once set ahead by mistake: without
   /// it, reviews dated in the future would count every day until that date.
   Future<int> countNewCardsReviewedBetween(DateTime start, DateTime end) async {
-    final count = _db.reviews.id.count();
-    final query = _db.selectOnly(_db.reviews)
-      ..addColumns([count])
-      ..where(_isNewCardReview(_db.reviews, start.toUtc(), end.toUtc()));
-    final row = await query.getSingle();
+    final count = _introducedBetween(start.toUtc(), end.toUtc());
+    final row = await _db.selectExpressions([count]).getSingle();
     return row.read(count) ?? 0;
   }
 
@@ -211,7 +208,7 @@ class CardRepository {
   /// - dates use Drift's typed ISO-8601 text expressions,
   /// - predicates match [getDueCards], [getNewCards], and
   ///   [countNewCardsReviewedBetween] exactly,
-  /// - Drift watches both `cards` and `reviews` and re-emits whenever either
+  /// - Drift watches `cards` and `card_introductions` and re-emits whenever either
   ///   table changes.
   Stream<int> watchReviewCount({
     required DateTime startOfToday,
@@ -231,11 +228,7 @@ class CardRepository {
         ..addColumns([_db.cards.id.count()])
         ..where(_isNewCard(_db.cards)),
     );
-    final introducedToday = subqueryExpression<int>(
-      _db.selectOnly(_db.reviews)
-        ..addColumns([_db.reviews.id.count()])
-        ..where(_isNewCardReview(_db.reviews, startUtc, endUtc)),
-    );
+    final introducedToday = _introducedBetween(startUtc, endUtc);
 
     return _db
         .selectExpressions([dueCount, newCount, introducedToday])
@@ -261,11 +254,7 @@ class CardRepository {
     final courseId = _db.cards.courseId;
     final due = _db.cards.id.count(filter: _isDueCard(_db.cards, endUtc));
     final newCards = _db.cards.id.count(filter: _isNewCard(_db.cards));
-    final introducedToday = subqueryExpression<int>(
-      _db.selectOnly(_db.reviews)
-        ..addColumns([_db.reviews.id.count()])
-        ..where(_isNewCardReview(_db.reviews, startOfToday.toUtc(), endUtc)),
-    );
+    final introducedToday = _introducedBetween(startOfToday.toUtc(), endUtc);
     final query = _db.selectOnly(_db.cards).join([_courseOfCard()])
       ..addColumns([courseId, due, newCards, introducedToday])
       ..where(isInSubtree(_db, _db.courses.subjectId, subjectId))
@@ -368,7 +357,7 @@ class CardRepository {
   }) {
     return _db.transaction(() async {
       await _writeReviewState(card.id, newState);
-      return _db
+      final reviewId = await _db
           .into(_db.reviews)
           .insert(
             ReviewsCompanion.insert(
@@ -380,6 +369,17 @@ class CardRepository {
               phaseBefore: Value(card.reviewState.phase),
             ),
           );
+      if (card.reviewState.phase == CardPhase.newCard) {
+        await _db
+            .into(_db.cardIntroductions)
+            .insert(
+              CardIntroductionsCompanion.insert(
+                reviewId: Value(reviewId),
+                introducedAt: reviewedAt.toUtc(),
+              ),
+            );
+      }
+      return reviewId;
     });
   }
 
@@ -394,6 +394,9 @@ class CardRepository {
         _db.reviews,
       )..where((r) => r.id.equals(reviewId))).go();
       if (deletedRows == 0) throw StateError('Review $reviewId not found.');
+      await (_db.delete(
+        _db.cardIntroductions,
+      )..where((i) => i.reviewId.equals(reviewId))).go();
       await _writeReviewState(cardBefore.id, cardBefore.reviewState);
     });
   }
@@ -430,14 +433,17 @@ class CardRepository {
     return c.suspended.equals(false) & c.phase.equalsValue(CardPhase.newCard);
   }
 
-  static Expression<bool> _isNewCardReview(
-    $ReviewsTable r,
-    DateTime startUtc,
-    DateTime endUtc,
-  ) {
-    return r.phaseBefore.equalsValue(CardPhase.newCard) &
-        r.reviewedAt.isBiggerOrEqualValue(startUtc) &
-        r.reviewedAt.isSmallerThanValue(endUtc);
+  /// See [countNewCardsReviewedBetween].
+  Expression<int> _introducedBetween(DateTime startUtc, DateTime endUtc) {
+    final introductions = _db.cardIntroductions;
+    return subqueryExpression<int>(
+      _db.selectOnly(introductions)
+        ..addColumns([introductions.reviewId.count()])
+        ..where(
+          introductions.introducedAt.isBiggerOrEqualValue(startUtc) &
+              introductions.introducedAt.isSmallerThanValue(endUtc),
+        ),
+    );
   }
 
   /// Number of lapses of each card of a query (see isLapse), in the same query:
