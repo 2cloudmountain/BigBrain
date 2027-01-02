@@ -51,6 +51,11 @@ class ChatRepository {
   /// The answers in progress, by id.
   final _arriving = <String, _ArrivingText>{};
 
+  /// The titles written by the AI since the app was opened, by conversation,
+  /// with the answer each one was written from. The database does not say who
+  /// chose a title: without an element here, it may be the user.
+  final _generatedTitles = <String, ({String title, String answerId})>{};
+
   /// The conversations, the one with the most recent question first. Does not
   /// emit while an answer arrives.
   Stream<List<Conversation>> watchConversations() =>
@@ -83,8 +88,9 @@ class ChatRepository {
   /// [card] at its start. Throws a [ConversationGoneException].
   ///
   /// [replacing]: a question of this conversation, deleted with all that
-  /// follows it. What they used is kept: it was paid for. Throws a StateError
-  /// if it is missing.
+  /// follows it. What they used is kept: it was paid for. So is the title,
+  /// unless the AI wrote it from what is deleted. Throws a StateError if it is
+  /// missing.
   Future<NewQuestion> addQuestion(
     String text, {
     String? conversationId,
@@ -192,6 +198,13 @@ class ChatRepository {
       await _conversationUpdate(conversationId).write(
         ConversationsCompanion(usage: Value([...conversation.usage, ...usage])),
       );
+    }
+    final generated = _generatedTitles[conversationId];
+    if (generated != null && removedIds.contains(generated.answerId)) {
+      // About a question that no longer exists. The new answer gives another.
+      await (_conversationUpdate(conversationId)
+            ..where((c) => c.title.equals(generated.title)))
+          .write(const ConversationsCompanion(title: Value(null)));
     }
     await (_db.delete(_db.messages)..where((m) => m.id.isIn(removedIds))).go();
     return removed;
@@ -422,9 +435,11 @@ class ChatRepository {
       );
 
   /// The title chosen by the user.
-  Future<void> renameConversation(String id, String title) =>
-      _conversationUpdate(id)
-          .write(ConversationsCompanion(title: Value(title)));
+  Future<void> renameConversation(String id, String title) {
+    _generatedTitles.remove(id);
+    return _conversationUpdate(id)
+        .write(ConversationsCompanion(title: Value(title)));
+  }
 
   /// The title written by the AI from the answer [answerId]. Ignored if there is
   /// one already: the user may have chosen it meanwhile.
@@ -437,9 +452,11 @@ class ChatRepository {
     required String answerId,
   }) => _db.transaction(() async {
     if (await _messageById(answerId).getSingleOrNull() == null) return false;
-    await (_conversationUpdate(id)..where((c) => c.title.isNull())).write(
-      ConversationsCompanion(title: Value(title)),
-    );
+    final changed =
+        await (_conversationUpdate(id)..where((c) => c.title.isNull())).write(
+          ConversationsCompanion(title: Value(title)),
+        );
+    if (changed > 0) _generatedTitles[id] = (title: title, answerId: answerId);
     return true;
   });
 
@@ -522,6 +539,7 @@ class ChatRepository {
       await (_db.delete(_db.conversations)..where((c) => c.id.equals(id))).go();
       return [for (final row in rows) ...row.photos];
     });
+    _generatedTitles.remove(id);
     _arriving.removeWhere((_, arriving) {
       if (arriving.conversationId != id) return false;
       arriving

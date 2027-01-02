@@ -237,6 +237,114 @@ void main() {
       expect('${server.titleRequests.last['messages']}', contains('Espaces'));
     });
 
+    group('question corrected after it:', () {
+      /// A conversation with two questions, named "Groupes" by the AI.
+      Future<List<NewQuestion>> start() async {
+        server
+          ..answer([textBlock('R1')])
+          ..title('Groupes')
+          ..answer([textBlock('R2')]);
+        final first = await ask('Les groupes ?');
+        final id = first.conversationId;
+        expect(await titleOf(id), 'Groupes');
+        return [first, await ask('Et après ?', to: id)];
+      }
+
+      Future<void> correct(NewQuestion question) async {
+        server
+          ..answer([textBlock('R3')])
+          ..title('Espaces');
+        await ask(
+          'Les espaces ?',
+          to: question.conversationId,
+          replacing: question.questionId,
+        );
+      }
+
+      test('a title about the new one, for one call', () async {
+        final first = (await start()).first;
+        await correct(first);
+        expect(await titleOf(first.conversationId), 'Espaces');
+        expect(server.titleRequests, hasLength(2));
+        expect(
+          '${server.titleRequests.last['messages']}',
+          allOf(contains('espaces'), isNot(contains('groupes'))),
+        );
+        // Again.
+        final question = (await messagesOf(first.conversationId)).first;
+        server
+          ..answer([textBlock('R4')])
+          ..title('Anneaux');
+        await ask(
+          'Les anneaux ?',
+          to: first.conversationId,
+          replacing: question.id,
+        );
+        expect(await titleOf(first.conversationId), 'Anneaux');
+        expect(server.titleRequests, hasLength(3));
+      });
+
+      test('not the one it is about: kept', () async {
+        final second = (await start()).last;
+        await correct(second);
+        expect(await titleOf(second.conversationId), 'Groupes');
+        expect(server.titleRequests, hasLength(1));
+      });
+
+      for (final chosen in ['Le mien', 'Groupes']) {
+        test('chosen by the user ("$chosen"): kept', () async {
+          final first = (await start()).first;
+          await chats.renameConversation(first.conversationId, chosen);
+          await correct(first);
+          expect(await titleOf(first.conversationId), chosen);
+          expect(server.titleRequests, hasLength(1));
+        });
+      }
+
+      test(
+        'after the app was closed: kept, the user may have chosen it',
+        () async {
+          final first = (await start()).first;
+          chats = ChatRepository(
+            db: db,
+            files: GenerationFiles(() async => folder, folder: 'conversations'),
+          );
+          engine = ChatEngine(
+            chats: chats,
+            tools: LibraryTools(
+              courses: courses,
+              subjects: SubjectRepository(db),
+            ),
+            chooseService: () async => service,
+            loadPrompt: readAsset,
+          );
+          await correct(first);
+          expect(await titleOf(first.conversationId), 'Groupes');
+          expect(server.titleRequests, hasLength(1));
+        },
+      );
+
+      test('nothing changes if the correction cannot be saved', () async {
+        final first = (await start()).first;
+        await db.customStatement(
+          'CREATE TRIGGER full BEFORE INSERT ON messages '
+          "BEGIN SELECT RAISE(ABORT, 'full'); END",
+        );
+        await expectLater(
+          ask(
+            'Les espaces ?',
+            to: first.conversationId,
+            replacing: first.questionId,
+          ),
+          throwsException,
+        );
+        expect(await titleOf(first.conversationId), 'Groupes');
+        await db.customStatement('DROP TRIGGER full');
+        await correct(first);
+        expect(await titleOf(first.conversationId), 'Espaces');
+      });
+    });
+
     test('an answer that is not complete gives no title', () async {
       server
         ..answer([textBlock('Début')], stop: 'max_tokens')
