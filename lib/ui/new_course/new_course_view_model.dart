@@ -7,6 +7,7 @@ import '../../data/repositories/page_repository.dart';
 import '../../data/repositories/subject_repository.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/models/document_kind.dart';
+import '../../domain/models/generation_output.dart';
 import '../../domain/models/subject.dart';
 import '../../domain/models/subject_tree.dart';
 import '../../domain/use_cases/course_generator.dart';
@@ -42,6 +43,7 @@ class NewCourseViewModel extends ChangeNotifier {
   bool _hasSubjectsError = false;
   int? _subjectId;
   DocumentKind _kind = DocumentKind.course;
+  GenerationOutput? _chosenOutput;
   List<AiFile> _files = const [];
   String? _pdfName;
   int _toPrepare = 0;
@@ -75,6 +77,14 @@ class NewCourseViewModel extends ChangeNotifier {
 
   /// What the pages are.
   DocumentKind get kind => _kind;
+
+  /// What to make from the pages. Until the user chooses: an exam or exercises
+  /// are mostly used to practise, so without cards.
+  GenerationOutput get output =>
+      _chosenOutput ??
+      (_kind.isCorrection
+          ? GenerationOutput.textOnly
+          : GenerationOutput.textAndCards);
 
   /// The photos in order, or a single PDF.
   List<AiFile> get files => _files;
@@ -111,6 +121,12 @@ class NewCourseViewModel extends ChangeNotifier {
   void selectKind(DocumentKind kind) {
     if (!canChooseKind) return;
     _kind = kind;
+    notifyListeners();
+  }
+
+  void selectOutput(GenerationOutput output) {
+    if (!canChooseKind) return;
+    _chosenOutput = output;
     notifyListeners();
   }
 
@@ -197,6 +213,7 @@ class NewCourseViewModel extends ChangeNotifier {
         subjectId: subjectId,
         files: _files,
         kind: _kind,
+        output: output,
       );
       // Still "sending": the screen is about to be replaced.
       return (id: id, error: null);

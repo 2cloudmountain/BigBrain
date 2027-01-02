@@ -94,15 +94,24 @@ void main() {
     await app.close(tester);
   });
 
-  testWidgets('the pages not sent are not lost', (tester) async {
-    final app = TestApp();
-    final id = await addFinished(tester, app);
+  /// Opens the new course screen with one page not sent.
+  Future<void> addPage(WidgetTester tester, TestApp app) async {
+    // High enough to show the pages under the form.
+    tester.view.physicalSize = const Size(800, 1060);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     app.picker.photos = [testPhoto(1)];
     await app.open(tester, Routes.courses);
     await tester.tap(find.text('Nouveau cours'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Galerie'));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('the pages not sent are not lost', (tester) async {
+    final app = TestApp();
+    final id = await addFinished(tester, app);
+    await addPage(tester, app);
 
     // The progress screen, above the pages.
     await tap(tester, app, GenerationTapTarget.course, id);
@@ -117,16 +126,6 @@ void main() {
     expect(find.text('Quitter sans envoyer ?'), findsOneWidget);
     await app.close(tester);
   });
-
-  /// Opens the new course screen with one page not sent.
-  Future<void> addPage(WidgetTester tester, TestApp app) async {
-    app.picker.photos = [testPhoto(1)];
-    await app.open(tester, Routes.courses);
-    await tester.tap(find.text('Nouveau cours'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Galerie'));
-    await tester.pumpAndSettle();
-  }
 
   /// Opens the editor of a card and changes its question.
   Future<void> editCard(WidgetTester tester, TestApp app) async {

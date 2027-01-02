@@ -16,7 +16,7 @@ void main() {
   test('from version 1: same structure as a new database', () async {
     final db = AppDatabase(await verifier.startAt(1));
     // Fails if a table, a column or an index differs.
-    await verifier.migrateAndValidate(db, 10);
+    await verifier.migrateAndValidate(db, 11);
     await db.close();
   });
 
@@ -31,7 +31,7 @@ void main() {
         VALUES (5, 1, '["a.jpg"]', '2026-12-25T09:30:00.000Z', '# Suites', 7);
     ''');
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 10);
+      await verifier.migrateAndValidate(db, 11);
       final generation = await db.select(db.generations).getSingle();
       expect((generation.draft, generation.inputTokens), ('# Suites', 7));
       expect(generation.calls, isEmpty);
@@ -52,7 +52,7 @@ void main() {
         (6, 1, '[]', '2026-12-25T10:30:00.000Z', '[]');
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 10);
+    await verifier.migrateAndValidate(db, 11);
     final expenses = await db.select(db.aiExpenses).get();
     expect(
       [for (final e in expenses) (e.model, e.inputTokens, e.outputTokens)],
@@ -83,10 +83,16 @@ void main() {
       ];
       final before = rows();
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 10);
+      await verifier.migrateAndValidate(db, 11);
       expect(rows(), [
         for (final row in before)
-          {...row, 'cards_for_course_id': null, 'kind': 'course'},
+          {
+            ...row,
+            'cards_for_course_id': null,
+            'kind': 'course',
+            'output': 'textAndCards',
+            'is_content_confirmed': 0,
+          },
       ]);
 
       await db
@@ -115,7 +121,7 @@ void main() {
         VALUES (5, 1, '["a.jpg"]', '2026-12-30T09:30:00.000Z', '# Suites');
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 10);
+    await verifier.migrateAndValidate(db, 11);
     await db
         .into(db.generations)
         .insert(
@@ -159,7 +165,7 @@ void main() {
           (6, 1, '[]', '2026-12-30T09:30:00.000Z', 'course', 4, 4);
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 10);
+    await verifier.migrateAndValidate(db, 11);
     expect(
       [for (final course in await db.select(db.courses).get()) course.kind],
       [
@@ -227,7 +233,7 @@ void main() {
     final reviewsBefore = rowsOf('reviews');
 
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 10);
+    await verifier.migrateAndValidate(db, 11);
 
     // Every old column still has its old value, even the ones of SM-2.
     for (final (table, before) in [
@@ -323,7 +329,7 @@ void main() {
       raw.execute('PRAGMA foreign_keys = $foreignKeys');
 
       final db = AppDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(db, 10);
+      await verifier.migrateAndValidate(db, 11);
 
       for (final subject in before['subjects']!) {
         subject['parent_id'] = null;
@@ -332,6 +338,8 @@ void main() {
       for (final generation in before['generations']!) {
         generation['cards_for_course_id'] = null;
         generation['kind'] = 'course';
+        generation['output'] = 'textAndCards';
+        generation['is_content_confirmed'] = 0;
       }
       for (final course in before['courses']!) {
         course['kind'] = 'course';
@@ -367,7 +375,7 @@ void main() {
         (9, 'Suites', 8);
     ''');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 10);
+    await verifier.migrateAndValidate(db, 11);
     expect(
       {for (final s in await db.select(db.subjects).get()) s.id: s.bandColor},
       {8: BandColor.coral, 5: BandColor.blue, 2: BandColor.apricot, 9: null},
@@ -391,7 +399,7 @@ void main() {
 
     schema.rawDatabase.execute('DROP INDEX subjects_parent_id');
     final db = AppDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(db, 10);
+    await verifier.migrateAndValidate(db, 11);
     expect((await db.select(db.subjects).getSingle()).name, 'Analyse');
     expect((await db.select(db.courses).getSingle()).title, 'Suites');
     await db.close();
@@ -418,7 +426,7 @@ void main() {
     schema.rawDatabase.execute('DROP INDEX reviews_card_id');
     final db = AppDatabase(schema.newConnection());
     expect(await db.select(db.generations).get(), isEmpty);
-    expect(schema.rawDatabase.userVersion, 10);
+    expect(schema.rawDatabase.userVersion, 11);
     await db.close();
   });
 
@@ -466,7 +474,7 @@ void main() {
 
       test('nothing is lost, the new columns have their default', () async {
         final db = AppDatabase(schema.newConnection());
-        await verifier.migrateAndValidate(db, 10);
+        await verifier.migrateAndValidate(db, 11);
 
         final after = content();
         for (final MapEntry(key: table, value: rows) in before.entries) {
@@ -540,7 +548,7 @@ void main() {
         raw.execute(unblock);
         expect(content(), before);
         final db = AppDatabase(schema.newConnection());
-        await verifier.migrateAndValidate(db, 10);
+        await verifier.migrateAndValidate(db, 11);
         expect(await db.select(db.reviews).get(), hasLength(2));
         await db.close();
       });
@@ -726,5 +734,11 @@ const _defaults = <String, Map<String, Object?>>{
     'last_reviewed_at': null,
   },
   'reviews': {'phase_before': null},
-  'generations': {'calls': '[]', 'cards_for_course_id': null, 'kind': 'course'},
+  'generations': {
+    'calls': '[]',
+    'cards_for_course_id': null,
+    'kind': 'course',
+    'output': 'textAndCards',
+    'is_content_confirmed': 0,
+  },
 };

@@ -28,6 +28,20 @@ Future<String> readAsset(String path) => File(path).readAsString();
 
 /// The generator with an exam or an exercise sheet. What does not depend on
 /// the kind of document is in course_generator_test.dart.
+/// The instructions of a generation that makes the text and the cards.
+Future<String> firstInstructions(AiTask task, DocumentKind kind) =>
+    buildGenerationPrompt(
+      task,
+      Generation(
+        id: 1,
+        subjectId: 1,
+        files: const ['a.jpg'],
+        createdAt: DateTime.utc(2027),
+        kind: kind,
+      ),
+      readAsset,
+    );
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -96,10 +110,7 @@ void main() {
     expect([for (final request in requests) request.task], tasks);
     for (final request in requests) {
       expect(request.kind, kind);
-      expect(
-        request.instructions,
-        await buildPrompt(request.task, kind, readAsset),
-      );
+      expect(request.instructions, await firstInstructions(request.task, kind));
     }
   }
 
@@ -272,7 +283,7 @@ void main() {
     expect(await described(), [exam]);
   });
 
-  test('the requests for a course are exactly what they always were', () async {
+  test('the requests for a course never change without a reason', () async {
     // Would be described, for a correction.
     await courses.addCourse(
       subjectId: subjectId,
@@ -296,7 +307,9 @@ void main() {
           'stream': true,
           'output_config': {'effort': 'medium'},
           'fallbacks': 'default',
-          'system': await readAsset('assets/prompts/$prompt.md'),
+          'system': prompt == 'course'
+              ? await firstInstructions(AiTask.course, DocumentKind.course)
+              : await readAsset('assets/prompts/$prompt.md'),
           'messages': [
             {
               'role': 'user',

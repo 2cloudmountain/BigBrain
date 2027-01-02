@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/course_repository.dart';
 import '../../domain/models/course.dart';
 import '../../routing/router.dart';
+import '../core/design/action_block.dart';
 import '../core/design/app_colors.dart';
 import '../core/design/app_sizes.dart';
+import '../core/design/app_text.dart';
 import '../core/design/art_panel.dart';
 import '../core/design/collapsed_bar.dart';
 import '../core/design/colored_header.dart';
@@ -243,7 +245,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
                     AppSizes.pageMargin,
                     AppSizes.spaceXxl,
                   ),
-                  sliver: _buildCourseText(),
+                  sliver: _buildCourseText(course),
                 ),
               ),
             ],
@@ -310,7 +312,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
                     AppSizes.spaceXl,
                     AppSizes.spaceXxl,
                   ),
-                  sliver: _buildCourseText(),
+                  sliver: _buildCourseText(course),
                 ),
               ],
             ),
@@ -321,7 +323,8 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
   }
 
   /// The course text, one list item per block.
-  Widget _buildCourseText() {
+  Widget _buildCourseText(Course course) {
+    if (!course.hasText) return SliverToBoxAdapter(child: _buildNoText(course));
     final blocks = _viewModel.blocks;
     return SliverList.builder(
       itemCount: blocks.length,
@@ -363,15 +366,7 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
       _buildAction(
         icon: Icons.style_outlined,
         tooltip: 'Fiches de ce cours',
-        onPressed: course == null
-            ? null
-            : () => _unlessReviewing(
-                () => widget.isAboveTabs
-                    ? context.push(Routes.documentCards(course.id))
-                    : context.go(
-                        Routes.courseCards(course.subjectId, course.id),
-                      ),
-              ),
+        onPressed: course == null ? null : () => _openCards(course),
         onFlat: onFlat,
       ),
       if (canExport)
@@ -385,6 +380,35 @@ class _CourseReaderScreenState extends State<CourseReaderScreen> {
         ),
     ];
   }
+
+  void _openCards(Course course) => _unlessReviewing(
+    () => widget.isAboveTabs
+        ? context.push(Routes.documentCards(course.id))
+        : context.go(Routes.courseCards(course.subjectId, course.id)),
+  );
+
+  /// In place of the text, when only the cards were asked for.
+  Widget _buildNoText(Course course) => Align(
+    alignment: Alignment.topLeft,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: AppSizes.maxReadingWidth),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Pas de texte ici : seules les fiches ont été créées.',
+            style: AppText.heading.copyWith(color: AppColors.of(context).ink),
+          ),
+          const SizedBox(height: AppSizes.spaceL),
+          PrimaryActionBlock(
+            label: 'Voir les fiches',
+            trailing: const Icon(Icons.style_outlined),
+            onPressed: () => _openCards(course),
+          ),
+        ],
+      ),
+    ),
+  );
 
   /// See ReviewSessionScreen.isOpen. Checked at the tap: the review can close
   /// while this screen is shown.

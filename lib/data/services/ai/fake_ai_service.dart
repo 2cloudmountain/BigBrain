@@ -32,7 +32,9 @@ class FakeAiService implements AiService {
       // Same shape as in assets/prompts/cards.md; the example files only
       // contain the list.
       AiTask.cards =>
-        '{"cards": ${await loadAsset('assets/examples/$cardsFile')}}',
+        // Made from the pages, they also have a title: see page_cards.md.
+        '{${request.files.isEmpty ? '' : '"title": "Fiches d’exemple", '}'
+            '"cards": ${await loadAsset('assets/examples/$cardsFile')}}',
     };
     return AiResponse(text: text, model: 'fake');
   }

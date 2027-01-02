@@ -37,7 +37,10 @@ Future<void> createCards(
       if (confirmed != true) return;
       id = await generator.startCards(courseId);
       if (id == null) {
-        showMessage(messenger, 'Ce cours a déjà des fiches, ou n’existe plus.');
+        showMessage(
+          messenger,
+          'Ce cours a déjà des fiches, n’a pas de texte ou n’existe plus.',
+        );
         return;
       }
       // The work is already running: the answer changes nothing for it.

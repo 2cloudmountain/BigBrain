@@ -1,6 +1,8 @@
 import 'ai_call.dart';
 import 'ai_exception.dart';
+import 'ai_request.dart';
 import 'document_kind.dart';
+import 'generation_output.dart';
 
 /// What remains to be done to turn photos into a course and its cards.
 enum GenerationStep {
@@ -29,6 +31,8 @@ class Generation {
     required this.files,
     required this.createdAt,
     this.kind = DocumentKind.course,
+    this.output = GenerationOutput.textAndCards,
+    this.isContentConfirmed = false,
     this.draft,
     this.reviewJson,
     this.cardsJson,
@@ -49,9 +53,16 @@ class Generation {
   /// In UTC.
   final DateTime createdAt;
 
-  /// What the [files] are or, if [isCardsOnly], the course that receives the
-  /// cards.
+  /// What the [files] are or, if [isForExistingCourse], the course that
+  /// receives the cards.
   final DocumentKind kind;
+
+  /// What to make from the [files]. Means nothing if [isForExistingCourse].
+  final GenerationOutput output;
+
+  /// True if the AI found nothing to study in the [files], but the user asked
+  /// to go on.
+  final bool isContentConfirmed;
 
   /// True if it writes the correction of an exam or of exercises. It is then
   /// saved like any other course.
@@ -69,7 +80,20 @@ class Generation {
   /// for. null: the generation writes a course and its cards.
   final int? cardsForCourseId;
 
-  bool get isCardsOnly => cardsForCourseId != null;
+  bool get isForExistingCourse => cardsForCourseId != null;
+
+  /// True if no text is written: only cards, for an existing course or straight
+  /// from the [files].
+  bool get isCardsOnly =>
+      isForExistingCourse || output == GenerationOutput.cardsOnly;
+
+  bool get hasCards =>
+      isForExistingCourse || output != GenerationOutput.textOnly;
+
+  /// True if [task] is the call that receives the [files].
+  bool readsPages(AiTask task) =>
+      !isForExistingCourse &&
+      task == (isCardsOnly ? AiTask.cards : AiTask.course);
 
   /// Why it stopped. null: in progress, or done.
   final AiException? error;
@@ -90,7 +114,7 @@ class Generation {
       if (draft == null) return GenerationStep.course;
       if (reviewJson == null) return GenerationStep.review;
     }
-    if (cardsJson == null) return GenerationStep.cards;
+    if (hasCards && cardsJson == null) return GenerationStep.cards;
     return GenerationStep.save;
   }
 }

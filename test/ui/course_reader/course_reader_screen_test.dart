@@ -42,6 +42,22 @@ class _DelayedCourseRepository extends CourseRepository {
 }
 
 void main() {
+  testWidgets('only cards were made: says so, and opens them', (tester) async {
+    final app = TestApp();
+    final subject = await app.subjects.addSubject('Analyse');
+    final course = await app.courses.addCourse(
+      subjectId: subject,
+      title: 'Suites',
+      content: '',
+    );
+    await app.open(tester, Routes.courseReader(subject, course));
+    expect(find.textContaining('Pas de texte ici'), findsOneWidget);
+    await tester.tap(find.text('Voir les fiches'));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.courseCards(subject, course));
+    await app.close(tester);
+  });
+
   testWidgets(
     'course reader cards button is disabled until loaded, opens the course '
     'cards, and back returns to the course',

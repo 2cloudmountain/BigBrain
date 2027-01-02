@@ -9,9 +9,12 @@ import 'package:big_brain/data/repositories/subject_repository.dart';
 import 'package:big_brain/data/services/ai/fake_ai_service.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/data/services/files/generation_files.dart';
+import 'package:big_brain/domain/generation/ai_answers.dart';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
+import 'package:big_brain/domain/models/document_kind.dart';
 import 'package:big_brain/domain/models/generation.dart';
+import 'package:big_brain/domain/models/generation_output.dart';
 import 'package:big_brain/domain/use_cases/course_generator.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -128,7 +131,7 @@ void main() {
     expect(requests.first.files.map((f) => f.bytes.single), [1, 2]);
     expect(
       requests.first.instructions,
-      await readAsset('assets/prompts/course.md'),
+      startsWith((await readAsset('assets/prompts/course.md')).trim()),
     );
     final generation = await read(id);
     expect((generation.inputTokens, generation.outputTokens), (300, 30));
@@ -215,6 +218,148 @@ void main() {
       await expectDone(id);
     });
   }
+
+  group('what the user asked for', () {
+    Future<int> addFor(
+      GenerationOutput output, {
+      DocumentKind kind = DocumentKind.course,
+    }) => generations.addGeneration(
+      subjectId: subjectId,
+      files: [
+        AiFile(AiFileType.jpeg, Uint8List.fromList([1])),
+      ],
+      kind: kind,
+      output: output,
+    );
+    const pageCards =
+        r'{"title": "# Suites  **réelles**", "cards": [{"type": "memorize", '
+        r'"context": "Suites", "front": "Question ?", "back": "Réponse.", '
+        r'"flag": "none"}]}';
+
+    test('text only: no call for the cards, which can be made later', () async {
+      final id = await addFor(GenerationOutput.textOnly);
+      await generator.run(id);
+      expect(tasks(), [AiTask.course, AiTask.review]);
+      final generation = await read(id);
+      expect(generation.nextStep, GenerationStep.done);
+      expect(await count('courses'), 1);
+      expect(await count('cards'), 0);
+
+      requests.clear();
+      final cards = (await generator.startCards(generation.courseId!))!;
+      await generator.run(cards);
+      expect(tasks(), [AiTask.cards]);
+      expect(requests.single.files, isEmpty);
+      expect(await count('cards'), greaterThan(0));
+    });
+
+    for (final kind in DocumentKind.values) {
+      test(
+        '${kind.name}, cards only: one call, which reads the pages',
+        () async {
+          answer = (_) => pageCards;
+          final id = await addFor(GenerationOutput.cardsOnly, kind: kind);
+          await generator.run(id);
+          expect(tasks(), [AiTask.cards]);
+          expect(requests.single.files, hasLength(1));
+          expect(requests.single.text, isEmpty);
+          expect(requests.single.instructions, contains('AUCUN_CONTENU'));
+          expect(requests.single.instructions, contains('tu pars des pages'));
+          expect(requests.single.instructions, isNot(contains('{titre}')));
+
+          final course = await CourseRepository(db)
+              .getCourse((await read(id)).courseId!);
+          expect(course.title, 'Suites réelles');
+          expect(course.hasText, isFalse);
+          expect(course.kind, kind);
+          expect(await count('cards'), 1);
+
+          // No text: making its cards again would be paid for nothing.
+          await db.customStatement('DELETE FROM cards');
+          expect(await generator.startCards(course.id), isNull);
+        },
+      );
+    }
+
+    test('cards only without a title: the cards are not lost', () async {
+      answer = (_) => pageCards.replaceFirst('"title"', '"titre"');
+      final id = await addFor(GenerationOutput.cardsOnly);
+      await generator.run(id);
+      final course = await CourseRepository(db)
+          .getCourse((await read(id)).courseId!);
+      expect(course.title, 'Fiches sans titre');
+    });
+
+    test('cards only, app closed during the call: same choice after', () async {
+      final reached = Completer<void>();
+      answer = (_) {
+        reached.complete();
+        return Completer<String?>().future;
+      };
+      final id = await addFor(GenerationOutput.cardsOnly);
+      unawaited(generator.run(id));
+      await reached.future;
+      await db.close();
+      requests.clear();
+      answer = (_) => pageCards;
+      open();
+      await generator.resumeInterrupted();
+      expect(tasks(), [AiTask.cards]);
+      expect(await count('cards'), 1);
+    });
+  });
+
+  group('nothing to study in the pages', () {
+    for (final output in GenerationOutput.values) {
+      test('${output.name}: stops after one call, until confirmed', () async {
+        answer = (_) => '`AUCUN_CONTENU`.';
+        final id = await generations.addGeneration(
+          subjectId: subjectId,
+          files: [
+            AiFile(AiFileType.jpeg, Uint8List.fromList([1])),
+          ],
+          output: output,
+        );
+        await generator.run(id);
+        expect(requests, hasLength(1));
+        expect((await read(id)).error!.kind, AiErrorKind.noContent);
+        expect(await count('courses'), 0);
+        // The small answer was billed.
+        expect(await count('ai_expenses'), 1);
+
+        requests.clear();
+        answer = (_) => null;
+        await generator.retry(id, confirmContent: true);
+        expect((await read(id)).nextStep, GenerationStep.done);
+        expect(
+          requests.first.instructions,
+          allOf(
+            contains('a vérifié ses pages'),
+            isNot(contains('AUCUN_CONTENU')),
+          ),
+        );
+      });
+    }
+
+    test('the user\'s word is kept after another error', () async {
+      answer = (_) => 'AUCUN_CONTENU';
+      final id = await add();
+      await generator.run(id);
+      answer = (_) => throw const AiException(AiErrorKind.network);
+      await generator.retry(id, confirmContent: true);
+      answer = (_) => null;
+      await generator.retry(id);
+      await expectDone(id);
+      expect(requests[2].instructions, isNot(contains('AUCUN_CONTENU')));
+    });
+
+    test('a course that only mentions the word is a course', () {
+      expect(saysNoContent('# AUCUN_CONTENU\n\nUn vrai cours.'), isFalse);
+      expect(saysNoContent(''), isFalse);
+      expect(saysNoContent('**AUCUN_CONTENU**\n'), isTrue);
+      expect(saysNoContent('AUCUN_CONTENU : un chat sur un lit.'), isTrue);
+    });
+  });
 
   test('failure while saving the course: nothing half-made', () async {
     await db.customStatement(

@@ -207,6 +207,10 @@ void main() {
   testWidgets('a new course goes into the open folder, or into another one', (
     tester,
   ) async {
+    // High enough to show the whole form.
+    tester.view.physicalSize = const Size(800, 1060);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await fill();
     app.picker.photos = [testPhoto(1)];
     await app.open(tester, Routes.subjectCourses(analysis));

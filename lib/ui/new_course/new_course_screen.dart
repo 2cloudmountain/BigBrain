@@ -7,6 +7,7 @@ import '../../data/repositories/subject_repository.dart';
 import '../../data/services/background/generation_background.dart';
 import '../../domain/models/ai_request.dart';
 import '../../domain/models/document_kind.dart';
+import '../../domain/models/generation_output.dart';
 import '../../domain/use_cases/course_generator.dart';
 import '../../routing/router.dart';
 import '../core/design/action_block.dart';
@@ -296,6 +297,25 @@ class _NewCourseScreenState extends State<NewCourseScreen> {
           ],
           selected: _viewModel.kind,
           onChanged: _viewModel.canChooseKind ? _viewModel.selectKind : null,
+        ),
+        const SizedBox(height: AppSizes.spaceM),
+        SelectField<GenerationOutput>(
+          label: 'À créer',
+          options: [
+            (
+              GenerationOutput.textAndCards,
+              _viewModel.kind.isCorrection
+                  ? 'Corrigé et fiches'
+                  : 'Cours et fiches',
+            ),
+            (
+              GenerationOutput.textOnly,
+              _viewModel.kind.isCorrection ? 'Corrigé seul' : 'Cours seul',
+            ),
+            (GenerationOutput.cardsOnly, 'Fiches seules'),
+          ],
+          selected: _viewModel.output,
+          onChanged: _viewModel.canChooseKind ? _viewModel.selectOutput : null,
         ),
         // Apart from the next blocks: glued, both would look like one grid.
         const SizedBox(height: AppSizes.spaceL),
