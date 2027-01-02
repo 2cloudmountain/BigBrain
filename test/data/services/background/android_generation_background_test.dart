@@ -84,6 +84,12 @@ void main() {
     expect(calls.first.arguments['text'], 'Rédaction du corrigé');
   });
 
+  test('an outcome is removed by its generation', () async {
+    await background.hideOutcome(4);
+    expect(calls.single.method, 'hideOutcome');
+    expect(calls.single.arguments, {'generationId': 4});
+  });
+
   test('the end: ready opens the course, a failure does not', () async {
     await background.showReady(4, title: 'Suites');
     await background.showFailure(5);

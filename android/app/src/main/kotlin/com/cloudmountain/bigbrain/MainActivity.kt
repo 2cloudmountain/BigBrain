@@ -112,6 +112,13 @@ class MainActivity : FlutterActivity() {
                     )
                     result.success(null)
                 }
+                "hideOutcome" -> {
+                    GenerationNotifications.hideOutcome(
+                        applicationContext,
+                        generationId = call.argument<Number>("generationId")!!.toLong(),
+                    )
+                    result.success(null)
+                }
                 "takePermissionQuestion" -> result.success(takePermissionQuestion())
                 "requestPermission" -> requestPermission(result)
                 "takeTap" -> {

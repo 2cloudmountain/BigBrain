@@ -87,6 +87,10 @@ class AndroidGenerationBackground implements GenerationBackground {
   });
 
   @override
+  Future<void> hideOutcome(int generationId) =>
+      _call('hideOutcome', {'generationId': generationId});
+
+  @override
   Future<bool> takePermissionQuestion() async =>
       await _call<bool>('takePermissionQuestion') ?? false;
 

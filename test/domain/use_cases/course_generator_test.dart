@@ -429,7 +429,8 @@ void main() {
       background.log.clear();
       answer = (_) => null;
       await generator.retry(id);
-      expect(background.log.first, 'progress {$id: course}');
+      // The old failure is removed before the work starts again.
+      expect(background.log.take(2), ['hide $id', 'progress {$id: course}']);
       expect(background.log, contains(startsWith('ready $id ')));
       expect(background.log.last, 'progress {}');
     });

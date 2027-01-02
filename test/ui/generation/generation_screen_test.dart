@@ -246,6 +246,25 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('giving up after an error removes '
+      'its notification', (tester) async {
+    final app = TestApp(
+      ask: (_) async => throw const AiException(AiErrorKind.network),
+    );
+    final id = await addGeneration(app);
+    unawaited(app.generator.run(id));
+    await app.open(tester, Routes.settings);
+    expect(app.background.log, contains('failure $id'));
+    router.go(Routes.generation(id));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Abandonner ce cours'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abandonner'));
+    await tester.pumpAndSettle();
+    expect(app.background.log, contains('hide $id'));
+    await app.close(tester);
+  });
+
   group('a title changed, then the screen left', () {
     /// The app on the screen of a course just finished.
     Future<(TestApp, int)> openFinished(WidgetTester tester) async {

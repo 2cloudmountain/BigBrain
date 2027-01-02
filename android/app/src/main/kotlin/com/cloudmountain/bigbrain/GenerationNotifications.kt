@@ -79,6 +79,10 @@ object GenerationNotifications {
         manager(context).notify(OUTCOME_TAG, generationId.toInt(), notification)
     }
 
+    /** Does nothing if the user has already removed it. */
+    fun hideOutcome(context: Context, generationId: Long) =
+        manager(context).cancel(OUTCOME_TAG, generationId.toInt())
+
     private fun builder(context: Context, channel: String): Notification.Builder {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             createChannels(context)

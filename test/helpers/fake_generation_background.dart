@@ -5,7 +5,8 @@ import 'package:big_brain/domain/models/generation.dart';
 
 /// Writes down what the phone would show.
 class FakeGenerationBackground implements GenerationBackground {
-  /// Each call, in order: "progress {1: course}", "ready 1 Title", "failure 1".
+  /// Each call, in order: "progress {1: course}", "ready 1 Title", "failure 1",
+  /// "hide 1".
   final log = <String>[];
 
   /// Fails every call, like a phone whose Android side is broken.
@@ -48,6 +49,9 @@ class FakeGenerationBackground implements GenerationBackground {
     bool cardsOnly = false,
     bool isCorrection = false,
   }) => _add('${_prefix(cardsOnly, isCorrection)}failure $generationId');
+
+  @override
+  Future<void> hideOutcome(int generationId) => _add('hide $generationId');
 
   static String _prefix(bool cardsOnly, bool isCorrection) => cardsOnly
       ? 'cards '

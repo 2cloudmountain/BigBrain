@@ -48,6 +48,10 @@ abstract interface class GenerationBackground {
     bool isCorrection = false,
   });
 
+  /// Removes what [showReady] or [showFailure] said about this generation, if it
+  /// is still there.
+  Future<void> hideOutcome(int generationId);
+
   /// True if the user must be asked for the right to show notifications.
   ///
   /// True only once in the life of the app: the question is not asked again.
@@ -86,6 +90,9 @@ class NoGenerationBackground implements GenerationBackground {
     bool cardsOnly = false,
     bool isCorrection = false,
   }) async {}
+
+  @override
+  Future<void> hideOutcome(int generationId) async {}
 
   @override
   Future<bool> takePermissionQuestion() async => false;

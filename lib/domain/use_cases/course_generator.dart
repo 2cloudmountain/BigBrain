@@ -108,6 +108,7 @@ class CourseGenerator {
   Future<void> _retry(int id) async {
     await _running[id];
     await _generations.clearError(id);
+    _tell(() => _background.hideOutcome(id));
     await run(id);
   }
 
@@ -118,6 +119,7 @@ class CourseGenerator {
     await _generations.deleteGeneration(id);
     _calls.remove(id)?.complete();
     _steps.remove(id);
+    _tell(() => _background.hideOutcome(id));
     _showProgress();
   }
 
