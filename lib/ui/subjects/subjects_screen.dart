@@ -17,6 +17,7 @@ import '../core/design/poster_message.dart';
 import '../core/design/status_line.dart';
 import '../core/design/subject_band.dart';
 import '../core/design/tab_scroll_scaffold.dart';
+import '../courses/folder_positions.dart';
 import '../generation/unfinished_generations.dart';
 import 'subject_name_dialog.dart';
 import 'subject_options_menu.dart';
@@ -328,8 +329,7 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
                         artIndex: subjects[i].id,
                         minHeight: posterHeight,
                         artHeight: artHeight,
-                        onTap: () =>
-                            context.go(Routes.subjectCourses(subjects[i].id)),
+                        onTap: () => _openSubject(subjects[i]),
                         trailing: _buildOptionsMenu(subjects[i]),
                       );
                     }(),
@@ -429,11 +429,16 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
       flatColor: flatColor,
       artIndex: subject.id,
       compact: compact,
-      // go (not push): the courses screen is a sub-route of /courses, so
-      // go_router puts the subjects screen under it and "back" returns here.
-      onTap: () => context.go(Routes.subjectCourses(subject.id)),
+      onTap: () => _openSubject(subject),
       trailing: _buildOptionsMenu(subject),
     );
+  }
+
+  void _openSubject(Subject subject) {
+    FolderPositions.forget(context, subject.id);
+    // go (not push): the courses screen is a sub-route of /courses, so
+    // go_router puts the subjects screen under it and "back" returns here.
+    context.go(Routes.subjectCourses(subject.id));
   }
 
   Widget _buildOptionsMenu(Subject subject) => SubjectOptionsMenu(

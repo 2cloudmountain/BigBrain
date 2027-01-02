@@ -403,4 +403,56 @@ void main() {
       );
     }
   });
+
+  for (final size in [const Size(400, 800), const Size(1200, 800)]) {
+    testWidgets('"back" returns to the same place in the list: $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      app = TestApp();
+      final parent = await app.subjects.addSubject('Parent');
+      for (var i = 10; i < 40; i++) {
+        final id = await app.subjects.addSubject(
+          'Dossier $i',
+          parentId: parent,
+        );
+        for (var j = 10; j < 40; j++) {
+          await app.subjects.addSubject('Partie $j', parentId: id);
+        }
+      }
+      double position() =>
+          Scrollable.of(tester.element(find.byType(FolderRow).first))
+              .position
+              .pixels;
+      Future<void> scroll(double by) async {
+        await tester.dragFrom(const Offset(390, 500), Offset(0, -by));
+        await tester.pumpAndSettle();
+      }
+
+      await app.open(tester, Routes.subjectCourses(parent));
+      await scroll(1200);
+      final before = position();
+      expect(before, greaterThan(1000));
+      final child = find.textContaining('Dossier ').hitTestable().first;
+      final name = tester.widget<Text>(child).data!;
+      await tap(tester, child);
+      expect(openFolder(tester), name);
+      expect(position(), 0);
+      await scroll(400);
+      expect(position(), greaterThan(300));
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, Routes.subjectCourses(parent));
+      expect(position(), before);
+
+      // Opened again from its parent, a folder starts at its top.
+      await tap(tester, find.text(name));
+      expect(openFolder(tester), name);
+      expect(position(), 0);
+      await app.close(tester);
+    });
+  }
 }

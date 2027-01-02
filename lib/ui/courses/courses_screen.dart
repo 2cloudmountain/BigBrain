@@ -28,6 +28,7 @@ import '../subjects/subject_options_menu.dart';
 import '../subjects/subject_picker_screen.dart';
 import 'course_kind_dialog.dart';
 import 'courses_view_model.dart';
+import 'folder_positions.dart';
 
 /// Choices of the menu of a course.
 enum _CourseAction {
@@ -66,7 +67,12 @@ class CoursesScreen extends StatefulWidget {
 class _CoursesScreenState extends State<CoursesScreen> {
   static const List<int> _errorFriezeIndices = [0, 1];
 
+  /// On the list only, and not on the ring shown before it: a position is
+  /// restored when the list appears.
+  static const _listKey = PageStorageKey<String>('list');
+
   late final CoursesViewModel _viewModel;
+  late final PageStorageBucket _position;
 
   @override
   void initState() {
@@ -77,6 +83,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
       context.read<CourseRepository>(),
       context.read<SubjectRepository>(),
     );
+    _position = FolderPositions.of(context, widget.subjectId);
   }
 
   @override
@@ -108,11 +115,14 @@ class _CoursesScreenState extends State<CoursesScreen> {
               final hasError = _viewModel.hasError;
               return Scaffold(
                 backgroundColor: colors.paper,
-                body: hasError
-                    ? _buildError(context, isWide: isWide)
-                    : isWide
-                    ? _buildWideLayout(context)
-                    : _buildCompactLayout(context),
+                body: PageStorage(
+                  bucket: _position,
+                  child: hasError
+                      ? _buildError(context, isWide: isWide)
+                      : isWide
+                      ? _buildWideLayout(context)
+                      : _buildCompactLayout(context),
+                ),
                 // Here and not in the body, so that the messages are shown
                 // above it.
                 bottomNavigationBar: hasError || isWide
@@ -222,6 +232,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
     }
 
     return CustomScrollView(
+      key: _listKey,
       slivers: [
         SliverToBoxAdapter(child: header),
         SliverSafeArea(
@@ -244,6 +255,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
       rightContent = SingleChildScrollView(child: _buildEmptyMessage(context));
     } else {
       rightContent = ListView.builder(
+        key: _listKey,
         padding: EdgeInsets.zero,
         itemCount: _rowCount,
         itemBuilder: (context, index) => _buildRow(index),
@@ -284,7 +296,10 @@ class _CoursesScreenState extends State<CoursesScreen> {
   Widget _buildFolderRow(Subject folder) => FolderRow(
     name: folder.name,
     artIndex: folder.id,
-    onTap: () => _openFolder(folder.id),
+    onTap: () {
+      FolderPositions.forget(context, folder.id);
+      _openFolder(folder.id);
+    },
     trailing: SubjectOptionsMenu(subject: folder, actions: _viewModel),
   );
 
