@@ -350,6 +350,17 @@ void main() {
     expectStable('a[^1]\n\n[^1]: un\n\n    deux [[b]]\n\n        t[[0]]');
   });
 
+  test('the formulas adapted by the import are not changed again', () {
+    for (final note in [
+      '\$\$\n\\begin{align}\na &= b \\tag{1} \\\\\nc &= d\n\\end{align}\n\$\$',
+      '> [!info] A\n> \$\$\n> \\begin{equation}\n> x\n> \\end{equation}\n> \$\$',
+      '\$\$\\begin{gathered}a \\\\ b\\end{gathered}\$\$ et \$x \\tag{1}\$',
+    ]) {
+      expect(import(note), isNot(note));
+      expectStable(note);
+    }
+  });
+
   // What the import rewrites for the reader, in any note.
   test('what comes back written in another way', () {
     void expectBack(String body, String back) {

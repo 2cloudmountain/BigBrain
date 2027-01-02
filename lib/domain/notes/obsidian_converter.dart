@@ -4,6 +4,7 @@ import '../text/name_key.dart';
 import 'front_matter.dart';
 import 'note_masker.dart';
 import 'obsidian_callouts.dart';
+import 'obsidian_formulas.dart';
 
 /// A note of Obsidian, ready to become a course.
 class ConvertedNote {
@@ -35,8 +36,9 @@ class ConvertedNote {
 /// note has none. Returns null if there is nothing to read in the note.
 ///
 /// Only what the reader of the app would show badly is changed. The code and
-/// the formulas are kept as they are, except two things that the reader cannot
-/// show: blank lines in $$...$$, and | in a formula in a table.
+/// the formulas are kept as they are, except what the reader cannot show: blank
+/// lines in $$...$$, | in a formula in a table, and what [adaptFormula]
+/// rewrites.
 ConvertedNote? convertObsidianNote(String text, {required String fileName}) {
   // Some Windows editors start the file with an invisible character.
   if (text.startsWith('\uFEFF')) text = text.substring(1);

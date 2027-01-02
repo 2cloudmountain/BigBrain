@@ -1,4 +1,5 @@
 import 'note_blocks.dart';
+import 'obsidian_formulas.dart';
 
 /// What a part hidden by [NoteMasker] is.
 enum MaskKind { code, codeBlock, math, mathBlock, escape }
@@ -11,6 +12,7 @@ typedef _Mask = ({String text, MaskKind kind});
 /// Each one becomes a mark: a short text that no note contains. [unmask] puts
 /// the original text back. The comments (%%...%%) are removed on the way,
 /// because only this reading knows that a %% inside a code is not a comment.
+/// What the app cannot show in a formula is also adapted: see [adaptFormula].
 ///
 /// A course of the app ([isCourse]) is not read like a note: %% is only a text
 /// there, and "$ x $" is a formula. They are written as Obsidian needs them.
@@ -134,12 +136,15 @@ class NoteMasker {
               // The text after the formula is a paragraph.
               blocks.isInParagraph = _lineAt(text, end).trim().isNotEmpty;
             }
+            final tex = isCourse
+                ? math
+                : '\$\$${adaptFormula(math.substring(2, math.length - 2), isQuoted: before.contains('>'))}\$\$';
             // The reader stops a formula at the first blank line. LaTeX has
             // none in a formula, so nothing is lost.
             hide(
               end,
               math.contains('\n') ? MaskKind.mathBlock : MaskKind.math,
-              math.replaceAll(_blankLine, ''),
+              tex.replaceAll(_blankLine, ''),
             );
           } else {
             out.write(r'$$');
@@ -149,7 +154,10 @@ class NoteMasker {
         case r'$':
           final math = _inlineMath.matchAsPrefix(text, i);
           if (math != null) {
-            hide(math.end, MaskKind.math);
+            final tex = math[0]!.substring(1, math[0]!.length - 1);
+            // No space just inside the $: see _inlineMath.
+            final shown = isCourse ? tex : adaptFormula(tex).trim();
+            hide(math.end, MaskKind.math, '\$$shown\$');
             continue;
           }
           if (isCourse) {

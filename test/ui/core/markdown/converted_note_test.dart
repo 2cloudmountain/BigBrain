@@ -1,6 +1,7 @@
 import 'package:big_brain/domain/notes/obsidian_converter.dart';
 import 'package:big_brain/ui/core/markdown/callout_builder.dart';
 import 'package:big_brain/ui/core/markdown/markdown_blocks.dart';
+import 'package:big_brain/ui/core/markdown/math_builder.dart';
 import 'package:big_brain/ui/core/markdown/math_markdown.dart';
 import 'package:big_brain/ui/core/theme.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -69,4 +70,39 @@ Un prix de 5 $ ou 10 $, un ==mot==[^1].
     expect(text('Image non importée : schéma.png'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  // Obsidian knows them, flutter_math_fork does not.
+  for (final tex in [
+    r'\begin{align}a &= b & c &= d \\ e &= f & g &= h\end{align}',
+    r'\begin{align*}[0,1] &= a \nonumber \\*[5pt] b &= c\end{align*}',
+    r'\begin{alignat}{2}a &= b & c &= d\end{alignat}',
+    r'\begin{equation}a = b \tag{1}\end{equation}',
+    r'\begin{equation}\begin{split}a &= b \\ &= c\end{split}\end{equation}',
+    r'\begin{gathered}a \\ \sum_{i=0}^n \frac{1}{i}\end{gathered}',
+    r'\begin{gather}a \tag{éq. 1} \\ b \tag*{B}\end{gather}',
+    r'\begin{align}a &= b \tag{1} \\ \tag{2} c &= d\end{align}',
+    r'a = b \tag{1}',
+  ]) {
+    testWidgets('the formula of a note is readable: $tex', (tester) async {
+      for (final note in [
+        '\$\$$tex\$\$',
+        '> [!info] A\n> \$\$\n> $tex\n> \$\$',
+      ]) {
+        final converted = convertObsidianNote(note, fileName: 'x.md')!;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: MathMarkdown(converted.content),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Math), findsOneWidget);
+        expect(find.byType(MathError), findsNothing);
+      }
+    });
+  }
 }
