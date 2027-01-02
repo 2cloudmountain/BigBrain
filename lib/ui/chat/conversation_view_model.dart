@@ -253,6 +253,7 @@ class ConversationViewModel extends ChangeNotifier {
     _isPicking = true;
     _actionError = null;
     notifyListeners();
+    final edited = _editedId;
     final error = await addPhotos(
       pick: pick,
       prepare: _pages.preparePhoto,
@@ -261,7 +262,9 @@ class ConversationViewModel extends ChangeNotifier {
         notifyListeners();
       },
       onReady: (photo) => _photos = [..._photos, photo],
-      isClosed: () => _isDisposed,
+      // They were for the correction: given up, it does not leave them in the
+      // draft.
+      isClosed: () => _isDisposed || _editedId != edited,
       room: maxPhotos - _photos.length,
       tooManyMessage: _tooManyPhotos,
     );

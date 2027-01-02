@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:big_brain/data/repositories/ai_repository.dart';
+import 'package:big_brain/data/repositories/page_repository.dart';
 import 'package:big_brain/data/services/database/app_database.dart';
 import 'package:big_brain/domain/models/ai_choice.dart';
 import 'package:big_brain/domain/models/ai_provider.dart';
@@ -153,6 +156,55 @@ void main() {
         find.text('Une photo est illisible : elle n’a pas été ajoutée.'),
         findsOneWidget,
       );
+      await app.close(tester);
+    });
+
+    testWidgets('of a correction given up while they are prepared: not in the '
+        'draft', (tester) async {
+      final app = TestApp();
+      final id = await addConversation(app);
+      var gate = Completer<void>()..complete();
+      await app.open(
+        tester,
+        Routes.conversation(id),
+        pages: PageRepository(
+          app.picker,
+          shrink: (bytes) async {
+            await gate.future;
+            return bytes;
+          },
+        ),
+      );
+      Iterable<int> ready() => tester
+          .widget<PendingPhotos>(find.byType(PendingPhotos))
+          .photos
+          .map((photo) => photo.bytes.last);
+      app.picker.photos = [for (var i = 0; i < 5; i++) testPhoto(i)];
+      await _choose(tester, 'Galerie');
+      expect(ready(), [0, 1, 2, 3, 4]);
+
+      await tester.tap(find.byTooltip('Modifier la question').last);
+      await tester.pumpAndSettle();
+      gate = Completer<void>();
+      app.picker.photos = [for (var i = 5; i < 10; i++) testPhoto(i)];
+      await tester.tap(_add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Galerie'));
+      // No pumpAndSettle: the ring turns until the photos are ready.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byTooltip('Annuler la modification'));
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(ready(), [0, 1, 2, 3, 4]);
+      expect(_canSend(tester), isTrue);
+
+      // Kept if the correction goes on.
+      await tester.tap(find.byTooltip('Modifier la question').last);
+      await tester.pumpAndSettle();
+      await _choose(tester, 'Galerie');
+      expect(ready(), [5, 6, 7, 8, 9]);
       await app.close(tester);
     });
 
