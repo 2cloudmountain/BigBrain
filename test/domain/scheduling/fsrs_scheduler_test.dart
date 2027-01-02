@@ -101,13 +101,49 @@ void main() {
   });
 
   group('dates', () {
-    test('saved in UTC, at the same local time some days later', () {
+    test('saved in UTC, at local midday some days later', () {
       final next = answer(fresh, [easy]);
       expect(next.dueAt.isUtc, isTrue);
       expect(next.lastReviewedAt, now.toUtc());
       expect(next.lastReviewedAt!.isUtc, isTrue);
-      expect(next.dueAt, DateTime(2026, 12, 29, 10).toUtc());
+      expect(next.dueAt, DateTime(2026, 12, 29, 12).toUtc());
       expect(answer(fresh, [good]).dueAt.isUtc, isTrue);
+    });
+
+    test('a trip to another time zone keeps the review day', () {
+      /// Review day of [instant] on a clock [hours] ahead of the one here.
+      DateTime dayAway(DateTime instant, int hours) {
+        final t = instant.toLocal();
+        return DateTime.utc(
+          t.year,
+          t.month,
+          t.day,
+          t.hour + hours - reviewDayStartHour,
+          t.minute,
+        ).copyWith(hour: 0, minute: 0);
+      }
+
+      for (final (answered, day) in [
+        (DateTime(2026, 12, 15, 9), 15),
+        (DateTime(2026, 12, 15, 23, 50), 15),
+        // Before 4 in the morning: still the day before.
+        (DateTime(2026, 12, 16, 3, 30), 15),
+        (DateTime(2026, 12, 16, 4), 16),
+      ]) {
+        final next = exact.schedule(
+          known(3, last: DateTime(2026, 12, 12, 9).toUtc()),
+          good,
+          answered,
+          cardId: 1,
+        );
+        for (var hours = -8; hours <= 15; hours++) {
+          expect(
+            dayAway(next.dueAt, hours),
+            DateTime.utc(2026, 12, day + next.intervalDays),
+            reason: 'answered $answered, $hours h',
+          );
+        }
+      }
     });
 
     test(

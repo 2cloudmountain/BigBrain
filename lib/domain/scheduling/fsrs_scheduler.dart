@@ -93,24 +93,19 @@ class FsrsScheduler implements Scheduler {
     );
   }
 
-  /// The same time of day as [now], even if the clocks change in between, and
-  /// always in the review day which is [days] after the one of [now].
+  /// Midday of the review day which is [days] after the one of [now].
+  ///
+  /// Only the day matters, but the database stores an instant. Midday stays in
+  /// the same review day if the phone then goes to another time zone, up to 8
+  /// hours to the west and 15 hours to the east. Anki stores a day number.
   static DateTime _daysLater(DateTime now, int days) {
-    final local = now.toLocal();
-    final later = DateTime(
-      local.year,
-      local.month,
-      local.day + days,
-      local.hour,
-      local.minute,
-      local.second,
-    );
-    // In some countries, the clocks go from 3 to 4 in the morning: Dart turns
-    // 3:30, which does not exist, into 4:30, already in the next review day.
-    final isNextReviewDay =
-        local.hour < reviewDayStartHour && later.hour >= reviewDayStartHour;
-    return (isNextReviewDay ? later.subtract(const Duration(hours: 1)) : later)
-        .toUtc();
+    final today = ReviewDay.of(now);
+    return DateTime(
+      today.localYear,
+      today.localMonth,
+      today.localDay + days,
+      12,
+    ).toUtc();
   }
 
   /// "Hard" repeats the step. On the first one, which "again" also gives, the
