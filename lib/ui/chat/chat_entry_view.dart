@@ -13,6 +13,7 @@ import '../core/design/question_block.dart';
 import '../core/design/reading_row.dart';
 import '../core/design/status_line.dart';
 import '../core/document_kind_name.dart';
+import '../core/leave_guard.dart';
 import '../core/markdown/math_markdown.dart';
 import 'chat_photo.dart';
 import 'chat_texts.dart';
@@ -262,7 +263,7 @@ class _End extends StatelessWidget {
           _buildAction(
             icon: Icons.settings_outlined,
             label: 'Ouvrir les réglages',
-            onPressed: () => context.go(Routes.settings),
+            onPressed: () => _openSettings(context),
           ),
         if (canRetry)
           _buildAction(
@@ -272,6 +273,12 @@ class _End extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  /// go closes the conversation: the question being written would be lost.
+  static Future<void> _openSettings(BuildContext context) async {
+    if (!await LeaveGuard.confirmLeavingAll() || !context.mounted) return;
+    context.go(Routes.settings);
   }
 
   Widget _buildAction({

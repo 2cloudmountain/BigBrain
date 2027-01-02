@@ -368,6 +368,35 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('no key: the settings do not lose a draft without asking', (
+    tester,
+  ) async {
+    final app = TestApp(ai: testAiRepository(saved: {'ai_provider': 'claude'}));
+    await app.open(tester, Routes.chat);
+    router.push(Routes.newConversation);
+    await tester.pumpAndSettle();
+    await _ask(tester, 'Un ?');
+    await settleChat(tester);
+    await tester.enterText(find.byType(TextField), 'Brouillon');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ouvrir les réglages'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quitter sans envoyer\u00A0?'), findsOneWidget);
+    await tester.tap(find.text('Rester'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationScreen), findsOneWidget);
+    expect(find.text('Brouillon'), findsOneWidget);
+
+    await tester.tap(find.text('Ouvrir les réglages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quitter'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConversationScreen), findsNothing);
+    expect(find.text('Clé API Claude'), findsOneWidget);
+    await app.close(tester);
+  });
+
   testWidgets('a question that cannot be saved stays in the field', (
     tester,
   ) async {
