@@ -288,6 +288,21 @@ void main() {
         'prompt is too long: 1000001 tokens > 1000000 maximum',
         AiErrorKind.tooLarge,
       ),
+      (
+        'messages.0.content.0.pdf.source.base64.data: A maximum of 600 PDF '
+            'pages may be provided.',
+        AiErrorKind.tooManyPages,
+      ),
+      (
+        'messages.0.content.0.pdf.source.base64.data: The PDF specified is '
+            'password protected.',
+        AiErrorKind.unusablePdf,
+      ),
+      (
+        'messages.0.content.0.pdf.source.base64.data: The PDF specified was '
+            'not valid.',
+        AiErrorKind.unusablePdf,
+      ),
       ('max_tokens: must be positive', AiErrorKind.unexpected),
       (
         'messages.0: "You have reached your specified API usage limits"',

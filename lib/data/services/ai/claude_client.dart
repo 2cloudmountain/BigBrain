@@ -209,8 +209,8 @@ class ClaudeClient {
     }, detail);
   }
 
-  /// A 400 is a mistake of the app, except in two cases. The API has no code for
-  /// them: only the message tells. If its text changes, the user only gets a
+  /// A 400 is a mistake of the app, except in a few cases. The API has no code
+  /// for them: only the message tells. If its text changes, the user only gets a
   /// less precise error.
   static AiErrorKind _kindOfInvalidRequest(Object? message) =>
       switch (message) {
@@ -218,8 +218,20 @@ class ClaudeClient {
           AiErrorKind.noCredit,
         final String text when text.contains('prompt is too long') =>
           AiErrorKind.tooLarge,
+        final String text when _tooManyPages.hasMatch(text) =>
+          AiErrorKind.tooManyPages,
+        final String text when _unusablePdf.hasMatch(text) =>
+          AiErrorKind.unusablePdf,
         _ => AiErrorKind.unexpected,
       };
+
+  /// The documentation ("PDF support", read on 2027-01-02) gives the rules, 600
+  /// pages at most and no password, but not these messages. They are the ones
+  /// that users of the API report.
+  static final _tooManyPages = RegExp(r'maximum of \d+ PDF pages');
+  static final _unusablePdf = RegExp(
+    'PDF specified (is|was) (password protected|not valid)',
+  );
 
   /// The limit that the user set in the Claude Console. From
   /// platform.claude.com, "Rate limits", "Setting your own spend limit", read

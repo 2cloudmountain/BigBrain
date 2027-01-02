@@ -32,6 +32,12 @@ enum AiErrorKind {
   /// Too many photos, or photos too big.
   tooLarge,
 
+  /// The PDF has more pages than the AI accepts.
+  tooManyPages,
+
+  /// The PDF has a password, or is damaged.
+  unusablePdf,
+
   /// The AI declined to answer.
   refused,
 

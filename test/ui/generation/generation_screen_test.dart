@@ -265,6 +265,19 @@ void main() {
     expect(message, contains('Réessayez'));
   });
 
+  test('a PDF that the AI refuses: what is wrong, and what to do', () {
+    for (final (kind, reason) in [
+      (AiErrorKind.tooManyPages, '600 au maximum'),
+      (AiErrorKind.unusablePdf, 'mot de passe'),
+    ]) {
+      final message = aiErrorMessage(AiException(kind));
+      expect(message, contains(reason));
+      // "Réessayer" would send the same file again.
+      expect(message, contains('Abandonnez cet envoi'));
+      expect(message, isNot(contains('Réessayez')));
+    }
+  });
+
   testWidgets('wide window uses 380 dp left header column with subject art', (
     tester,
   ) async {

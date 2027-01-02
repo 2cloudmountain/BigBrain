@@ -46,6 +46,14 @@ String aiErrorMessage(
   AiErrorKind.network =>
     'Pas de réponse. Vérifiez la connexion Internet, puis réessayez.',
   AiErrorKind.tooLarge => 'Envoi trop lourd. Réessayez avec moins de pages.',
+  // For these two, a new attempt would send the same file again.
+  AiErrorKind.tooManyPages =>
+    'Ce PDF a trop de pages pour l’IA (600 au maximum). Abandonnez cet envoi, '
+        'puis recommencez avec une partie du PDF.',
+  AiErrorKind.unusablePdf =>
+    'L’IA ne peut pas lire ce PDF : il a un mot de passe ou il est abîmé. '
+        'Abandonnez cet envoi, puis recommencez avec un PDF sans mot de passe '
+        'ou des photos.',
   AiErrorKind.refused => 'L’IA a refusé de traiter ce contenu.',
   AiErrorKind.truncated =>
     'Réponse trop longue, donc coupée. Réessayez avec moins de pages.',
