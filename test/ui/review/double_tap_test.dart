@@ -64,6 +64,29 @@ void main() {
     await app.close(tester);
   });
 
+  testWidgets('a double tap on the last grade keeps the summary open', (
+    tester,
+  ) async {
+    final app = TestApp();
+    await app.addCourse(await app.subjects.addSubject('A'), 'C', count: 1);
+    await app.open(tester, Routes.cards);
+    await tester.tap(find.text('Réviser tout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Afficher la réponse'));
+    await tester.pumpAndSettle();
+
+    await doubleTap(tester, tester.getCenter(find.text('Facile')));
+
+    expect(find.text('Session terminée'), findsOneWidget);
+    expect(find.byTooltip('Annuler la dernière note'), findsOneWidget);
+
+    // A moment later, the button works.
+    await tester.tap(find.text('Terminer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Session terminée'), findsNothing);
+    await app.close(tester);
+  });
+
   testWidgets('TapGuard waits even when the animations are switched off', (
     tester,
   ) async {

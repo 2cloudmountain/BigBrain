@@ -426,10 +426,14 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: _bottomAction(
-        label: 'Terminer',
-        icon: Icons.check,
-        onPressed: _close,
+      // It takes the place of the grades: a double tap on the last one would
+      // close the summary, and that grade could no longer be cancelled.
+      bottomNavigationBar: TapGuard(
+        child: _bottomAction(
+          label: 'Terminer',
+          icon: Icons.check,
+          onPressed: _close,
+        ),
       ),
     );
   }
