@@ -56,6 +56,16 @@ class _GenerationScreenState extends State<GenerationScreen> {
   int? _initializedCourseId;
   String? _titleError;
 
+  /// Kept for [dispose], which can no longer look for it.
+  late ScaffoldMessengerState _messenger;
+  bool _hasLeft = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.of(context);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -69,9 +79,25 @@ class _GenerationScreenState extends State<GenerationScreen> {
 
   @override
   void dispose() {
+    _saveTitleOnLeaving();
     _titleController.dispose();
     _viewModel.dispose();
     super.dispose();
+  }
+
+  /// Saves a title changed but not confirmed, unless it is empty: the one of the
+  /// AI then stays. Called by "back" and by [dispose], because the router can
+  /// also replace the screen without "back".
+  Future<void> _saveTitleOnLeaving() async {
+    if (_hasLeft) return;
+    _hasLeft = true;
+    // No course yet, or deleted in the meantime.
+    if (_viewModel.course == null || _viewModel.generation == null) return;
+    final title = _titleController.text;
+    if (title.trim().isEmpty) return;
+    final messenger = _messenger;
+    final error = await _viewModel.saveTitle(title);
+    if (error != null) showMessage(messenger, error);
   }
 
   /// "cours" or "corrigé": both have the same gender, so the sentences around
@@ -175,76 +201,81 @@ class _GenerationScreenState extends State<GenerationScreen> {
         final course = _viewModel.course;
         _syncTitleController(course);
 
-        return Scaffold(
-          backgroundColor: colors.paper,
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              if (_viewModel.isLoading) {
-                return _buildPendingShell(
-                  context,
-                  body: const Center(child: StatusRing()),
-                );
-              }
-              if (_viewModel.hasError || generation == null) {
-                return _buildPendingShell(
-                  context,
-                  body: PosterMessage(
-                    message: _viewModel.hasError
-                        ? 'Impossible de lire ce $_product.'
-                        : 'Cet envoi n’existe plus.',
-                    artIndices: _errorFriezeIndices,
-                    includeTopInset: false,
-                  ),
-                );
-              }
+        return PopScope(
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) _saveTitleOnLeaving();
+          },
+          child: Scaffold(
+            backgroundColor: colors.paper,
+            body: LayoutBuilder(
+              builder: (context, constraints) {
+                if (_viewModel.isLoading) {
+                  return _buildPendingShell(
+                    context,
+                    body: const Center(child: StatusRing()),
+                  );
+                }
+                if (_viewModel.hasError || generation == null) {
+                  return _buildPendingShell(
+                    context,
+                    body: PosterMessage(
+                      message: _viewModel.hasError
+                          ? 'Impossible de lire ce $_product.'
+                          : 'Cet envoi n’existe plus.',
+                      artIndices: _errorFriezeIndices,
+                      includeTopInset: false,
+                    ),
+                  );
+                }
 
-              final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
-              final bottomAction = _buildBottomAction(generation, course);
+                final isWide = constraints.maxWidth >= AppSizes.wideBreakpoint;
+                final bottomAction = _buildBottomAction(generation, course);
 
-              if (isWide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildHeader(generation, isWideColumn: true),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: SafeArea(
-                              left: false,
-                              bottom: bottomAction == null,
-                              child: _buildScrollContent(
-                                context,
-                                generation,
-                                course: course,
-                                includeHeader: false,
-                                hasBottomAction: bottomAction != null,
+                if (isWide) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildHeader(generation, isWideColumn: true),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: SafeArea(
+                                left: false,
+                                bottom: bottomAction == null,
+                                child: _buildScrollContent(
+                                  context,
+                                  generation,
+                                  course: course,
+                                  includeHeader: false,
+                                  hasBottomAction: bottomAction != null,
+                                ),
                               ),
                             ),
-                          ),
-                          ?bottomAction,
-                        ],
+                            ?bottomAction,
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    Expanded(
+                      child: _buildScrollContent(
+                        context,
+                        generation,
+                        course: course,
+                        includeHeader: true,
+                        hasBottomAction: bottomAction != null,
                       ),
                     ),
+                    ?bottomAction,
                   ],
                 );
-              }
-
-              return Column(
-                children: [
-                  Expanded(
-                    child: _buildScrollContent(
-                      context,
-                      generation,
-                      course: course,
-                      includeHeader: true,
-                      hasBottomAction: bottomAction != null,
-                    ),
-                  ),
-                  ?bottomAction,
-                ],
-              );
-            },
+              },
+            ),
           ),
         );
       },

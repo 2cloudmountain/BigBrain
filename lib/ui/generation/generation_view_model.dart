@@ -43,6 +43,9 @@ class GenerationViewModel extends ChangeNotifier {
   bool _isLoading = true;
   bool _hasError = false;
   Course? _course;
+
+  /// The title of [_course] after the last change made here.
+  String? _savedTitle;
   int _ignoredFixes = 0;
   int _cardCount = 0;
   int _ignoredCards = 0;
@@ -171,9 +174,10 @@ class GenerationViewModel extends ChangeNotifier {
     final course = _course!;
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty) return 'Le titre ne peut pas être vide.';
-    if (cleanTitle == course.title) return null;
+    if (cleanTitle == (_savedTitle ?? course.title)) return null;
     try {
       await _courses.renameCourse(course.id, cleanTitle);
+      _savedTitle = cleanTitle;
       return null;
     } catch (error) {
       debugPrint('GenerationViewModel.saveTitle: $error');

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:big_brain/domain/models/ai_exception.dart';
 import 'package:big_brain/domain/models/ai_request.dart';
 import 'package:big_brain/domain/models/document_kind.dart';
+import 'package:big_brain/routing/close_all_and_go.dart';
 import 'package:big_brain/routing/router.dart';
 import 'package:big_brain/ui/core/ai_error_message.dart';
 import 'package:big_brain/ui/core/design/action_block.dart';
@@ -12,6 +13,7 @@ import 'package:big_brain/ui/core/design/art_panel.dart';
 import 'package:big_brain/ui/core/design/colored_header.dart';
 import 'package:big_brain/ui/core/design/poster_message.dart';
 import 'package:big_brain/ui/core/design/step_line.dart';
+import 'package:big_brain/ui/generation/generation_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -194,6 +196,64 @@ void main() {
     expect(await app.db.select(app.db.generations).get(), isEmpty);
     expect(await app.db.select(app.db.courses).get(), isEmpty);
     await app.close(tester);
+  });
+
+  group('a title changed, then the screen left', () {
+    /// The app on the screen of a course just finished.
+    Future<(TestApp, int)> openFinished(WidgetTester tester) async {
+      final app = TestApp();
+      final id = await addGeneration(app);
+      unawaited(app.generator.run(id));
+      await app.open(tester, Routes.courses);
+      unawaited(router.push(Routes.generation(id)));
+      await tester.pumpAndSettle();
+      return (app, id);
+    }
+
+    Future<String> savedTitle(TestApp app) async =>
+        (await app.db.select(app.db.courses).get()).single.title;
+
+    for (final (name, leave) in <(String, Future<void> Function(WidgetTester))>[
+      ('back of the phone', (tester) => tester.binding.handlePopRoute()),
+      ('back of the app', (tester) => tester.tap(find.byType(BackButton))),
+      (
+        'all the screens closed',
+        (tester) async => router.closeAllAndGo(Routes.settings),
+      ),
+    ]) {
+      testWidgets('$name: saved', (tester) async {
+        final (app, _) = await openFinished(tester);
+        await tester.enterText(find.byType(TextField), ' Mon titre ');
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(GenerationScreen), findsNothing);
+        expect(await savedTitle(app), 'Mon titre');
+        await app.close(tester);
+      });
+    }
+
+    testWidgets('empty: the title of the AI stays', (tester) async {
+      final (app, _) = await openFinished(tester);
+      final before = await savedTitle(app);
+      await tester.enterText(find.byType(TextField), ' ');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(await savedTitle(app), before);
+      await app.close(tester);
+    });
+
+    testWidgets('phone full: a message says so', (tester) async {
+      final (app, _) = await openFinished(tester);
+      await app.db.customStatement(
+        'CREATE TRIGGER full BEFORE UPDATE ON courses '
+        "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      await tester.enterText(find.byType(TextField), 'Mon titre');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Impossible d’enregistrer le titre.'), findsOneWidget);
+      await app.close(tester);
+    });
   });
 
   testWidgets('cost and duration, on a small phone with large text', (
